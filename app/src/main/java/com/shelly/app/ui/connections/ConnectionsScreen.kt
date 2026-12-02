@@ -2,8 +2,10 @@ package com.shelly.app.ui.connections
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -31,6 +33,7 @@ import com.shelly.app.ui.terminal.TerminalStatus
 import com.shelly.app.ui.terminal.TerminalViewModel
 import com.shelly.app.ui.theme.*
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConnectionsScreen(
     hosts: List<Host>,
@@ -43,72 +46,103 @@ fun ConnectionsScreen(
     val tabs by terminal.tabs.collectAsStateWithLifecycle()
     val hostsById = remember(hosts) { hosts.associateBy(Host::id) }
     var input by rememberSaveable { mutableStateOf("") }
-    var message by rememberSaveable { mutableStateOf<String?>(null) }
+    var submitted by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val query = input.trim()
-    val matches = remember(hosts, query) {
-        if (query.isEmpty()) emptyList() else hosts.filter {
-            it.label.contains(query, true) || it.address.contains(query, true) || it.endpoint.contains(query, true)
+    val target = remember(query) { parseSshTarget(query) }
+    val sshCommand = query.startsWith("ssh", ignoreCase = true) && query.getOrNull(3)?.isWhitespace() == true
+    val endpointInput = sshCommand ||
+        query.startsWith("ssh://", ignoreCase = true) || '@' in query || ':' in query
+    val matches = remember(hosts, query, target, endpointInput) {
+        if (query.isEmpty()) return@remember emptyList()
+        val exact = hosts.filter { it.label.equals(query, ignoreCase = true) }
+        when {
+            exact.isNotEmpty() -> exact
+            endpointInput && target != null -> hosts.filter(target::matches)
+            else -> hosts.filter {
+                it.label.contains(query, true) || it.address.contains(query, true) || it.endpoint.contains(query, true)
+            }
         }
     }
     val recent = remember(hosts) {
         hosts.filter { it.lastConnected != null }.sortedByDescending(Host::lastConnectedAt).take(5)
     }
+    val invalidTarget = submitted && matches.isEmpty() && target == null
+    val hint = when {
+        invalidTarget -> "Enter user@host, host:port, or ssh user@host -p 22."
+        submitted && matches.size > 1 -> "Choose a saved host from the results."
+        query.isEmpty() -> "For example, ssh user@host -p 22"
+        else -> null
+    }
+
+    fun updateInput(value: String) {
+        input = value
+        submitted = false
+    }
 
     fun connect() {
         focus.clearFocus()
-        val exact = hosts.filter { it.label.equals(query, true) }
-        val target = parseSshTarget(query)
-        val endpointInput = query.startsWith("ssh ", ignoreCase = true) || query.startsWith("ssh://") ||
-            '@' in query || ':' in query
-        val matching = when {
-            exact.isNotEmpty() -> exact
-            !endpointInput && matches.isNotEmpty() -> matches
-            target != null -> hosts.filter(target::matches)
-            else -> matches
-        }
+        submitted = true
         when {
-            matching.size == 1 -> onConnect(matching.first().id)
-            matching.size > 1 -> message = "Choose a saved host from the results."
-            target != null -> onConfigure(target)
-            else -> message = "Enter user@host, host:port, or ssh user@host -p 22."
+            matches.size == 1 -> onConnect(matches.first().id)
+            matches.isEmpty() && target != null -> onConfigure(target)
         }
     }
 
     ConstrainedContent(Modifier.statusBarsPadding().imePadding()) {
-        LazyColumn(contentPadding = PaddingValues(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            item {
-                WorkspaceTitle("Connections", mark = true)
-                SurfaceCard(Modifier.padding(horizontal = PageGutter)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 280.dp),
+            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                WorkspaceTitle("Connections", mark = true, horizontalPadding = 0.dp)
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SurfaceCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Quick connect", style = MaterialTheme.typography.titleMedium)
                         ShellTextField(
-                            input, { input = it; message = null }, "Search or enter user@host",
+                            input, ::updateInput, "Search or enter user@host",
                             leadingIcon = ImageVector.vectorResource(R.drawable.ic_nav_connections),
                             trailingIcon = {
-                                if (input.isNotEmpty()) IconButton({ input = ""; message = null }) {
+                                if (input.isNotEmpty()) IconButton({ updateInput("") }) {
                                     Icon(Icons.Rounded.Close, "Clear connection input")
                                 }
                             },
-                            isError = message != null,
-                            supportingText = message,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Go),
+                            isError = invalidTarget,
+                            supportingText = hint,
+                            monospace = true,
+                            keyboardOptions = KeyboardOptions(
+                                autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Go,
+                            ),
                             keyboardActions = KeyboardActions(onGo = { if (query.isNotEmpty()) connect() }),
                         )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            PrimaryAction("Connect", Icons.Rounded.Link, { connect() }, enabled = query.isNotEmpty())
+                        FlowRow(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            OutlinedButton(onClick = { onConfigure(null) }, shape = ControlShape) {
+                                Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("New host")
+                            }
+                            val action = if (target != null && matches.isEmpty()) "Set up host" else "Connect"
+                            PrimaryAction(action, Icons.Rounded.Link, ::connect, enabled = query.isNotEmpty())
                         }
                     }
                 }
             }
 
             if (matches.isNotEmpty()) {
-                item { SectionLabel("Saved matches", Modifier.padding(horizontal = PageGutter), bottomPadding = 0.dp) }
+                item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Saved matches", bottomPadding = 0.dp) }
                 items(matches, key = { "match-${it.id}" }) { host ->
-                    ConnectionRow(host, Modifier.padding(horizontal = PageGutter)) { onConnect(host.id) }
+                    ConnectionRow(host) { onConnect(host.id) }
                 }
             }
-            if (tabs.isNotEmpty()) item { SectionLabel("Open sessions", Modifier.padding(horizontal = PageGutter)) }
+            if (tabs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Open sessions", bottomPadding = 0.dp) }
             items(tabs, key = { "session-${it.id}" }) { tab ->
                 val status by tab.status.collectAsStateWithLifecycle()
                 val host = hostsById[tab.id]
@@ -116,22 +150,18 @@ fun ConnectionsScreen(
             }
 
             if (query.isEmpty()) {
-                if (recent.isNotEmpty()) item { SectionLabel("Recent hosts", Modifier.padding(horizontal = PageGutter)) }
+                if (recent.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Recent hosts", bottomPadding = 0.dp) }
                 items(recent, key = { "recent-${it.id}" }) { host ->
-                    ConnectionRow(host, Modifier.padding(horizontal = PageGutter)) { onConnect(host.id) }
+                    ConnectionRow(host) { onConnect(host.id) }
                 }
-                item { SectionLabel("Connection tools", Modifier.padding(horizontal = PageGutter)) }
-                item {
-                    WorkspaceRow("New SSH host", "Save a server and its sign-in details", Icons.Rounded.Add,
-                        Modifier.padding(horizontal = PageGutter)) { onConfigure(null) }
-                }
+                item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Connection tools", bottomPadding = 0.dp) }
                 item {
                     WorkspaceRow("SFTP file browser", "Browse, upload, and download files", Icons.Rounded.FolderOpen,
-                        Modifier.padding(horizontal = PageGutter), ShellColors.Amber, onFiles)
+                        tint = ShellColors.Amber, onClick = onFiles)
                 }
                 if (hosts.isNotEmpty()) item {
                     WorkspaceRow("Saved hosts", "Browse your server list", Icons.Rounded.Dns,
-                        Modifier.padding(horizontal = PageGutter), onClick = onHosts)
+                        onClick = onHosts)
                 }
             }
         }
@@ -139,9 +169,9 @@ fun ConnectionsScreen(
 }
 
 @Composable
-private fun ConnectionRow(host: Host, modifier: Modifier, onOpen: () -> Unit) {
+private fun ConnectionRow(host: Host, onOpen: () -> Unit) {
     Surface(
-        onOpen, modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
+        onOpen, Modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
         border = BorderStroke(1.dp, CardBorder),
     ) {
         Row(
@@ -162,7 +192,7 @@ private fun ConnectionRow(host: Host, modifier: Modifier, onOpen: () -> Unit) {
 @Composable
 private fun SessionCard(host: Host, status: TerminalStatus, onOpen: () -> Unit, onClose: () -> Unit) {
     Surface(
-        onOpen, Modifier.padding(horizontal = PageGutter).fillMaxWidth(), shape = CardShape,
+        onOpen, Modifier.fillMaxWidth(), shape = CardShape,
         color = ShellColors.Surface, border = BorderStroke(1.dp, CardBorder),
     ) {
         Row(

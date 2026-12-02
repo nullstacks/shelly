@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -15,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -128,7 +130,9 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     ShellTextField(title, { title = it.take(80) }, "Name", enabled = !busy)
                     OutlinedTextField(command, { command = it.take(16000) }, label = { Text("Command") },
-                        enabled = !busy, minLines = 2, maxLines = 6, textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
+                        enabled = !busy, minLines = 2, maxLines = 6,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
                     error?.let { Text(it, color = ShellColors.Danger) }
                 }
             },

@@ -1,26 +1,25 @@
 package com.shelly.app.ui.terminal
 
+import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DataObject
-import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -37,6 +36,7 @@ import com.shelly.app.ui.components.StatusDot
 import com.shelly.app.ui.components.WorkspaceBack
 import com.shelly.app.ui.theme.*
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
     val repo = ServiceLocator.repo
@@ -45,20 +45,47 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
     val snippets by repo.snippets.collectAsStateWithLifecycle()
     val tabs by vm.tabs.collectAsStateWithLifecycle()
     val active by vm.active.collectAsStateWithLifecycle()
+    val hostsById = remember(hosts) { hosts.associateBy { it.id } }
     val statuses = tabs.map { tab -> key(tab) { tab.status.collectAsStateWithLifecycle().value } }
     val bridges = tabs.map { tab -> key(tab) { remember { TerminalBridge(tab) } } }
     LaunchedEffect(tabs.isEmpty()) { if (tabs.isEmpty()) onBack() }
     val selectedIndex = tabs.indexOfFirst { it.id == active }
-    val visitedTabs = remember { mutableStateListOf<TerminalTab>() }
-    LaunchedEffect(tabs, active) {
-        visitedTabs.retainAll(tabs.toSet())
-        tabs.getOrNull(selectedIndex)?.let { if (it !in visitedTabs) visitedTabs.add(it) }
+    val tabList = rememberLazyListState()
+    LaunchedEffect(active, selectedIndex) {
+        if (selectedIndex >= 0) {
+            val layout = tabList.layoutInfo
+            val visible = layout.visibleItemsInfo.any {
+                it.key == active && it.offset >= layout.viewportStartOffset &&
+                    it.offset + it.size <= layout.viewportEndOffset
+            }
+            if (!visible) tabList.scrollToItem(selectedIndex)
+        }
+    }
+    var visitedTabs by remember { mutableStateOf(emptySet<TerminalTab>()) }
+    val openTabs = remember(tabs) { tabs.toSet() }
+    SideEffect {
+        val current = tabs.getOrNull(selectedIndex)
+        if ((current != null && current !in visitedTabs) || visitedTabs.any { it !in openTabs }) {
+            visitedTabs = visitedTabs.intersect(openTabs) + listOfNotNull(current)
+        }
     }
     val selectedStatus = statuses.getOrNull(selectedIndex)
+    val activeTab = tabs.getOrNull(selectedIndex)
     val activeBridge = bridges.getOrNull(selectedIndex)
-    var picker by remember { mutableStateOf(false) }
-    var snippetMenu by remember { mutableStateOf(false) }
-    var chosenSnippet by remember(active) { mutableStateOf<Snippet?>(null) }
+    val activeLabel = hostsById[active]?.label ?: "Host"
+    val connected = selectedStatus?.connected == true
+    val imeVisible = WindowInsets.isImeVisible
+    val context = LocalContext.current
+    var shortcutsVisible by rememberSaveable { mutableStateOf(true) }
+    var hostPicker by rememberSaveable { mutableStateOf(false) }
+    var snippetPicker by remember(activeTab) { mutableStateOf(false) }
+    var chosenSnippet by remember(activeTab) { mutableStateOf<Snippet?>(null) }
+    var pendingPaste by remember(activeTab) { mutableStateOf<String?>(null) }
+    var confirmClose by remember(activeTab) { mutableStateOf(false) }
+    val availableHosts = remember(hosts, tabs) {
+        val openIds = tabs.mapTo(hashSetOf(), TerminalTab::id)
+        hosts.filterNot { it.id in openIds }
+    }
     val root = LocalView.current
     val keepAwake = settings.keepAwake && statuses.any { it.connected }
     DisposableEffect(root, keepAwake) {
@@ -67,20 +94,42 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
         onDispose { root.keepScreenOn = previous }
     }
 
+    fun toggleKeyboard() {
+        if (imeVisible) activeBridge?.hideKeyboard() else activeBridge?.keyboard()
+    }
+
+    fun paste(text: String) {
+        if (activeBridge?.paste(text) == false) {
+            Toast.makeText(context, "The terminal is still loading.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun readClipboard() {
+        val text = context.getSystemService(ClipboardManager::class.java)
+            ?.primaryClip?.getItemAt(0)?.text?.toString()
+        when {
+            text.isNullOrEmpty() -> Toast.makeText(context, "No text on the clipboard.", Toast.LENGTH_SHORT).show()
+            text.any { it.isISOControl() && it != '\t' } -> pendingPaste = text
+            else -> paste(text)
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(ShellColors.Ink).systemBarsPadding().imePadding()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             WorkspaceBack(onBack)
-            LazyRow(Modifier.weight(1f).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            LazyRow(Modifier.weight(1f).selectableGroup(), state = tabList, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                items(tabs.zip(statuses), key = { (tab, _) -> tab.id }) { (tab, status) ->
-                    val label = hosts.firstOrNull { it.id == tab.id }?.label ?: "Host"
+                items(tabs.size, key = { tabs[it].id }, contentType = { "terminal-tab" }) { index ->
+                    val tab = tabs[index]
+                    val status = statuses[index]
+                    val label = hostsById[tab.id]?.label ?: "Host"
                     val isActive = tab.id == active
                     Row(
-                        Modifier.clip(ControlShape)
-                            .background(if (isActive) ShellColors.AccentSurface else ShellColors.Surface)
+                        Modifier.padding(vertical = 4.dp).clip(ControlShape)
+                            .background(if (isActive) ShellColors.AccentSurface else ShellColors.Ink)
                             .selectable(isActive, role = Role.Tab, onClick = { vm.open(tab.id) })
                             .heightIn(min = 48.dp).padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -91,34 +140,22 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
                     }
                 }
             }
-            if (snippets.isNotEmpty()) {
-                Box {
-                    IconButton({ snippetMenu = true }, enabled = selectedStatus?.connected == true) {
-                        Icon(Icons.Rounded.DataObject, "Run a snippet")
-                    }
-                    DropdownMenu(snippetMenu, { snippetMenu = false }) {
-                        snippets.sortedBy { it.title.lowercase() }.forEach { snippet ->
-                            DropdownMenuItem({ Text(snippet.title) }, {
-                                snippetMenu = false
-                                chosenSnippet = snippet
-                            })
-                        }
-                    }
-                }
+            if (availableHosts.isNotEmpty()) {
+                IconButton({ hostPicker = true }) { Icon(Icons.Rounded.Add, "New terminal tab") }
             }
-            Box {
-                val available = hosts.filter { host -> tabs.none { it.id == host.id } }
-                IconButton({ picker = true }, enabled = available.isNotEmpty()) { Icon(Icons.Rounded.Add, "New terminal tab") }
-                DropdownMenu(picker, { picker = false }) {
-                    available.forEach { host ->
-                        DropdownMenuItem({ Text(host.label) }, { picker = false; vm.open(host.id) })
-                    }
-                }
-            }
-            active?.let { id ->
-                val label = hosts.firstOrNull { it.id == id }?.label ?: "host"
-                IconButton({ vm.close(id) }) {
-                    Icon(Icons.Rounded.Close, "Close session for $label")
+            if (activeTab != null) {
+                key(activeTab) {
+                    TerminalActions(
+                        connected = connected,
+                        hasSnippets = snippets.isNotEmpty(),
+                        shortcutsVisible = shortcutsVisible,
+                        imeVisible = imeVisible,
+                        onPaste = ::readClipboard,
+                        onSnippets = { snippetPicker = true },
+                        onToggleShortcuts = { shortcutsVisible = !shortcutsVisible },
+                        onToggleKeyboard = ::toggleKeyboard,
+                        onClose = { confirmClose = true },
+                    )
                 }
             }
         }
@@ -141,32 +178,54 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
                 }
             }
         }
-        if (activeBridge != null) {
+        if (activeBridge != null && shortcutsVisible) {
             val haptic = LocalHapticFeedback.current
-            HorizontalDivider(color = CardBorder)
-            Row(Modifier.fillMaxWidth().background(ShellColors.Surface), verticalAlignment = Alignment.CenterVertically) {
-                ExtraKeys(Modifier.weight(1f), activeBridge.modifier) {
+            key(activeTab) {
+                TerminalKeyBar(activeBridge.modifier, imeVisible, ::toggleKeyboard) {
                     if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     activeBridge.key(it)
                 }
-                IconButton(activeBridge::keyboard) { Icon(Icons.Rounded.Keyboard, "Show keyboard", tint = ShellColors.Accent) }
             }
         }
+    }
+    if (hostPicker) {
+        TerminalPicker("New terminal tab", "Search hosts", availableHosts, { it.id }, { it.label }, { it.endpoint },
+            onDismiss = { hostPicker = false }, onSelect = { host -> hostPicker = false; vm.open(host.id) })
+    }
+    if (snippetPicker) {
+        TerminalPicker("Run a snippet", "Search snippets", snippets, { it.id }, { it.title }, { it.command },
+            onDismiss = { snippetPicker = false }, onSelect = { snippet -> snippetPicker = false; chosenSnippet = snippet })
     }
     chosenSnippet?.let { snippet ->
         AlertDialog(
             onDismissRequest = { chosenSnippet = null },
             title = { Text("Run ${snippet.title}?") },
-            text = { Text(snippet.command, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
-                maxLines = 8, overflow = TextOverflow.Ellipsis) },
+            text = { TerminalTextPreview(snippet.command) },
             confirmButton = { TextButton({
-                tabs.getOrNull(selectedIndex)?.input((snippet.command.replace("\r\n", "\n").trimEnd() + "\r").toByteArray())
+                activeTab?.input((snippet.command.replace("\r\n", "\n").trimEnd() + "\r").toByteArray())
                 chosenSnippet = null
-            }, enabled = selectedStatus?.connected == true) { Text("Run") } },
+            }, enabled = connected) { Text("Run") } },
             dismissButton = { TextButton({ chosenSnippet = null }) { Text("Cancel") } },
         )
     }
-
+    pendingPaste?.let { text ->
+        AlertDialog(
+            onDismissRequest = { pendingPaste = null },
+            title = { Text("Paste into $activeLabel?") },
+            text = { TerminalTextPreview(text, "Line breaks and control characters can run input immediately.") },
+            confirmButton = { TextButton({ paste(text); pendingPaste = null }, enabled = connected) { Text("Paste") } },
+            dismissButton = { TextButton({ pendingPaste = null }) { Text("Cancel") } },
+        )
+    }
+    if (confirmClose && activeTab != null) {
+        AlertDialog(
+            onDismissRequest = { confirmClose = false },
+            title = { Text("Close $activeLabel?") },
+            text = { Text("This disconnects the shell and removes its tab.") },
+            confirmButton = { TextButton({ confirmClose = false; vm.close(activeTab.id) }) { Text("Close session", color = ShellColors.Danger) } },
+            dismissButton = { TextButton({ confirmClose = false }) { Text("Cancel") } },
+        )
+    }
 }
 
 /** Spinner while connecting, otherwise the presence dot. Fixed size so tabs do not jump when state changes. */
@@ -194,44 +253,5 @@ private fun ConnectionBanner(status: TerminalStatus, onReconnect: () -> Unit) {
         Text(status.message, Modifier.weight(1f).padding(vertical = 8.dp), color = tint,
             style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
         if (!status.connected && !status.connecting) TextButton(onReconnect) { Text("Reconnect") }
-    }
-}
-
-private val KeyGroups = listOf(
-    listOf("Esc", "Tab", "Ctrl", "Alt"),
-    listOf("↑", "↓", "←", "→"),
-    listOf("|", "~", "/", "-"),
-)
-
-@Composable
-private fun ExtraKeys(modifier: Modifier, selected: String, onKey: (String) -> Unit) {
-    LazyRow(modifier, contentPadding = PaddingValues(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        KeyGroups.forEachIndexed { index, group ->
-            if (index > 0) item {
-                Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(24.dp).background(CardBorder))
-            }
-            items(group) { label -> KeyCap(label, label == selected, onKey) }
-        }
-    }
-}
-
-/** Visual key is 40dp; the touch target around it is the full 48dp row. */
-@Composable
-private fun KeyCap(label: String, active: Boolean, onKey: (String) -> Unit) {
-    Box(
-        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clickable(role = Role.Button) { onKey(label) }
-            .padding(horizontal = 2.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.sizeIn(minWidth = 40.dp, minHeight = 40.dp).clip(ControlShape)
-                .background(if (active) ShellColors.Accent else ShellColors.Raised)
-                .border(1.dp, if (active) ShellColors.Accent else CardBorder, ControlShape)
-                .padding(horizontal = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(label, style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono),
-                color = if (active) ShellColors.Ink else ShellColors.TextHi)
-        }
     }
 }

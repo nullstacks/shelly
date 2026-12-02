@@ -28,6 +28,10 @@ private const val WEBVIEW_BATCH_BYTES = 48 * 1024
 private const val TERMINAL_URL = "https://appassets.androidplatform.net/assets/terminal/index.html"
 private const val TERMINAL_ASSETS = "https://appassets.androidplatform.net/assets/terminal/"
 
+private class OutputBatch : ByteArrayOutputStream(1024) {
+    fun encode(): String = Base64.encodeToString(buf, 0, count, Base64.NO_WRAP)
+}
+
 @Composable
 internal fun TerminalSurface(bridge: TerminalBridge, settings: AppSettings, active: Boolean, modifier: Modifier) {
     AndroidView(
@@ -149,46 +153,47 @@ internal class TerminalBridge(private val tab: TerminalTab) {
     suspend fun renderOutput() {
         configured.await()
         val feed = tab.attachOutput()
+        val batch = OutputBatch()
         try {
-            replayHistory(feed.history)
+            replayHistory(feed.history, batch)
             for (first in feed.updates) {
-                write(batchOutput(first, feed))
+                write(batchOutput(first, feed, batch))
             }
         } finally {
             tab.detachOutput(feed)
         }
     }
 
-    private suspend fun replayHistory(history: List<ByteArray>) {
+    private suspend fun replayHistory(history: List<ByteArray>, batch: OutputBatch) {
         if (history.size <= 1) {
-            history.firstOrNull()?.let { write(it, replay = true) }
+            history.firstOrNull()?.let { write(Base64.encodeToString(it, Base64.NO_WRAP), replay = true) }
             return
         }
-        val batch = ByteArrayOutputStream(WEBVIEW_BATCH_BYTES)
         for (chunk in history) {
-            if (batch.size() + chunk.size > WEBVIEW_BATCH_BYTES) {
-                write(batch.toByteArray(), replay = true)
+            if (batch.size() > 0 && batch.size() + chunk.size > WEBVIEW_BATCH_BYTES) {
+                write(batch.encode(), replay = true)
                 batch.reset()
             }
             batch.write(chunk)
         }
-        if (batch.size() > 0) write(batch.toByteArray(), replay = true)
+        if (batch.size() > 0) {
+            write(batch.encode(), replay = true)
+            batch.reset()
+        }
     }
 
-    private fun batchOutput(first: ByteArray, feed: TerminalTab.OutputFeed): ByteArray {
-        val next = feed.updates.tryReceive().getOrNull() ?: return first
-        val batch = ByteArrayOutputStream(WEBVIEW_BATCH_BYTES + 8192)
+    private fun batchOutput(first: ByteArray, feed: TerminalTab.OutputFeed, batch: OutputBatch): String {
+        val next = feed.updates.tryReceive().getOrNull() ?: return Base64.encodeToString(first, Base64.NO_WRAP)
         batch.write(first)
         batch.write(next)
         while (batch.size() < WEBVIEW_BATCH_BYTES) {
             val pending = feed.updates.tryReceive().getOrNull() ?: break
             batch.write(pending)
         }
-        return batch.toByteArray()
+        return batch.encode().also { batch.reset() }
     }
 
-    private suspend fun write(bytes: ByteArray, replay: Boolean = false) {
-        val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+    private suspend fun write(encoded: String, replay: Boolean = false) {
         val ack = CompletableDeferred<Unit>()
         writeAck = ack
         view?.evaluateJavascript("shellyWrite('$encoded', ${++lastToken}, $replay)", null)
@@ -203,6 +208,13 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         if (ready.isCompleted) view?.evaluateJavascript("shellyKey(${JSONObject.quote(label)})", null)
     }
 
+    fun paste(text: String): Boolean {
+        val terminal = view ?: return false
+        if (!active || !configured.isCompleted) return false
+        terminal.evaluateJavascript("shellyPaste(${JSONObject.quote(text)})", null)
+        return true
+    }
+
     fun latestOutput() {
         if (ready.isCompleted) view?.evaluateJavascript("shellyLatestOutput()", null)
     }
@@ -215,6 +227,12 @@ internal class TerminalBridge(private val tab: TerminalTab) {
             if (view === terminal) terminal.context.getSystemService(InputMethodManager::class.java)
                 .showSoftInput(terminal, InputMethodManager.SHOW_IMPLICIT)
         }
+    }
+
+    fun hideKeyboard() {
+        val terminal = view ?: return
+        terminal.context.getSystemService(InputMethodManager::class.java)
+            .hideSoftInputFromWindow(terminal.windowToken, 0)
     }
 
     fun dispose(webView: WebView) {

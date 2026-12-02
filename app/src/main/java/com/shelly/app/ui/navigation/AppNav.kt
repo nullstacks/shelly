@@ -116,7 +116,11 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
         modifier = Modifier.fillMaxSize(), containerColor = ShellColors.Ink, contentWindowInsets = WindowInsets(0),
         bottomBar = { if (currentTab != null && !wide) ShellNavigationBar(currentTab.route, ::select) },
     ) { padding ->
-        Row(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
+        Row(
+            Modifier.padding(padding).consumeWindowInsets(padding)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .fillMaxSize(),
+        ) {
             if (currentTab != null && wide) {
                 ShellNavigationRail(currentTab.route, ::select)
                 VerticalDivider(color = CardBorder)

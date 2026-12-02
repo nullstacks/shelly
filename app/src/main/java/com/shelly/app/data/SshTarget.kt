@@ -20,7 +20,7 @@ fun parseSshTarget(input: String): SshTarget? {
             optionPort = value?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
         } else {
             if (arg.startsWith('-') || target != null) return null
-            target = arg.removePrefix("ssh://")
+            target = if (arg.startsWith("ssh://", ignoreCase = true)) arg.drop("ssh://".length) else arg
         }
     }
     val endpoint = target ?: return null

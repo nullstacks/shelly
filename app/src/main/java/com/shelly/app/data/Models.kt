@@ -27,7 +27,13 @@ data class Host(
     val startupCommand: String = "",
     val keepAliveSec: Int = 30,
     val agentForwarding: Boolean = false,
-) { val endpoint get() = "$username@$address:$port" }
+) {
+    val endpoint: String
+        get() {
+            val endpointAddress = if (':' in address && !address.startsWith('[')) "[$address]" else address
+            return "$username@$endpointAddress:$port"
+        }
+}
 
 data class SshKey(
     val id: String, val name: String, val type: String, val bits: Int,

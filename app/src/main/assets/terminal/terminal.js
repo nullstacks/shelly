@@ -10,9 +10,18 @@
   installTerminalTouchScroll(terminal, container);
 
   let modifier = '';
+  function takeModifier() {
+    const current = modifier;
+    if (current) {
+      modifier = '';
+      Shelly.modifier('');
+    }
+    return current;
+  }
+
   function handleInput(data) {
     if (modifier && data.length === 1) {
-      if (modifier === 'Ctrl') {
+      if (takeModifier() === 'Ctrl') {
         const code = data.toUpperCase().charCodeAt(0);
         if (code === 63) data = '\x7f';
         else if (code >= 64 && code <= 95) data = String.fromCharCode(code & 31);
@@ -20,8 +29,6 @@
       } else {
         data = '\x1b' + data;
       }
-      modifier = '';
-      Shelly.modifier('');
     }
     Shelly.input(data);
   }
@@ -92,8 +99,16 @@
     Shelly.configured();
   };
 
+  function decodeOutput(base64) {
+    if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(base64);
+    const decoded = atob(base64);
+    const bytes = new Uint8Array(decoded.length);
+    for (let index = 0; index < decoded.length; index++) bytes[index] = decoded.charCodeAt(index);
+    return bytes;
+  }
+
   window.shellyWrite = (base64, token, replay) => {
-    const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
+    const bytes = decodeOutput(base64);
     // Replayed device-status queries must not send replies back to a live shell.
     terminal.options.disableStdin = replay;
     terminal.write(bytes, () => {
@@ -103,17 +118,31 @@
   };
 
   window.shellyFocus = () => terminal.focus();
+  window.shellyPaste = text => {
+    takeModifier();
+    terminal.paste(text);
+  };
 
+  const cursorKeys = new Map([['↑', 'A'], ['↓', 'B'], ['→', 'C'], ['←', 'D'], ['Home', 'H'], ['End', 'F']]);
+  const pageKeys = new Map([['PgUp', '5'], ['PgDn', '6']]);
   window.shellyKey = key => {
     if (key === 'Ctrl' || key === 'Alt') {
       modifier = modifier === key ? '' : key;
       Shelly.modifier(modifier);
       return;
     }
-    const prefix = terminal.modes.applicationCursorKeys ? '\x1bO' : '\x1b[';
-    const sequences = { Esc: '\x1b', Tab: '\t', '↑': prefix + 'A', '↓': prefix + 'B',
-      '→': prefix + 'C', '←': prefix + 'D' };
-    handleInput(sequences[key] || key);
+    const cursor = cursorKeys.get(key);
+    const page = pageKeys.get(key);
+    if (cursor || page) {
+      const armed = takeModifier();
+      const parameter = armed === 'Ctrl' ? ';5' : armed === 'Alt' ? ';3' : '';
+      const prefix = terminal.modes.applicationCursorKeys ? '\x1bO' : '\x1b[';
+      Shelly.input(cursor
+        ? (parameter ? '\x1b[1' + parameter : prefix) + cursor
+        : '\x1b[' + page + parameter + '~');
+      return;
+    }
+    handleInput(key === 'Esc' ? '\x1b' : key === 'Tab' ? '\t' : key);
   };
 
   Shelly.ready();

@@ -2,7 +2,7 @@
 
 **An Android SSH workspace for your servers.** Open a shell, step away to browse files or look up a key, then return to the same session from **Connections → Open sessions**.
 
-[Download the signed APK](https://github.com/nullstacks/shelly/releases/download/v0.3.0/Shelly-0.3.0-release.apk) · [Latest release](https://github.com/nullstacks/shelly/releases/latest) · Android 8.0+
+[Download the signed APK](https://github.com/nullstacks/shelly/releases/download/v0.4.0/Shelly-0.4.0-release.apk) · [Latest release](https://github.com/nullstacks/shelly/releases/latest) · Android 8.0+
 
 ## Screenshots
 

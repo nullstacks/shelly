@@ -15,12 +15,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.shelly.app.ui.theme.*
 
 @Composable
-fun WorkspaceTitle(title: String, description: String? = null, mark: Boolean = false) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = PageGutter).padding(top = 20.dp, bottom = 20.dp)) {
+fun WorkspaceTitle(title: String, description: String? = null, mark: Boolean = false, horizontalPadding: Dp = PageGutter) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 20.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),

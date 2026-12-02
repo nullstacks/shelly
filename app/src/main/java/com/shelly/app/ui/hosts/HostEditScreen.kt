@@ -19,33 +19,28 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.shelly.app.data.*
 import com.shelly.app.di.ServiceLocator
+import com.shelly.app.di.vmFactory
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
-import java.util.UUID
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HostEditScreen(hostId: String?, target: SshTarget?, onSaved: (String) -> Unit, onBack: () -> Unit) {
     val repo = ServiceLocator.repo
-    val keys by repo.keys.collectAsState()
-    val allHosts by repo.hosts.collectAsState()
-    var h by remember { mutableStateOf(hostId?.let(repo::host) ?: Host(
-        UUID.randomUUID().toString(), target?.address.orEmpty(), target?.address.orEmpty(),
-        port = target?.port ?: 22, username = target?.username ?: "root",
-    )) }
-    var tags by remember { mutableStateOf(h.tags.joinToString(", ")) }
-    var password by remember { mutableStateOf("") }
+    val keys by repo.keys.collectAsStateWithLifecycle()
+    val allHosts by repo.hosts.collectAsStateWithLifecycle()
+    val vm: HostEditViewModel = viewModel(factory = vmFactory { HostEditViewModel(repo, hostId, target) })
+    var h by vm.host
+    var tags by vm.tags
+    var password by vm.password
+    var port by vm.port
     var showPassword by remember { mutableStateOf(false) }
-    var port by remember { mutableStateOf(h.port.toString()) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val latestOnSaved by rememberUpdatedState(onSaved)
+    LaunchedEffect(vm.savedHostId) { vm.savedHostId?.let(latestOnSaved) }
     val focus = LocalFocusManager.current
     val original = hostId?.let(repo::host)
     val hasSavedPassword = original != null && original.address == h.address && original.port == port.toIntOrNull() &&
@@ -64,28 +59,12 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onSaved: (String) -> Uni
                     title = { Text(if (hostId == null) "New host" else "Edit host") },
                     navigationIcon = { WorkspaceBack(onBack) },
                     actions = {
-                        Button(modifier = Modifier.padding(end = 8.dp), shape = ControlShape, enabled = valid && !saving, onClick = {
-                            val edited = h.copy(
-                                label = h.label.trim(), port = port.toInt(), group = h.group.trim().ifEmpty { "Ungrouped" },
-                                tags = tags.split(",").map(String::trim).filter(String::isNotEmpty).distinct(),
-                                address = h.address.removeSurrounding("[", "]"),
-                            )
-                            val newPassword = password.takeIf { edited.authType == AuthType.PASSWORD && it.isNotEmpty() }
-                            saving = true
-                            error = null
-                            scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) { repo.upsertHost(edited, newPassword) }
-                                    onSaved(edited.id)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (failure: Exception) {
-                                    error = failure.message ?: "Could not save this host."
-                                } finally {
-                                    saving = false
-                                }
-                            }
-                        }) { Text(if (saving) "Saving…" else if (target != null) "Save & connect" else "Save") }
+                        Button(
+                            onClick = vm::save,
+                            modifier = Modifier.padding(end = 8.dp),
+                            shape = ControlShape,
+                            enabled = valid && !vm.saving && vm.savedHostId == null,
+                        ) { Text(if (vm.saving) "Saving…" else if (target != null) "Save & connect" else "Save") }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = ShellColors.Ink),
                 )
@@ -98,7 +77,7 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onSaved: (String) -> Uni
                 Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = PageGutter),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                error?.let { StatusBanner(it, failed = true, modifier = Modifier.padding(top = 12.dp)) }
+                vm.error?.let { StatusBanner(it, failed = true, modifier = Modifier.padding(top = 12.dp)) }
 
                 SectionLabel("Connection", topPadding = 12.dp, bottomPadding = 0.dp)
                 ShellTextField(

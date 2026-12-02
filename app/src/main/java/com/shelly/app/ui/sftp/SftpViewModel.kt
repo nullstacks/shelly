@@ -26,9 +26,12 @@ data class SftpState(
     val failed: Boolean = false,
 )
 
+internal fun isRemoteEntryName(name: String): Boolean =
+    name.isNotBlank() && name != "." && name != ".." && '/' !in name && '\u0000' !in name
+
 data class SftpLocation(val hostId: String, val folder: String) {
     fun child(name: String): String {
-        require(name.isNotBlank() && name != "." && name != ".." && '/' !in name && '\u0000' !in name) {
+        require(isRemoteEntryName(name)) {
             "Enter a single file or folder name."
         }
         return "${folder.trimEnd('/')}/$name"
