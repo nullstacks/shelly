@@ -1,8 +1,6 @@
 package com.shelly.app.ui.connections
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,21 +8,21 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shelly.app.R
 import com.shelly.app.data.Host
 import com.shelly.app.data.SshTarget
 import com.shelly.app.data.parseSshTarget
@@ -77,46 +75,39 @@ fun ConnectionsScreen(
         }
     }
 
-    ConstrainedContent(Modifier.statusBarsPadding()) {
+    ConstrainedContent(Modifier.statusBarsPadding().imePadding()) {
         LazyColumn(contentPadding = PaddingValues(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             item {
                 WorkspaceTitle("Connections", mark = true)
-                Box(
-                    Modifier.padding(horizontal = PageGutter).fillMaxWidth().clip(CardShape)
-                        .background(Brush.linearGradient(listOf(ShellColors.AccentSurface, ShellColors.Surface)))
-                        .border(1.dp, CardBorder, CardShape),
-                ) {
-                    Canvas(Modifier.matchParentSize()) {
-                        val start = size.width - 21.dp.toPx()
-                        val y = 29.dp.toPx()
-                        val unit = 9.dp.toPx()
-                        val tint = ShellColors.Accent.copy(alpha = .23f)
-                        drawLine(tint, Offset(start - 4 * unit, y - unit), Offset(start - 3 * unit, y), 2.dp.toPx())
-                        drawLine(tint, Offset(start - 3 * unit, y), Offset(start - 4 * unit, y + unit), 2.dp.toPx())
-                        drawLine(tint, Offset(start - 2 * unit, y + unit), Offset(start, y + unit), 2.dp.toPx())
-                    }
-                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                SurfaceCard(Modifier.padding(horizontal = PageGutter)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Quick connect", style = MaterialTheme.typography.titleMedium)
                         ShellTextField(
                             input, { input = it; message = null }, "Search or enter user@host",
-                            leadingIcon = Icons.Rounded.Terminal,
+                            leadingIcon = ImageVector.vectorResource(R.drawable.ic_nav_connections),
                             trailingIcon = {
                                 if (input.isNotEmpty()) IconButton({ input = ""; message = null }) {
                                     Icon(Icons.Rounded.Close, "Clear connection input")
                                 }
                             },
                             isError = message != null,
+                            supportingText = message,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Go),
                             keyboardActions = KeyboardActions(onGo = { if (query.isNotEmpty()) connect() }),
                         )
-                        message?.let { Text(it, color = ShellColors.Danger, style = MaterialTheme.typography.bodySmall) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            PrimaryAction("Connect", Icons.AutoMirrored.Rounded.ArrowForward, { connect() }, enabled = query.isNotEmpty())
+                            PrimaryAction("Connect", Icons.Rounded.Link, { connect() }, enabled = query.isNotEmpty())
                         }
                     }
                 }
             }
 
+            if (matches.isNotEmpty()) {
+                item { SectionLabel("Saved matches", Modifier.padding(horizontal = PageGutter), bottomPadding = 0.dp) }
+                items(matches, key = { "match-${it.id}" }) { host ->
+                    ConnectionRow(host, Modifier.padding(horizontal = PageGutter)) { onConnect(host.id) }
+                }
+            }
             if (tabs.isNotEmpty()) item { SectionLabel("Open sessions", Modifier.padding(horizontal = PageGutter)) }
             items(tabs, key = { "session-${it.id}" }) { tab ->
                 val status by tab.status.collectAsStateWithLifecycle()
@@ -124,12 +115,7 @@ fun ConnectionsScreen(
                 if (host != null) SessionCard(host, status, { onConnect(tab.id) }, { terminal.close(tab.id) })
             }
 
-            if (query.isNotEmpty()) {
-                if (matches.isNotEmpty()) item { SectionLabel("Saved matches", Modifier.padding(horizontal = PageGutter)) }
-                items(matches, key = { it.id }) { host ->
-                    ConnectionRow(host, Modifier.padding(horizontal = PageGutter)) { onConnect(host.id) }
-                }
-            } else {
+            if (query.isEmpty()) {
                 if (recent.isNotEmpty()) item { SectionLabel("Recent hosts", Modifier.padding(horizontal = PageGutter)) }
                 items(recent, key = { "recent-${it.id}" }) { host ->
                     ConnectionRow(host, Modifier.padding(horizontal = PageGutter)) { onConnect(host.id) }
@@ -154,7 +140,10 @@ fun ConnectionsScreen(
 
 @Composable
 private fun ConnectionRow(host: Host, modifier: Modifier, onOpen: () -> Unit) {
-    Surface(onOpen, modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface) {
+    Surface(
+        onOpen, modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
+        border = BorderStroke(1.dp, CardBorder),
+    ) {
         Row(
             Modifier.heightIn(min = 65.dp).padding(horizontal = 13.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -165,7 +154,7 @@ private fun ConnectionRow(host: Host, modifier: Modifier, onOpen: () -> Unit) {
                 Text(host.endpoint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
                     color = ShellColors.TextLo, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.Rounded.NorthEast, null, Modifier.size(18.dp), tint = ShellColors.Accent)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
         }
     }
 }
@@ -174,13 +163,13 @@ private fun ConnectionRow(host: Host, modifier: Modifier, onOpen: () -> Unit) {
 private fun SessionCard(host: Host, status: TerminalStatus, onOpen: () -> Unit, onClose: () -> Unit) {
     Surface(
         onOpen, Modifier.padding(horizontal = PageGutter).fillMaxWidth(), shape = CardShape,
-        color = ShellColors.Surface, border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder),
+        color = ShellColors.Surface, border = BorderStroke(1.dp, CardBorder),
     ) {
         Row(
             Modifier.padding(start = 13.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
         ) {
-            IconTile(Icons.Rounded.Terminal, ShellColors.Accent, 40.dp)
+            IconTile(ImageVector.vectorResource(R.drawable.ic_nav_connections), ShellColors.Accent, 40.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(host.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                 Text(host.endpoint, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ShellColors.TextLo,

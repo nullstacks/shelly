@@ -1,3 +1,5 @@
 <resources>
     <color name="ic_launcher_background">#8BD9FF</color>
+    <color name="shelly_icon_ink">#131821</color>
+    <string name="shelly_prompt_path" translatable="false">M5.8,7.2L10.6,12L5.8,16.8M13.1,16.8H18.2</string>
 </resources>

@@ -11,6 +11,7 @@ data class AppSettings(
     val haptics: Boolean = false,
     val fontSize: Float = 14f,
     val scheme: String = "Midnight",
+    val fontId: String = "system",
 )
 
 data class HostTrust(

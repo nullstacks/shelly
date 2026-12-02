@@ -79,11 +79,11 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbars) },
     ) {
         if (snippets.isEmpty()) {
-            WorkspaceEmpty(Icons.Rounded.Code, "Save your first snippet",
+            WorkspaceEmpty(Icons.Rounded.DataObject, "Save your first snippet",
                 "Keep a command handy so you can copy it or run it from a terminal session.",
                 Modifier.align(Alignment.Center).padding(bottom = 64.dp))
         } else {
-            LazyColumn(contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 100.dp),
+            LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = 100.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (searching) item { SearchField(query, { query = it }, "Search snippets") }
                 if (shown.isEmpty()) item {
@@ -95,7 +95,7 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                             Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
                         ) {
-                            IconTile(Icons.Rounded.Code, ShellColors.Lilac, 39.dp)
+                            IconTile(Icons.Rounded.DataObject, ShellColors.Lilac, 39.dp)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(snippet.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(snippet.command, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
@@ -182,7 +182,7 @@ fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
             WorkspaceEmpty(Icons.Rounded.Fingerprint, "No trusted fingerprints",
                 "Fingerprints appear here after you verify a server for the first time.", Modifier.align(Alignment.Center))
         } else {
-            LazyColumn(contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 20.dp),
+            LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 items(known, key = KnownHost::endpoint) { host ->
                     SurfaceCard {
@@ -232,7 +232,7 @@ fun RecentActivityScreen(hosts: List<Host>, onConnect: (String) -> Unit, onBack:
             WorkspaceEmpty(Icons.Rounded.History, "No connections yet",
                 "Your saved hosts will appear here after you connect.", Modifier.align(Alignment.Center))
         } else {
-            LazyColumn(contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 20.dp),
+            LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(recent, key = Host::id) { host ->
                     WorkspaceRow(host.label, "Last connected ${host.lastConnected}", Icons.Rounded.History) { onConnect(host.id) }

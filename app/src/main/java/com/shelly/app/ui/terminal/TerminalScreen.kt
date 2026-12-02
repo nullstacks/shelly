@@ -9,10 +9,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material3.*
@@ -21,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
@@ -36,9 +34,8 @@ import com.shelly.app.di.ServiceLocator
 import com.shelly.app.data.Snippet
 import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.components.StatusDot
+import com.shelly.app.ui.components.WorkspaceBack
 import com.shelly.app.ui.theme.*
-
-private val TerminalBackground = Color(0xFF10151D)
 
 @Composable
 fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
@@ -75,7 +72,7 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            WorkspaceBack(onBack)
             LazyRow(Modifier.weight(1f).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 items(tabs.zip(statuses), key = { (tab, _) -> tab.id }) { (tab, status) ->
@@ -85,7 +82,7 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
                         Modifier.clip(ControlShape)
                             .background(if (isActive) ShellColors.AccentSurface else ShellColors.Surface)
                             .selectable(isActive, role = Role.Tab, onClick = { vm.open(tab.id) })
-                            .heightIn(min = 40.dp).padding(horizontal = 12.dp),
+                            .heightIn(min = 48.dp).padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         SessionIndicator(status)
@@ -97,7 +94,7 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
             if (snippets.isNotEmpty()) {
                 Box {
                     IconButton({ snippetMenu = true }, enabled = selectedStatus?.connected == true) {
-                        Icon(Icons.Rounded.Code, "Run a snippet")
+                        Icon(Icons.Rounded.DataObject, "Run a snippet")
                     }
                     DropdownMenu(snippetMenu, { snippetMenu = false }) {
                         snippets.sortedBy { it.title.lowercase() }.forEach { snippet ->
@@ -129,7 +126,7 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
             ConnectionBanner(selectedStatus) { active?.let(vm::reconnect) }
         }
         HorizontalDivider(color = CardBorder)
-        Box(Modifier.weight(1f).fillMaxWidth().background(TerminalBackground).clipToBounds()) {
+        Box(Modifier.weight(1f).fillMaxWidth().background(terminalPalette(settings.scheme).background).clipToBounds()) {
             tabs.forEachIndexed { index, tab ->
                 if (index == selectedIndex || tab in visitedTabs) {
                     key(tab) { TerminalSurface(bridges[index], settings, index == selectedIndex, Modifier.fillMaxSize()) }

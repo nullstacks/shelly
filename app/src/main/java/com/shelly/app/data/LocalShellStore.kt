@@ -65,13 +65,15 @@ internal class LocalShellStore(context: Context) {
             haptics = json.optBoolean("haptics", false),
             fontSize = json.optDouble("fontSize", 14.0).toFloat(),
             scheme = json.optString("scheme", "Midnight"),
+            fontId = json.optString("fontId", "system"),
         )
     }
 
     fun saveSettings(settings: AppSettings) = save(prefs.edit().putString("settings", JSONObject()
         .put("biometric", settings.biometric).put("strictHostKeys", settings.strictHostKeys)
         .put("keepAwake", settings.keepAwake).put("haptics", settings.haptics)
-        .put("fontSize", settings.fontSize.toDouble()).put("scheme", settings.scheme).toString()))
+        .put("fontSize", settings.fontSize.toDouble()).put("scheme", settings.scheme)
+        .put("fontId", settings.fontId).toString()))
 
     fun saveHosts(hosts: List<Host>, credentialId: String? = null, password: String? = null, removePassword: Boolean = false) {
         val json = JSONArray(hosts.map { h ->

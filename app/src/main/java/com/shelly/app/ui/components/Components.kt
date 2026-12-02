@@ -21,6 +21,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -127,7 +128,9 @@ fun ScreenScaffold(
                 navigationIconContentColor = ShellColors.TextHi, titleContentColor = ShellColors.TextHi,
                 actionIconContentColor = ShellColors.TextLo,
             )
-            val heading: @Composable () -> Unit = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            val heading: @Composable () -> Unit = {
+                Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             if (compact) {
                 Column {
                     TopAppBar(title = heading, navigationIcon = navigationIcon, actions = actions, colors = colors)
@@ -147,7 +150,7 @@ fun ScreenScaffold(
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, topPadding: Dp = 20.dp, bottomPadding: Dp = 8.dp) {
     Text(
-        text, modifier.padding(top = topPadding, bottom = bottomPadding), color = ShellColors.TextLo,
+        text, modifier.padding(top = topPadding, bottom = bottomPadding).semantics { heading() }, color = ShellColors.TextLo,
         style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }

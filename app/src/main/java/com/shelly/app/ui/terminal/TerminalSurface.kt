@@ -45,7 +45,9 @@ internal fun TerminalSurface(bridge: TerminalBridge, settings: AppSettings, acti
         },
     )
     LaunchedEffect(bridge) { bridge.renderOutput() }
-    LaunchedEffect(bridge, settings.fontSize, settings.scheme) { bridge.configure(settings.fontSize, settings.scheme) }
+    LaunchedEffect(bridge, settings.fontSize, settings.scheme, settings.fontId) {
+        bridge.configure(settings.fontSize, terminalPalette(settings.scheme), terminalFont(settings.fontId))
+    }
 }
 
 internal class TerminalBridge(private val tab: TerminalTab) {
@@ -55,6 +57,7 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         private set
     private val main = Handler(Looper.getMainLooper())
     private val ready = CompletableDeferred<Unit>()
+    private val configured = CompletableDeferred<Unit>()
     private var view: WebView? = null
     private var active = false
     private var lastSize: TerminalSize? = null
@@ -98,6 +101,9 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         fun ready() { this@TerminalBridge.ready.complete(Unit) }
 
         @JavascriptInterface
+        fun configured() { this@TerminalBridge.configured.complete(Unit) }
+
+        @JavascriptInterface
         fun written(token: Int) {
             main.post { if (token == lastToken) writeAck?.complete(Unit) }
         }
@@ -134,13 +140,14 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         if (active) lastSize?.let(tab::resize)
     }
 
-    suspend fun configure(fontSize: Float, scheme: String) {
+    suspend fun configure(fontSize: Float, palette: TerminalPalette, font: TerminalFont) {
         ready.await()
-        view?.evaluateJavascript("shellyConfigure($fontSize, ${JSONObject.quote(scheme)})", null)
+        val fontFile = font.file?.let(JSONObject::quote) ?: "null"
+        view?.evaluateJavascript("shellyConfigure($fontSize, ${palette.webTheme}, $fontFile)", null)
     }
 
     suspend fun renderOutput() {
-        ready.await()
+        configured.await()
         val feed = tab.attachOutput()
         try {
             replayHistory(feed.history)

@@ -23,7 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -96,7 +96,7 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
         floatingActionButton = {
             if (location != null) {
                 ShellFab(
-                    "Upload", Icons.Rounded.CloudUpload,
+                    "Upload", Icons.Rounded.FileUpload,
                     onClick = {
                         if (!busy) {
                             uploadTarget = listOf(location.hostId, location.folder)
@@ -182,7 +182,7 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
                             items(segments.size) { index ->
                                 val target = "/" + segments.take(index + 1).joinToString("/")
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = ShellColors.TextLo)
+                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(16.dp), tint = ShellColors.TextLo)
                                     TextButton({ vm.open(target) }, enabled = !busy,
                                         contentPadding = PaddingValues(horizontal = 8.dp)) {
                                         Text(segments[index], Modifier.widthIn(max = 180.dp),
@@ -259,13 +259,13 @@ private fun ContentResolver.documentName(uri: Uri): String {
     return checkNotNull(name) { "Could not read the selected file name." }
 }
 private fun fileVisual(f: RemoteFile): Pair<androidx.compose.ui.graphics.vector.ImageVector, androidx.compose.ui.graphics.Color> {
-    val n = f.name.lowercase()
-    return when {
-        f.isDir -> Icons.Rounded.Folder to ShellColors.Amber
-        n.endsWith(".gz") || n.endsWith(".zip") || n.endsWith(".tar") -> Icons.Rounded.FolderZip to ShellColors.Amber
-        n.endsWith(".sh") || n.endsWith(".py") || n.startsWith(".") -> Icons.Rounded.Code to ShellColors.Online
-        n.endsWith(".csv") -> Icons.Rounded.TableChart to ShellColors.Online
-        n.endsWith(".log") || n.endsWith(".md") || n.endsWith(".txt") -> Icons.Rounded.Description to ShellColors.Accent
+    if (f.isDir) return Icons.Rounded.Folder to ShellColors.Amber
+    return when (f.name.substringAfterLast('.', "").lowercase()) {
+        "gz", "zip", "tar", "xz", "7z" -> Icons.Rounded.FolderZip to ShellColors.Amber
+        "sh", "bash", "py", "js", "ts", "json" -> Icons.Rounded.Code to ShellColors.Online
+        "csv", "tsv" -> Icons.Rounded.TableChart to ShellColors.Online
+        "png", "jpg", "jpeg", "webp", "gif", "svg" -> Icons.Rounded.Image to ShellColors.Lilac
+        "log", "md", "txt", "pdf" -> Icons.Rounded.Description to ShellColors.Accent
         else -> Icons.Rounded.Description to ShellColors.TextLo
     }
 }
@@ -287,7 +287,7 @@ private fun FileRow(
                 if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Icon(if (trailing) Icons.Rounded.FileDownload else Icons.Rounded.ChevronRight, null,
+            Icon(if (trailing) Icons.Rounded.FileDownload else Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
                 Modifier.size(20.dp), tint = ShellColors.TextLo)
         }
         HorizontalDivider(Modifier.padding(start = 58.dp), color = CardBorder)

@@ -6,7 +6,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -63,7 +62,7 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onSaved: (String) -> Uni
             Column {
                 TopAppBar(
                     title = { Text(if (hostId == null) "New host" else "Edit host") },
-                    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                    navigationIcon = { WorkspaceBack(onBack) },
                     actions = {
                         Button(modifier = Modifier.padding(end = 8.dp), shape = ControlShape, enabled = valid && !saving, onClick = {
                             val edited = h.copy(

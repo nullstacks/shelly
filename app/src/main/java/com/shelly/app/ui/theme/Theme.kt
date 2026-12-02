@@ -32,8 +32,9 @@ object ShellColors {
     val TextLo = Color(0xFFB0BED1)
 }
 
-/** Horizontal page margin. Matches the 16dp title inset of Material top app bars. */
+/** Horizontal inset for the app's content. */
 val PageGutter = 20.dp
+val DetailTopInset = 16.dp
 /** Lists and forms stop growing here so they stay readable on tablets. */
 val ContentMaxWidth = 680.dp
 val CardShape = RoundedCornerShape(19.dp)

@@ -1,19 +1,7 @@
 (() => {
   const container = document.getElementById('terminal');
-  const themes = {
-    Midnight: { background: '#10151d', foreground: '#dfe9fa', cursor: '#8bd9ff' },
-    Solarized: { background: '#002b36', foreground: '#93a1a1', cursor: '#2aa198' },
-    Dracula: { background: '#282a36', foreground: '#f8f8f2', cursor: '#bd93f9' },
-    Paper: {
-      background: '#f8f5ed', foreground: '#242421', cursor: '#242421', black: '#242421',
-      red: '#aa2538', green: '#27643c', yellow: '#825500', blue: '#315b93',
-      magenta: '#85447a', cyan: '#14636e', white: '#5e5b51', brightBlack: '#62625d',
-      brightRed: '#aa2538', brightGreen: '#27643c', brightYellow: '#825500',
-      brightBlue: '#315b93', brightMagenta: '#85447a', brightCyan: '#14636e', brightWhite: '#242421'
-    }
-  };
   const terminal = new Terminal({
-    fontFamily: 'monospace', cursorBlink: true, scrollback: 3000, theme: themes.Midnight,
+    fontFamily: 'monospace', cursorBlink: true, scrollback: 3000, theme: { background: '#10151d', foreground: '#dfe9fa', cursor: '#8bd9ff' },
     linkHandler: { activate() {} }
   });
   const fit = new FitAddon.FitAddon();
@@ -62,22 +50,46 @@
   terminal.onBinary(data => Shelly.binary(data));
   terminal.onResize(({ cols, rows }) => Shelly.resize(cols, rows, container.clientWidth, container.clientHeight));
   let pendingFit = 0;
+  let configuring = true;
   function scheduleFit() {
-    if (pendingFit) return;
+    if (configuring || pendingFit) return;
     pendingFit = requestAnimationFrame(() => {
       pendingFit = 0;
-      fit.fit();
+      if (!configuring) fit.fit();
     });
   }
   new ResizeObserver(scheduleFit).observe(container);
   window.addEventListener("resize", scheduleFit);
 
-  window.shellyConfigure = (fontSize, scheme) => {
+  const loadedFonts = new Map();
+  let configuration = 0;
+  window.shellyConfigure = async (fontSize, theme, fontFile) => {
+    const version = ++configuration;
+    configuring = true;
+    terminal.options.theme = theme;
+    document.body.style.backgroundColor = theme.background;
+    let fontFamily = 'monospace';
+    if (fontFile) {
+      try {
+        if (!loadedFonts.has(fontFile)) {
+          const face = new FontFace('ShellyTerminal' + loadedFonts.size, 'url(' + fontFile + ')', { weight: '100 900' });
+          loadedFonts.set(fontFile, face.load().then(font => {
+            document.fonts.add(font);
+            return font.family;
+          }));
+        }
+        fontFamily = (await loadedFonts.get(fontFile)) + ', monospace';
+      } catch {
+        // Keep the terminal available if a bundled font fails to load.
+      }
+    }
+    if (version !== configuration) return;
     terminal.options.fontSize = fontSize;
-    terminal.options.theme = themes[scheme] || themes.Midnight;
-    document.body.style.backgroundColor = terminal.options.theme.background;
+    terminal.options.fontFamily = fontFamily;
+    configuring = false;
     fit.fit();
     Shelly.resize(terminal.cols, terminal.rows, container.clientWidth, container.clientHeight);
+    Shelly.configured();
   };
 
   window.shellyWrite = (base64, token, replay) => {
@@ -104,7 +116,6 @@
     handleInput(sequences[key] || key);
   };
 
-  fit.fit();
   Shelly.ready();
 })();
 

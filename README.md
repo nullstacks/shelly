@@ -2,7 +2,7 @@
 
 **An Android SSH workspace for your servers.** Open a shell, step away to browse files or look up a key, then return to the same session from **Connections → Open sessions**.
 
-[Download the signed APK](https://github.com/nullstacks/shelly/releases/latest) · [Release history](https://github.com/nullstacks/shelly/releases) · Android 8.0+
+[Download the signed APK](https://github.com/nullstacks/shelly/releases/download/v0.3.0/Shelly-0.3.0-release.apk) · [Latest release](https://github.com/nullstacks/shelly/releases/latest) · Android 8.0+
 
 ## Screenshots
 
@@ -10,7 +10,9 @@
 | --- | --- |
 | <img src="docs/screenshots/connections.png" width="320" alt="Shelly Connections screen with Quick connect and an active SSH session"> | <img src="docs/screenshots/library.png" width="320" alt="Shelly Library screen with counts for saved hosts, keys, snippets, and trusted fingerprints"> |
 | **Terminal** | **SFTP** |
-| <img src="docs/screenshots/terminal.png" width="320" alt="Shelly SSH terminal with shell output and a shortcut key row"> | <img src="docs/screenshots/sftp.png" width="320" alt="Shelly SFTP browser showing a remote directory and file transfer controls"> |
+| <img src="docs/screenshots/terminal.png" width="320" alt="Shelly SSH terminal using Catppuccin Mocha with shell output and shortcut keys"> | <img src="docs/screenshots/sftp.png" width="320" alt="Shelly SFTP browser with distinct icons for directories, archives, scripts, images, documents, and spreadsheets"> |
+| **Snippets** | **Terminal appearance** |
+| <img src="docs/screenshots/snippets.png" width="320" alt="Saved shell commands with copy buttons in the Snippets screen"> | <img src="docs/screenshots/appearance.png" width="320" alt="Terminal theme and font settings with a live preview and selectable color schemes"> |
 
 ## What you can do
 
@@ -18,7 +20,8 @@
 - **Switch between live shells** with terminal tabs. Back returns to your previous screen and leaves the shell running. Use **×** to close a session. Fully stopping the app disconnects its sessions.
 - **Work with remote files** using SFTP to browse directories, create folders, and upload or download through the Android file picker.
 - **Manage SSH keys and trust** by generating Ed25519 keys, importing existing keys, copying public keys, and reviewing trusted server fingerprints.
-- **Reuse commands** with saved snippets you can copy or run in a terminal. Adjust terminal colors, text size, and shortcut feedback in Settings.
+- **Reuse commands** with saved snippets you can copy or run in a terminal.
+- **Customize the terminal** in **Settings → Terminal appearance** with 18 color schemes, adjustable text size, and four bundled fonts that work offline. Choose Source Code Pro, JetBrains Mono, Fira Code, Cascadia Code, or Android’s system monospace.
 
 ## Install and connect
 
@@ -38,10 +41,12 @@ Use JDK 17 and Android SDK Platform 35. Open the repository in Android Studio or
 
 | Task | macOS or Linux | Windows PowerShell |
 | --- | --- | --- |
-| Build a debug APK | `./gradlew :app:assembleDebug` | `.gradlew.bat :app:assembleDebug` |
-| Build a release APK | `./gradlew :app:assembleRelease` | `.gradlew.bat :app:assembleRelease` |
-| Run lint | `./gradlew :app:lintDebug` | `.gradlew.bat :app:lintDebug` |
+| Build a debug APK | `./gradlew :app:assembleDebug` | `.\gradlew.bat :app:assembleDebug` |
+| Build a release APK | `./gradlew :app:assembleRelease` | `.\gradlew.bat :app:assembleRelease` |
+| Run lint | `./gradlew :app:lintDebug` | `.\gradlew.bat :app:lintDebug` |
 
 APK builds are written to `app/build/outputs/apk/`. Sign the release APK with your Android release key before distribution.
 
 Shelly uses Kotlin and Jetpack Compose for the Android UI, JSch for SSH and SFTP, and xterm.js for terminal rendering.
+
+Bundled font and color scheme notices are included with the [terminal assets](app/src/main/assets/terminal/).

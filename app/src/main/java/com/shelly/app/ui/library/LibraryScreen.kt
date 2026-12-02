@@ -30,7 +30,10 @@ fun LibraryScreen(
     ConstrainedContent(Modifier.statusBarsPadding()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             WorkspaceTitle("Library", "Manage saved servers, SSH keys, and commands.", mark = true)
-            Row(Modifier.padding(horizontal = PageGutter), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.padding(horizontal = PageGutter).height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 LibraryTile("Hosts", hostCount, Icons.Rounded.Dns, ShellColors.Accent, Modifier.weight(1f), onHosts)
                 LibraryTile("SSH keys", keyCount, Icons.Rounded.VpnKey, ShellColors.Lilac, Modifier.weight(1f), onKeys)
             }
@@ -39,7 +42,7 @@ fun LibraryScreen(
                 Modifier.padding(horizontal = PageGutter),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                WorkspaceRow("Snippets", countLabel(snippetCount, "saved command"), Icons.Rounded.Code, tint = ShellColors.Lilac, onClick = onSnippets)
+                WorkspaceRow("Snippets", countLabel(snippetCount, "saved command"), Icons.Rounded.DataObject, tint = ShellColors.Lilac, onClick = onSnippets)
                 WorkspaceRow("Known hosts", countLabel(knownCount, "trusted fingerprint"), Icons.Rounded.Fingerprint, onClick = onKnown)
                 WorkspaceRow("Recent activity", "Review your last connection to each host", Icons.Rounded.History, onClick = onHistory)
             }
@@ -52,15 +55,15 @@ private fun countLabel(count: Int, noun: String) = "$count $noun" + if (count ==
 @Composable
 private fun LibraryTile(title: String, count: Int, icon: ImageVector, tint: Color, modifier: Modifier, onClick: () -> Unit) {
     Surface(
-        onClick, modifier, shape = CardShape, color = ShellColors.Surface,
+        onClick, modifier.fillMaxHeight(), shape = CardShape, color = ShellColors.Surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            IconTile(icon, tint, 40.dp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(count.toString(), style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono), color = tint)
+                IconTile(icon, tint, 40.dp)
+                Text(count.toString(), style = MaterialTheme.typography.titleMedium.copy(fontFamily = Mono), color = ShellColors.TextLo)
             }
+            Text(title, style = MaterialTheme.typography.titleMedium)
         }
     }
 }

@@ -11,16 +11,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -32,6 +30,7 @@ import com.shelly.app.data.SshTarget
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.di.vmFactory
 import androidx.navigation.navArgument
+import com.shelly.app.R
 import com.shelly.app.ui.components.BrandMark
 import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.connections.ConnectionsScreen
@@ -40,6 +39,7 @@ import com.shelly.app.ui.hosts.HostEditScreen
 import com.shelly.app.ui.hosts.HostsScreen
 import com.shelly.app.ui.keys.KeysScreen
 import com.shelly.app.ui.settings.SettingsScreen
+import com.shelly.app.ui.settings.TerminalAppearanceScreen
 import com.shelly.app.ui.sftp.SftpScreen
 import com.shelly.app.ui.terminal.TerminalScreen
 import com.shelly.app.ui.terminal.TerminalViewModel
@@ -49,16 +49,16 @@ private const val TerminalRoute = "terminal"
 private const val HostEditRoute = "host_edit?id={id}&address={address}&username={username}&port={port}"
 private const val WideBreakpointDp = 600
 
-private enum class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
-    Library("library", "Library", Icons.Outlined.FolderOpen, Icons.Rounded.Folder),
-    Connections("connections", "Connections", Icons.Outlined.Terminal, Icons.Rounded.Terminal),
-    Settings("settings", "Settings", Icons.Outlined.Settings, Icons.Rounded.Settings),
+private enum class Tab(val route: String, val label: String, val icon: Int) {
+    Library("library", "Library", R.drawable.ic_nav_library),
+    Connections("connections", "Connections", R.drawable.ic_nav_connections),
+    Settings("settings", "Settings", R.drawable.ic_nav_settings),
 }
 
 private fun tabFor(route: String?): Tab? = when (route) {
     "library", "hosts", "keys", "snippets", "known_hosts", "recent_activity" -> Tab.Library
     "connections", "sftp" -> Tab.Connections
-    "settings" -> Tab.Settings
+    "settings", "terminal_appearance" -> Tab.Settings
     else -> null
 }
 
@@ -144,7 +144,8 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                 composable("known_hosts") { KnownHostsScreen(repo) { nav.popBackStack() } }
                 composable("recent_activity") { RecentActivityScreen(hosts, ::openHost) { nav.popBackStack() } }
                 composable("sftp") { SftpScreen(onHosts = ::openHosts, onBack = { nav.popBackStack() }) }
-                composable(Tab.Settings.route) { SettingsScreen(enableBiometric) }
+                composable(Tab.Settings.route) { SettingsScreen(enableBiometric) { nav.navigate("terminal_appearance") } }
+                composable("terminal_appearance") { TerminalAppearanceScreen(repo) { nav.popBackStack() } }
                 composable(TerminalRoute) { TerminalScreen(terminal) { nav.popBackStack() } }
                 composable(HostEditRoute, listOf(
                     navArgument("id") { type = NavType.StringType; defaultValue = "" },
@@ -207,8 +208,8 @@ private fun ShellNavigationBar(route: String?, select: (Tab) -> Unit) {
                 NavigationBarItem(
                     selected = selected,
                     onClick = { select(tab) },
-                    icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
-                    label = { Text(tab.label) },
+                    icon = { Icon(painterResource(tab.icon), contentDescription = null) },
+                    label = { NavigationLabel(tab, selected) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = ShellColors.Accent, selectedTextColor = ShellColors.Accent,
                         indicatorColor = ShellColors.AccentSurface,
@@ -231,8 +232,8 @@ private fun ShellNavigationRail(route: String?, select: (Tab) -> Unit) {
             NavigationRailItem(
                 selected = selected,
                 onClick = { select(tab) },
-                icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
-                label = { Text(tab.label) },
+                icon = { Icon(painterResource(tab.icon), contentDescription = null) },
+                label = { NavigationLabel(tab, selected) },
                 colors = NavigationRailItemDefaults.colors(
                     selectedIconColor = ShellColors.Accent, selectedTextColor = ShellColors.Accent,
                     indicatorColor = ShellColors.AccentSurface,
@@ -241,4 +242,9 @@ private fun ShellNavigationRail(route: String?, select: (Tab) -> Unit) {
             )
         }
     }
+}
+
+@Composable
+private fun NavigationLabel(tab: Tab, selected: Boolean) {
+    Text(tab.label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
 }

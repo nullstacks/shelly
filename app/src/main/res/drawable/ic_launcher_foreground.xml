@@ -1,6 +1,8 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#131821" android:strokeWidth="6.8" android:strokeLineCap="round"
-        android:strokeLineJoin="round" android:pathData="M32,38L48,54L32,70M56,70H76" />
+    <group android:scaleX="3.5" android:scaleY="3.5" android:translateX="12" android:translateY="12">
+        <path android:strokeColor="@color/shelly_icon_ink" android:strokeWidth="2" android:strokeLineCap="round"
+            android:strokeLineJoin="round" android:pathData="@string/shelly_prompt_path" />
+    </group>
 </vector>
