@@ -116,7 +116,7 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(ShellColors.Ink).systemBarsPadding().imePadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().heightIn(min = TerminalControlHeight).background(ShellColors.Surface),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             WorkspaceBack(onBack)
@@ -128,15 +128,16 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
                     val label = hostsById[tab.id]?.label ?: "Host"
                     val isActive = tab.id == active
                     Row(
-                        Modifier.padding(vertical = 4.dp).clip(ControlShape)
-                            .background(if (isActive) ShellColors.AccentSurface else ShellColors.Ink)
+                        Modifier.heightIn(min = TerminalControlHeight).clip(ControlShape)
                             .selectable(isActive, role = Role.Tab, onClick = { vm.open(tab.id) })
-                            .heightIn(min = 48.dp).padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(vertical = 6.dp)
+                            .background(if (isActive) ShellColors.AccentSurface else ShellColors.Surface, ControlShape)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         SessionIndicator(status)
                         Text(label, Modifier.widthIn(max = 135.dp), color = if (isActive) ShellColors.Accent else ShellColors.TextLo,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

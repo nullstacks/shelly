@@ -35,6 +35,8 @@ import com.shelly.app.ui.theme.ControlShape
 import com.shelly.app.ui.theme.Mono
 import com.shelly.app.ui.theme.ShellColors
 
+internal val TerminalControlHeight = 48.dp
+
 @Composable
 internal fun TerminalActions(
     connected: Boolean,
@@ -98,7 +100,8 @@ private val ExtraKeyRows = listOf(
 internal fun TerminalKeyBar(selected: String, imeVisible: Boolean, onKeyboard: () -> Unit, onKey: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     HorizontalDivider(color = CardBorder)
-    Row(Modifier.fillMaxWidth().background(ShellColors.Surface), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = TerminalControlHeight).background(ShellColors.Surface),
+        verticalAlignment = Alignment.CenterVertically) {
         Box {
             IconButton(onClick = { expanded = true }) {
                 if (selected == "Alt") {
@@ -144,7 +147,7 @@ private fun TerminalKey(label: String, selected: Boolean, onClick: () -> Unit) {
         Modifier.clickable(role = Role.Button, onClick = onClick)
     }
     Box(
-        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).then(action)
+        Modifier.sizeIn(minWidth = 48.dp, minHeight = TerminalControlHeight).then(action)
             .semantics { contentDescription = description }.padding(horizontal = 2.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
