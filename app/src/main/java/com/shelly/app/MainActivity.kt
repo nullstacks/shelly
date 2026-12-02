@@ -10,16 +10,24 @@ import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -29,6 +37,9 @@ import com.shelly.app.di.ServiceLocator
 import com.shelly.app.ui.components.BrandMark
 import com.shelly.app.ui.components.HostTrustDialog
 import com.shelly.app.ui.navigation.AppNav
+import com.shelly.app.ui.theme.ActionPadding
+import com.shelly.app.ui.theme.ControlShape
+import com.shelly.app.ui.theme.ShellColors
 import com.shelly.app.ui.theme.ShellyTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -107,21 +118,35 @@ class MainActivity : FragmentActivity() {
 
     @Composable
     private fun UnlockScreen() {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center) {
-                BrandMark()
-                Spacer(Modifier.height(14.dp))
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(
+                Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                BrandMark(size = 72.dp)
+                Spacer(Modifier.height(24.dp))
                 Text("Shelly is locked", style = MaterialTheme.typography.headlineSmall)
-                unlockError?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error) }
+                Spacer(Modifier.height(8.dp))
+                Text("Authenticate to continue.", color = ShellColors.TextLo,
+                    style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                unlockError?.let {
+                    Text(it, Modifier.padding(top = 16.dp).widthIn(max = 320.dp), color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                }
+                Spacer(Modifier.height(32.dp))
                 Button(onClick = {
                     authenticate(allowDeviceCredential = true) { success, message ->
                         unlocked = success
                         unlockError = message
                     }
-                }, enabled = !prompting, modifier = Modifier.padding(top = 16.dp)) { Text("Unlock") }
+                }, enabled = !prompting, shape = ControlShape, contentPadding = ActionPadding,
+                    modifier = Modifier.widthIn(min = 200.dp)) {
+                    Icon(Icons.Rounded.Fingerprint, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Unlock")
+                }
             }
         }
     }
 }
-

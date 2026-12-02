@@ -26,6 +26,11 @@ interface ShellRepository {
     val hosts: StateFlow<List<Host>>
     val keys: StateFlow<List<SshKey>>
     val settings: StateFlow<AppSettings>
+    val snippets: StateFlow<List<Snippet>>
+    val knownHosts: StateFlow<List<KnownHost>>
+    suspend fun saveSnippet(snippet: Snippet)
+    suspend fun deleteSnippet(id: String)
+    suspend fun forgetHost(endpoint: String)
     fun host(id: String): Host?
     fun hasPassword(id: String): Boolean
     fun upsertHost(host: Host, password: String?)

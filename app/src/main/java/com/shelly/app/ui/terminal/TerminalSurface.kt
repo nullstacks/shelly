@@ -24,6 +24,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
+private const val WEBVIEW_BATCH_BYTES = 48 * 1024
 private const val TERMINAL_URL = "https://appassets.androidplatform.net/assets/terminal/index.html"
 private const val TERMINAL_ASSETS = "https://appassets.androidplatform.net/assets/terminal/"
 
@@ -40,6 +41,7 @@ internal fun TerminalSurface(bridge: TerminalBridge, settings: AppSettings, acti
                 view.context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
             }
             view.visibility = if (active) View.VISIBLE else View.INVISIBLE
+            bridge.setActive(active)
         },
     )
     LaunchedEffect(bridge) { bridge.renderOutput() }
@@ -54,6 +56,8 @@ internal class TerminalBridge(private val tab: TerminalTab) {
     private val main = Handler(Looper.getMainLooper())
     private val ready = CompletableDeferred<Unit>()
     private var view: WebView? = null
+    private var active = false
+    private var lastSize: TerminalSize? = null
     private var lastToken = 0
     private var writeAck: CompletableDeferred<Unit>? = null
 
@@ -107,7 +111,13 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         @JavascriptInterface
         fun resize(columns: Int, rows: Int, width: Int, height: Int) {
             if (columns in 2..1000 && rows in 1..1000) {
-                main.post { if (view != null) tab.resize(TerminalSize(columns, rows, width, height)) }
+                val size = TerminalSize(columns, rows, width, height)
+                main.post {
+                    if (view != null) {
+                        lastSize = size
+                        if (active) tab.resize(size)
+                    }
+                }
             }
         }
 
@@ -118,6 +128,12 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         fun modifier(value: String) { main.post { modifier = value } }
     }
 
+    fun setActive(value: Boolean) {
+        if (active == value) return
+        active = value
+        if (active) lastSize?.let(tab::resize)
+    }
+
     suspend fun configure(fontSize: Float, scheme: String) {
         ready.await()
         view?.evaluateJavascript("shellyConfigure($fontSize, ${JSONObject.quote(scheme)})", null)
@@ -125,31 +141,50 @@ internal class TerminalBridge(private val tab: TerminalTab) {
 
     suspend fun renderOutput() {
         ready.await()
-        for (bytes in tab.history()) write(bytes)
-        for (first in tab.output) {
-            val bytes = batchOutput(first)
-            tab.rememberOutput(bytes)
-            write(bytes)
+        val feed = tab.attachOutput()
+        try {
+            replayHistory(feed.history)
+            for (first in feed.updates) {
+                write(batchOutput(first, feed))
+            }
+        } finally {
+            tab.detachOutput(feed)
         }
     }
 
-    private fun batchOutput(first: ByteArray): ByteArray {
-        val next = tab.output.tryReceive().getOrNull() ?: return first
-        val batch = ByteArrayOutputStream(64 * 1024)
+    private suspend fun replayHistory(history: List<ByteArray>) {
+        if (history.size <= 1) {
+            history.firstOrNull()?.let { write(it, replay = true) }
+            return
+        }
+        val batch = ByteArrayOutputStream(WEBVIEW_BATCH_BYTES)
+        for (chunk in history) {
+            if (batch.size() + chunk.size > WEBVIEW_BATCH_BYTES) {
+                write(batch.toByteArray(), replay = true)
+                batch.reset()
+            }
+            batch.write(chunk)
+        }
+        if (batch.size() > 0) write(batch.toByteArray(), replay = true)
+    }
+
+    private fun batchOutput(first: ByteArray, feed: TerminalTab.OutputFeed): ByteArray {
+        val next = feed.updates.tryReceive().getOrNull() ?: return first
+        val batch = ByteArrayOutputStream(WEBVIEW_BATCH_BYTES + 8192)
         batch.write(first)
         batch.write(next)
-        while (batch.size() < 48 * 1024) {
-            val pending = tab.output.tryReceive().getOrNull() ?: break
+        while (batch.size() < WEBVIEW_BATCH_BYTES) {
+            val pending = feed.updates.tryReceive().getOrNull() ?: break
             batch.write(pending)
         }
         return batch.toByteArray()
     }
 
-    private suspend fun write(bytes: ByteArray) {
+    private suspend fun write(bytes: ByteArray, replay: Boolean = false) {
         val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
         val ack = CompletableDeferred<Unit>()
         writeAck = ack
-        view?.evaluateJavascript("shellyWrite('$encoded', ${++lastToken})", null)
+        view?.evaluateJavascript("shellyWrite('$encoded', ${++lastToken}, $replay)", null)
         try {
             withTimeout(15_000) { ack.await() }
         } finally {

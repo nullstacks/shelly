@@ -1,0 +1,243 @@
+package com.shelly.app.ui.library
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shelly.app.data.Host
+import com.shelly.app.data.KnownHost
+import com.shelly.app.data.ShellRepository
+import com.shelly.app.data.Snippet
+import com.shelly.app.ui.components.*
+import com.shelly.app.ui.theme.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+@Composable
+fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
+    val snippets by repo.snippets.collectAsStateWithLifecycle()
+    val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
+    val scope = rememberCoroutineScope()
+    val snackbars = remember { SnackbarHostState() }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var command by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<Snippet?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var newestFirst by rememberSaveable { mutableStateOf(false) }
+    var sortMenu by remember { mutableStateOf(false) }
+    val shown = remember(snippets, query, newestFirst) {
+        val matching = snippets.filter { it.title.contains(query.trim(), true) || it.command.contains(query.trim(), true) }
+        if (newestFirst) matching.asReversed() else matching.sortedBy { it.title.lowercase() }
+    }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun edit(snippet: Snippet?) {
+        title = snippet?.title.orEmpty()
+        command = snippet?.command.orEmpty()
+        editing = snippet?.id ?: UUID.randomUUID().toString()
+        error = null
+    }
+
+    ScreenScaffold(
+        "Snippets",
+        compact = true,
+        navigationIcon = { WorkspaceBack(onBack) },
+        actions = {
+            if (snippets.isNotEmpty()) {
+                IconButton({ searching = !searching; if (!searching) query = "" }) {
+                    Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search,
+                        if (searching) "Close search" else "Search snippets")
+                }
+                Box {
+                    IconButton({ sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort snippets") }
+                    DropdownMenu(sortMenu, { sortMenu = false }) {
+                        DropdownMenuItem({ Text("Name") }, { newestFirst = false; sortMenu = false })
+                        DropdownMenuItem({ Text("Recently saved") }, { newestFirst = true; sortMenu = false })
+                    }
+                }
+            }
+        },
+        floatingActionButton = { ShellFab("New snippet", Icons.Rounded.Add, { edit(null) }) },
+        snackbarHost = { SnackbarHost(snackbars) },
+    ) {
+        if (snippets.isEmpty()) {
+            WorkspaceEmpty(Icons.Rounded.Code, "Save your first snippet",
+                "Keep a command handy so you can copy it or run it from a terminal session.",
+                Modifier.align(Alignment.Center).padding(bottom = 64.dp))
+        } else {
+            LazyColumn(contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 100.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (searching) item { SearchField(query, { query = it }, "Search snippets") }
+                if (shown.isEmpty()) item {
+                    WorkspaceEmpty(Icons.Rounded.SearchOff, "No matching snippets", "Try a different name or command.")
+                }
+                items(shown, key = Snippet::id) { snippet ->
+                    SurfaceCard {
+                        Row(
+                            Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        ) {
+                            IconTile(Icons.Rounded.Code, ShellColors.Lilac, 39.dp)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(snippet.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(snippet.command, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
+                                    color = ShellColors.TextLo, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            IconButton({
+                                clipboard.setPrimaryClip(ClipData.newPlainText(snippet.title, snippet.command))
+                                scope.launch { snackbars.showSnackbar("Command copied.") }
+                            }) { Icon(Icons.Rounded.ContentCopy, "Copy ${snippet.title}") }
+                            var menu by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Options for ${snippet.title}") }
+                                DropdownMenu(menu, { menu = false }) {
+                                    DropdownMenuItem({ Text("Edit") }, { menu = false; edit(snippet) })
+                                    DropdownMenuItem({ Text("Delete", color = ShellColors.Danger) }, { menu = false; deleting = snippet })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editing?.let { id ->
+        AlertDialog(
+            onDismissRequest = { if (!busy) editing = null },
+            title = { Text(if (snippets.any { it.id == id }) "Edit snippet" else "New snippet") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    ShellTextField(title, { title = it.take(80) }, "Name", enabled = !busy)
+                    OutlinedTextField(command, { command = it.take(16000) }, label = { Text("Command") },
+                        enabled = !busy, minLines = 2, maxLines = 6, textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
+                    error?.let { Text(it, color = ShellColors.Danger) }
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    busy = true
+                    val snippet = Snippet(id, title.trim(), command.trimEnd())
+                    scope.launch {
+                        try {
+                            repo.saveSnippet(snippet)
+                            editing = null
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            error = failure.message ?: "Could not save this snippet."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }, enabled = !busy && title.isNotBlank() && command.isNotBlank()) { Text("Save") }
+            },
+            dismissButton = { TextButton({ editing = null }, enabled = !busy) { Text("Cancel") } },
+        )
+    }
+    deleting?.let { snippet ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete ${snippet.title}?") },
+            confirmButton = {
+                TextButton({
+                    deleting = null
+                    scope.launch {
+                        runCatching { repo.deleteSnippet(snippet.id) }
+                            .onFailure { if (it !is CancellationException) snackbars.showSnackbar(it.message ?: "Could not delete this snippet.") }
+                    }
+                }) { Text("Delete", color = ShellColors.Danger) }
+            },
+            dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
+    val known by repo.knownHosts.collectAsStateWithLifecycle()
+    var forgetting by remember { mutableStateOf<KnownHost?>(null) }
+    val snackbars = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    ScreenScaffold("Known hosts", compact = true, navigationIcon = { WorkspaceBack(onBack) }, snackbarHost = { SnackbarHost(snackbars) }) {
+        if (known.isEmpty()) {
+            WorkspaceEmpty(Icons.Rounded.Fingerprint, "No trusted fingerprints",
+                "Fingerprints appear here after you verify a server for the first time.", Modifier.align(Alignment.Center))
+        } else {
+            LazyColumn(contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                items(known, key = KnownHost::endpoint) { host ->
+                    SurfaceCard {
+                        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            IconTile(Icons.Rounded.Fingerprint, ShellColors.Accent, 40.dp)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(host.endpoint, style = MaterialTheme.typography.titleMedium)
+                                SelectionContainer {
+                                    Text(host.fingerprint, color = ShellColors.TextLo,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
+                                }
+                            }
+                            IconButton({ forgetting = host }) { Icon(Icons.Rounded.DeleteOutline, "Forget ${host.endpoint}") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    forgetting?.let { host ->
+        AlertDialog(
+            onDismissRequest = { forgetting = null },
+            title = { Text("Forget this fingerprint?") },
+            text = { Text("Shelly will ask you to verify ${host.endpoint} again on its next connection.") },
+            confirmButton = {
+                TextButton({
+                    forgetting = null
+                    scope.launch {
+                        runCatching { repo.forgetHost(host.endpoint) }
+                            .onFailure { if (it !is CancellationException) snackbars.showSnackbar(it.message ?: "Could not forget this fingerprint.") }
+                    }
+                }) { Text("Forget", color = ShellColors.Danger) }
+            },
+            dismissButton = { TextButton({ forgetting = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+fun RecentActivityScreen(hosts: List<Host>, onConnect: (String) -> Unit, onBack: () -> Unit) {
+    val recent = remember(hosts) {
+        hosts.filter { it.lastConnected != null }.sortedByDescending(Host::lastConnectedAt)
+    }
+    ScreenScaffold("Recent activity", compact = true, navigationIcon = { WorkspaceBack(onBack) }) {
+        if (recent.isEmpty()) {
+            WorkspaceEmpty(Icons.Rounded.History, "No connections yet",
+                "Your saved hosts will appear here after you connect.", Modifier.align(Alignment.Center))
+        } else {
+            LazyColumn(contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(recent, key = Host::id) { host ->
+                    WorkspaceRow(host.label, "Last connected ${host.lastConnected}", Icons.Rounded.History) { onConnect(host.id) }
+                }
+            }
+        }
+    }
+}

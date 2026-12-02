@@ -11,23 +11,28 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.shelly.app.data.SshKey
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
-import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -37,7 +42,7 @@ import java.io.InputStream
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun KeysScreen() {
+fun KeysScreen(onBack: () -> Unit) {
     val repo = ServiceLocator.repo
     val keys by repo.keys.collectAsState()
     val context = LocalContext.current
@@ -52,6 +57,15 @@ fun KeysScreen() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<SshKey?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var byName by rememberSaveable { mutableStateOf(true) }
+    var sortMenu by remember { mutableStateOf(false) }
+    val shownKeys = remember(keys, query, byName) {
+        val matches = keys.filter { it.name.contains(query.trim(), true) || it.type.contains(query.trim(), true) }
+        if (byName) matches.sortedBy { it.name.lowercase() } else matches.asReversed()
+    }
 
     val import = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
@@ -70,34 +84,88 @@ fun KeysScreen() {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(contentPadding = PaddingValues(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                ScreenHeader("Keys", "Manage your SSH identities") {
-                    if (keys.isNotEmpty()) PrimaryAction("Add key", Icons.Rounded.Add, { sheet = true })
+    val listState = rememberLazyListState()
+    val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+
+    ScreenScaffold(
+        title = "SSH keys",
+        compact = true,
+        navigationIcon = { WorkspaceBack(onBack) },
+        actions = {
+            IconButton({ searching = !searching; if (!searching) query = "" }) {
+                Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search,
+                    if (searching) "Close search" else "Search keys")
+            }
+            Box {
+                IconButton({ sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort keys") }
+                DropdownMenu(sortMenu, { sortMenu = false }) {
+                    DropdownMenuItem({ Text("Name") }, { byName = true; sortMenu = false })
+                    DropdownMenuItem({ Text("Newest first") }, { byName = false; sortMenu = false })
                 }
             }
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = {
+            if (keys.isNotEmpty()) ShellFab("Add key", Icons.Rounded.Add, { sheet = true }, expanded = fabExpanded)
+        },
+    ) {
+        LazyColumn(
+            state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             if (keys.isEmpty()) item {
-                EmptyPanel(Icons.Rounded.VpnKey, "Add an SSH key", "Generate a new key or import an existing private key.",
-                    Modifier.padding(horizontal = PageGutter)) {
-                    Spacer(Modifier.height(18.dp))
+                EmptyState(Icons.Rounded.VpnKey, "Add an SSH key", "Generate a new key or import an existing private key.",
+                    Modifier.padding(top = 32.dp)) {
+                    Spacer(Modifier.height(24.dp))
                     PrimaryAction("Add key", Icons.Rounded.Add, { sheet = true })
                 }
             }
-            items(keys, key = { it.id }) { key ->
-                KeyCard(key, onDelete = { deleting = key }, onCopy = {
-                    context.getSystemService(ClipboardManager::class.java)
-                        .setPrimaryClip(ClipData.newPlainText(key.name, key.publicKey))
-                    scope.launch { snackbar.showSnackbar("Public key copied.") }
-                })
+            if (searching && keys.isNotEmpty()) item {
+                SearchField(query, { query = it }, "Search keys", Modifier.padding(horizontal = PageGutter, vertical = 6.dp))
+            }
+            if (keys.isNotEmpty() && shownKeys.isEmpty()) item {
+                WorkspaceEmpty(Icons.Rounded.SearchOff, "No matching keys", "Try a different key name or type.")
+            }
+            items(shownKeys, key = SshKey::id) { key ->
+                WorkspaceRow(
+                    key.name, "${key.type} · ${key.bits} bit", Icons.Rounded.VpnKey,
+                    Modifier.padding(horizontal = PageGutter), tint = ShellColors.Lilac,
+                ) { selectedId = key.id }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+
+    keys.firstOrNull { it.id == selectedId }?.let { key ->
+        AlertDialog(
+            onDismissRequest = { selectedId = null },
+            title = { Text(key.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Text("${key.type} · ${key.bits} bit · Added ${key.createdAt}", color = ShellColors.TextLo)
+                    TagChip(if (key.hasPassphrase) "Passphrase protected" else "No passphrase")
+                    Text("Fingerprint", style = MaterialTheme.typography.labelLarge)
+                    SelectionContainer {
+                        Text(key.fingerprint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    context.getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(ClipData.newPlainText(key.name, key.publicKey))
+                    selectedId = null
+                    scope.launch { snackbar.showSnackbar("Public key copied.") }
+                }) { Text("Copy public key") }
+            },
+            dismissButton = {
+                TextButton({ selectedId = null; deleting = key }) { Text("Delete", color = ShellColors.Danger) }
+            },
+        )
     }
 
     if (sheet) ModalBottomSheet({ sheet = false }, containerColor = ShellColors.Surface) {
-        Column(Modifier.padding(start = PageGutter, end = PageGutter, bottom = 28.dp)) {
-            Text("Add an SSH key", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(bottom = 10.dp))
+        Column(Modifier.padding(start = PageGutter, end = PageGutter, bottom = 24.dp)) {
+            Text("Add an SSH key", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
             ListItem({ Text("Generate new key") }, supportingContent = { Text("Ed25519") },
                 leadingContent = { IconTile(Icons.Default.AutoAwesome, ShellColors.Accent) },
                 colors = ListItemDefaults.colors(containerColor = ShellColors.Surface),
@@ -135,11 +203,12 @@ fun KeysScreen() {
             onDismissRequest = { if (!busy) close() },
             title = { Text(if (uri == null) "Generate SSH key" else "Import SSH key") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, enabled = !busy, singleLine = true, label = { Text("Key name") })
-                    OutlinedTextField(passphrase, { passphrase = it }, enabled = !busy, singleLine = true,
-                        label = { Text("Passphrase (optional)") }, visualTransformation = PasswordVisualTransformation())
-                    error?.let { Text(it, color = ShellColors.Danger) }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ShellTextField(name, { name = it }, "Key name", enabled = !busy)
+                    ShellTextField(passphrase, { passphrase = it }, "Passphrase (optional)", enabled = !busy,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done))
+                    error?.let { StatusBanner(it, failed = true) }
                 }
             },
             confirmButton = {
@@ -184,7 +253,7 @@ fun KeysScreen() {
                     runCatching { withContext(Dispatchers.IO) { repo.deleteKey(key.id) } }
                         .onFailure { if (it !is CancellationException) snackbar.showSnackbar(it.message ?: "Could not delete the key.") }
                 }
-            }) { Text("Delete") } },
+            }) { Text("Delete", color = ShellColors.Danger) } },
             dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
         )
     }
@@ -205,38 +274,5 @@ private fun InputStream.readPrivateKey(): ByteArray {
     } finally {
         buffer.fill(0)
         output.reset()
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun KeyCard(key: SshKey, onDelete: () -> Unit, onCopy: () -> Unit) {
-    SurfaceCard(Modifier.padding(horizontal = PageGutter)) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                IconTile(Icons.Rounded.VpnKey, ShellColors.Accent, 42.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(key.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${key.type} · ${key.bits} bit", style = MaterialTheme.typography.labelMedium, color = ShellColors.TextLo)
-                }
-                IconButton(onDelete) { Icon(Icons.Rounded.DeleteOutline, "Delete ${key.name}", tint = ShellColors.TextLo) }
-            }
-            Surface(shape = ControlShape, color = ShellColors.Ink) {
-                Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Fingerprint", color = ShellColors.TextLo, style = MaterialTheme.typography.labelMedium)
-                    Text(key.fingerprint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono), color = ShellColors.TextHi)
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                TagChip(if (key.hasPassphrase) "Passphrase protected" else "No passphrase")
-                TagChip("Added ${key.createdAt}")
-            }
-            HorizontalDivider(color = CardBorder)
-            TextButton(onCopy) {
-                Icon(Icons.Rounded.ContentCopy, null, Modifier.size(17.dp))
-                Spacer(Modifier.width(7.dp))
-                Text("Copy public key")
-            }
-        }
     }
 }

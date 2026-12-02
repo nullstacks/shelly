@@ -1,6 +1,6 @@
 <resources>
     <style name="Theme.Shelly" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0D1211</item>
+        <item name="android:windowBackground">#131821</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

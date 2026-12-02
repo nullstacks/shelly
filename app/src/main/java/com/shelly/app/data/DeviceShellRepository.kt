@@ -25,6 +25,10 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     private val activeTerminals = mutableMapOf<String, Int>()
     private val ssh = SshConnection(store, { savedHosts.value }, { preferences.value.strictHostKeys })
 
+    private val savedSnippets = MutableStateFlow(store.snippets())
+
+    override val snippets = savedSnippets.asStateFlow()
+    override val knownHosts = store.knownHosts
     override val hosts = savedHosts.asStateFlow()
     override val keys = savedKeys.asStateFlow()
     override val settings = preferences.asStateFlow()
@@ -52,6 +56,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         val updated = host.copy(
             online = current?.online == true,
             lastConnected = current?.lastConnected,
+            lastConnectedAt = current?.lastConnectedAt ?: 0,
             keyId = host.keyId.takeIf { host.authType == AuthType.KEY },
         )
         val result = if (current == null) hosts.value + updated
@@ -226,6 +231,25 @@ class DeviceShellRepository(context: Context) : ShellRepository {
             get(path.literalPath()).use { input -> destination().use { output -> input.copyTo(output) } }
         }
 
+    override suspend fun saveSnippet(snippet: Snippet) = runInterruptible(Dispatchers.IO) {
+        synchronized(savedSnippets) {
+            val updated = savedSnippets.value.filterNot { it.id == snippet.id } + snippet
+            store.saveSnippets(updated)
+            savedSnippets.value = updated
+        }
+    }
+
+    override suspend fun deleteSnippet(id: String) = runInterruptible(Dispatchers.IO) {
+        synchronized(savedSnippets) {
+            val updated = savedSnippets.value.filterNot { it.id == id }
+            store.saveSnippets(updated)
+            savedSnippets.value = updated
+        }
+    }
+
+    override suspend fun forgetHost(endpoint: String) = runInterruptible(Dispatchers.IO) { store.forgetHost(endpoint) }
+
+
     private suspend fun <T> sftp(hostId: String, confirm: ConfirmHost, record: Boolean = false, block: ChannelSftp.() -> T): T {
         val connection = ssh.connect(hostId, confirm)
         try {
@@ -247,8 +271,11 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     @Synchronized
     private fun recordConnection(id: String, terminal: Boolean = false) {
         if (host(id) == null) return
-        val now = java.time.LocalDateTime.now().format(DateTimeFormatter.ofPattern("MMM d, HH:mm"))
-        val updated = hosts.value.map { if (it.id == id) it.copy(lastConnected = now, online = it.online || terminal) else it }
+        val now = Instant.now()
+        val label = now.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM d, HH:mm"))
+        val updated = hosts.value.map {
+            if (it.id == id) it.copy(lastConnected = label, lastConnectedAt = now.toEpochMilli(), online = it.online || terminal) else it
+        }
         store.saveHosts(updated)
         if (terminal) activeTerminals[id] = (activeTerminals[id] ?: 0) + 1
         savedHosts.value = updated

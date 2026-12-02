@@ -22,6 +22,7 @@ data class Host(
     val os: OsType = OsType.LINUX,
     val online: Boolean = false,
     val lastConnected: String? = null,
+    val lastConnectedAt: Long = 0,
     val jumpHostId: String? = null,
     val startupCommand: String = "",
     val keepAliveSec: Int = 30,
@@ -32,6 +33,10 @@ data class SshKey(
     val id: String, val name: String, val type: String, val bits: Int,
     val fingerprint: String, val createdAt: String, val hasPassphrase: Boolean, val publicKey: String,
 )
+
+data class Snippet(val id: String, val title: String, val command: String)
+
+data class KnownHost(val endpoint: String, val fingerprint: String)
 
 data class RemoteDirectory(val path: String, val files: List<RemoteFile>)
 

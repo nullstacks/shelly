@@ -13,6 +13,7 @@ import com.shelly.app.data.RemoteFile
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.rounded.*
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,12 +21,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -37,7 +42,7 @@ import com.shelly.app.ui.theme.*
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SftpScreen(onHosts: () -> Unit) {
+fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
     val vm: SftpViewModel = viewModel(factory = vmFactory { SftpViewModel(ServiceLocator.repo, ServiceLocator.hostTrust::confirm) })
     val s by vm.state.collectAsStateWithLifecycle()
     val hosts by vm.hosts.collectAsStateWithLifecycle()
@@ -69,33 +74,77 @@ fun SftpScreen(onHosts: () -> Unit) {
     val busy = s.operation != null
     val location = vm.location
     BackHandler(enabled = !busy && s.path.isNotEmpty() && s.path != "/") { vm.up() }
+    val listState = rememberLazyListState()
+    val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    val crumbState = rememberLazyListState()
+    val crumbCount = s.path.split('/').count(String::isNotEmpty)
+    // Keep the current folder in view when the path is deeper than the breadcrumb is wide.
+    LaunchedEffect(s.path) { if (crumbCount > 0) crumbState.scrollToItem(crumbCount) }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 28.dp)) {
-        item {
-            ScreenHeader("Files", "Browse and transfer files over SFTP")
-        }
-        if (hosts.isEmpty()) {
-            item {
-                EmptyPanel(Icons.Rounded.FolderOpen, "Connect to a host",
-                    "Add an SSH host to browse and transfer its files.", Modifier.padding(horizontal = PageGutter)) {
-                    Spacer(Modifier.height(18.dp))
-                    PrimaryAction("Go to Hosts", Icons.Rounded.Dns, onHosts)
+    ScreenScaffold(
+        title = "Files",
+        compact = true,
+        navigationIcon = { WorkspaceBack(onBack) },
+        actions = {
+            if (s.hostId != null) {
+                IconButton({ newFolder = "" }, enabled = location != null && !busy) {
+                    Icon(Icons.Rounded.CreateNewFolder, "New folder")
                 }
+                IconButton(vm::refresh, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Refresh") }
             }
-        } else {
-            item {
-                Column(Modifier.padding(horizontal = PageGutter)) {
-                    Box {
-                        OutlinedButton(
-                            onClick = { hostMenu = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                            shape = ControlShape, border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = ShellColors.Surface, contentColor = ShellColors.TextHi),
+        },
+        floatingActionButton = {
+            if (location != null) {
+                ShellFab(
+                    "Upload", Icons.Rounded.CloudUpload,
+                    onClick = {
+                        if (!busy) {
+                            uploadTarget = listOf(location.hostId, location.folder)
+                            try {
+                                upload.launch(arrayOf("*/*"))
+                            } catch (_: ActivityNotFoundException) {
+                                uploadTarget = null
+                                vm.showError("Android could not open a file picker.")
+                            }
+                        }
+                    },
+                    modifier = Modifier.alpha(if (busy) .5f else 1f).semantics { if (busy) disabled() },
+                    expanded = fabExpanded,
+                )
+            }
+        },
+    ) {
+        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
+            if (hosts.isEmpty()) {
+                item {
+                    EmptyState(Icons.Rounded.FolderOpen, "Connect to a host",
+                        "Add an SSH host to browse and transfer its files.", Modifier.padding(top = 32.dp)) {
+                        Spacer(Modifier.height(24.dp))
+                        PrimaryAction("Go to Hosts", Icons.Rounded.Dns, onHosts)
+                    }
+                }
+            } else {
+                item {
+                    Box(Modifier.padding(horizontal = PageGutter).padding(top = 4.dp)) {
+                        Surface(
+                            onClick = { hostMenu = true }, enabled = !busy, shape = ControlShape,
+                            color = ShellColors.Surface, border = BorderStroke(1.dp, ShellColors.FieldOutline),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Icon(Icons.Rounded.Dns, null, Modifier.size(19.dp), tint = ShellColors.Accent)
-                            Spacer(Modifier.width(10.dp))
-                            Text(hosts.firstOrNull { it.id == s.hostId }?.label ?: "Select a host", Modifier.weight(1f),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Icon(Icons.Rounded.ExpandMore, null, Modifier.size(19.dp), tint = ShellColors.TextLo)
+                            Row(
+                                Modifier.heightIn(min = 56.dp).padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(Icons.Rounded.Dns, null, Modifier.size(20.dp), tint = ShellColors.Accent)
+                                Column(Modifier.weight(1f)) {
+                                    val selectedHost = hosts.firstOrNull { it.id == s.hostId }
+                                    Text(selectedHost?.label ?: "Select a host", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.titleMedium)
+                                    if (selectedHost != null) Text(selectedHost.endpoint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
+                                }
+                                Icon(Icons.Rounded.ExpandMore, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
+                            }
                         }
                         DropdownMenu(hostMenu, { hostMenu = false }) {
                             hosts.forEach { host ->
@@ -109,96 +158,78 @@ fun SftpScreen(onHosts: () -> Unit) {
                             }
                         }
                     }
-                    if (s.hostId != null) {
-                        FlowRow(
-                            Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.Center,
+                }
+                if (s.hostId == null) {
+                    item {
+                        EmptyState(Icons.Rounded.FolderOpen, "Choose a host", "Select a host above to browse and transfer its files.",
+                            Modifier.padding(top = 24.dp))
+                    }
+                }
+                if (s.path.isNotEmpty()) {
+                    item {
+                        val segments = s.path.split('/').filter(String::isNotEmpty)
+                        LazyRow(
+                            Modifier.padding(horizontal = PageGutter, vertical = 12.dp).fillMaxWidth()
+                                .background(ShellColors.Surface, ControlShape).border(1.dp, CardBorder, ControlShape),
+                            state = crumbState,
+                            contentPadding = PaddingValues(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            item {
+                                TextButton({ vm.open("/") }, enabled = !busy, contentPadding = PaddingValues(horizontal = 10.dp)) {
+                                    Icon(Icons.Rounded.Folder, "Root folder", Modifier.size(18.dp))
+                                }
+                            }
+                            items(segments.size) { index ->
+                                val target = "/" + segments.take(index + 1).joinToString("/")
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = ShellColors.TextLo)
+                                    TextButton({ vm.open(target) }, enabled = !busy,
+                                        contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                        Text(segments[index], Modifier.widthIn(max = 180.dp),
+                                            color = if (index == segments.lastIndex) ShellColors.TextHi else ShellColors.Accent,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                s.operation?.let { operation ->
+                    item {
+                        Column(Modifier.padding(horizontal = PageGutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(operation, color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+                s.message?.let { message ->
+                    item { StatusBanner(message, s.failed, Modifier.padding(horizontal = PageGutter, vertical = 8.dp)) }
+                }
+                if (s.path.isNotEmpty()) {
+                    if (s.path != "/") {
+                        item { FileRow(Icons.Rounded.ArrowUpward, "Parent folder", "..", ShellColors.TextLo, enabled = !busy) { vm.up() } }
+                    }
+                    if (!busy && s.files.isEmpty()) {
+                        item {
+                            EmptyState(Icons.Rounded.FolderOpen, "This folder is empty", "Upload a file or create a folder here.")
+                        }
+                    }
+                    items(s.files, key = { it.name }) { file ->
+                        val (icon, tint) = fileVisual(file)
+                        val details = listOfNotNull(file.sizeBytes.readableSize().takeUnless { file.isDir }, file.modified, file.permissions)
+                            .filter(String::isNotBlank).joinToString("  ·  ")
+                        FileRow(icon, file.name, details, tint, trailing = !file.isDir, enabled = !busy && location != null) {
                             if (location != null) {
-                                PrimaryAction("Upload", Icons.Rounded.CloudUpload, {
-                                    uploadTarget = listOf(location.hostId, location.folder)
+                                if (file.isDir) vm.open(location.child(file.name))
+                                else {
+                                    downloadTarget = listOf(location.hostId, location.folder, file.name)
                                     try {
-                                        upload.launch(arrayOf("*/*"))
+                                        download.launch(file.name)
                                     } catch (_: ActivityNotFoundException) {
-                                        uploadTarget = null
+                                        downloadTarget = null
                                         vm.showError("Android could not open a file picker.")
                                     }
-                                }, enabled = !busy)
-                            }
-                            IconButton({ newFolder = "" }, enabled = location != null && !busy) {
-                                Icon(Icons.Rounded.CreateNewFolder, "New folder")
-                            }
-                            IconButton(vm::refresh, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Refresh") }
-                        }
-                    }
-                }
-            }
-            if (s.path.isNotEmpty()) {
-                item {
-                    val segments = s.path.split('/').filter(String::isNotEmpty)
-                    LazyRow(
-                        Modifier.padding(horizontal = PageGutter, vertical = 10.dp).fillMaxWidth()
-                            .background(ShellColors.Surface, ControlShape).border(1.dp, CardBorder, ControlShape),
-                        contentPadding = PaddingValues(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        item {
-                            TextButton({ vm.open("/") }, enabled = !busy, contentPadding = PaddingValues(horizontal = 10.dp)) {
-                                Icon(Icons.Rounded.Folder, "Root folder", Modifier.size(17.dp))
-                            }
-                        }
-                        items(segments.size) { index ->
-                            val target = "/" + segments.take(index + 1).joinToString("/")
-                            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(14.dp), tint = ShellColors.TextLo)
-                            TextButton({ vm.open(target) }, enabled = !busy,
-                                contentPadding = PaddingValues(horizontal = 9.dp)) {
-                                Text(segments[index], Modifier.widthIn(max = 180.dp),
-                                    color = if (index == segments.lastIndex) ShellColors.TextHi else ShellColors.Accent,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
-                            }
-                        }
-                    }
-                }
-            }
-            s.operation?.let { operation ->
-                item {
-                    Column(Modifier.padding(horizontal = PageGutter, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(operation, color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                    }
-                }
-            }
-            s.message?.let { message ->
-                item {
-                    SurfaceCard(Modifier.padding(horizontal = PageGutter, vertical = 8.dp)) {
-                        Text(message, Modifier.padding(12.dp), color = if (s.failed) ShellColors.Danger else ShellColors.Online,
-                            style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-            if (s.path.isNotEmpty()) {
-                if (s.path != "/") {
-                    item { FileRow(Icons.Rounded.ArrowUpward, "Parent folder", "..", ShellColors.TextLo, enabled = !busy) { vm.up() } }
-                }
-                if (!busy && s.files.isEmpty()) {
-                    item {
-                        EmptyPanel(Icons.Rounded.FolderOpen, "This folder is empty", "Upload a file or create a folder here.",
-                            Modifier.padding(horizontal = PageGutter, vertical = 12.dp))
-                    }
-                }
-                items(s.files, key = { it.name }) { file ->
-                    val (icon, tint) = fileVisual(file)
-                    val details = listOfNotNull(file.sizeBytes.readableSize().takeUnless { file.isDir }, file.modified, file.permissions)
-                        .filter(String::isNotBlank).joinToString("  ·  ")
-                    FileRow(icon, file.name, details, tint, trailing = !file.isDir, enabled = !busy && location != null) {
-                        if (location != null) {
-                            if (file.isDir) vm.open(location.child(file.name))
-                            else {
-                                downloadTarget = listOf(location.hostId, location.folder, file.name)
-                                try {
-                                    download.launch(file.name)
-                                } catch (_: ActivityNotFoundException) {
-                                    downloadTarget = null
-                                    vm.showError("Android could not open a file picker.")
                                 }
                             }
                         }
@@ -247,17 +278,18 @@ private fun FileRow(
     Column(Modifier.padding(horizontal = PageGutter)) {
         Row(
             Modifier.fillMaxWidth().clickable(enabled = enabled, onClickLabel = if (trailing) "Download" else "Open", onClick = onClick)
-                .heightIn(min = 64.dp).padding(horizontal = 3.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .heightIn(min = 64.dp).padding(horizontal = 4.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            IconTile(icon, tint, 37.dp)
+            IconTile(icon, tint, 40.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(meta, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+                if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(if (trailing) Icons.Rounded.FileDownload else Icons.Rounded.ChevronRight, null,
-                Modifier.size(19.dp), tint = ShellColors.TextLo)
+                Modifier.size(20.dp), tint = ShellColors.TextLo)
         }
-        HorizontalDivider(color = CardBorder)
+        HorizontalDivider(Modifier.padding(start = 58.dp), color = CardBorder)
     }
 }

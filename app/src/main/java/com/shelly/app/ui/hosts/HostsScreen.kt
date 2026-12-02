@@ -5,13 +5,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,104 +26,107 @@ import com.shelly.app.di.ServiceLocator
 import com.shelly.app.di.vmFactory
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
-import java.util.Locale
+
+private const val DefaultGroup = "Ungrouped"
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HostsScreen(onConnect: (String) -> Unit, onEdit: (String?) -> Unit) {
+fun HostsScreen(onConnect: (String) -> Unit, onEdit: (String?) -> Unit, onBack: () -> Unit) {
     val repo = ServiceLocator.repo
     val vm: HostsViewModel = viewModel(factory = vmFactory { HostsViewModel(repo) })
     val all by repo.hosts.collectAsStateWithLifecycle()
     val groups by vm.grouped.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
-    val recent = all.filter { it.lastConnected != null }.sortedByDescending { it.online }.take(6)
+    var search by rememberSaveable { mutableStateOf(false) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var recentFirst by rememberSaveable { mutableStateOf(false) }
     var deleteHost by remember { mutableStateOf<Host?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+    val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    // A single default group is just noise; only label groups when there is something to tell apart.
+    val showGroupHeaders = groups.size > 1 || groups.keys.firstOrNull() != DefaultGroup
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
-            ScreenHeader("Hosts", "Manage your SSH connections") {
-                if (all.isNotEmpty()) PrimaryAction("New host", Icons.Rounded.Add, { onEdit(null) })
+    ScreenScaffold(
+        title = "Hosts",
+        compact = true,
+        navigationIcon = { WorkspaceBack(onBack) },
+        actions = {
+            IconButton({ search = !search; if (!search) vm.setQuery("") }) {
+                Icon(if (search) Icons.Rounded.Close else Icons.Rounded.Search, if (search) "Close search" else "Search hosts")
             }
-        }
-        if (all.isEmpty()) {
-            item {
-                EmptyPanel(
-                    Icons.Rounded.Dns, "Add your first host",
-                    "Save an SSH server to open a terminal or browse its files.",
-                    Modifier.padding(horizontal = PageGutter),
-                ) {
-                    Spacer(Modifier.height(18.dp))
-                    PrimaryAction("New host", Icons.Rounded.Add, { onEdit(null) })
+            Box {
+                IconButton({ sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort hosts") }
+                DropdownMenu(sortMenu, { sortMenu = false }) {
+                    DropdownMenuItem({ Text("Name") }, { recentFirst = false; sortMenu = false })
+                    DropdownMenuItem({ Text("Last connected") }, { recentFirst = true; sortMenu = false })
                 }
             }
-        } else {
-            if (query.isBlank()) {
-                item { ConnectionSummary(all.size, all.count { it.online }) }
-            }
-            item {
-                OutlinedTextField(
-                    value = query, onValueChange = vm::setQuery, singleLine = true,
-                    placeholder = { Text("Search hosts, addresses or tags") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null, tint = ShellColors.TextLo) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) IconButton({ vm.setQuery("") }) { Icon(Icons.Rounded.Close, "Clear search") }
-                    },
-                    shape = ControlShape,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = ShellColors.Surface, focusedContainerColor = ShellColors.Surface,
-                        unfocusedBorderColor = CardBorder,
-                    ),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter).padding(top = if (query.isBlank()) 16.dp else 0.dp),
-                )
-            }
-            if (query.isBlank() && recent.isNotEmpty()) {
+        },
+        floatingActionButton = {
+            if (all.isNotEmpty()) ShellFab("New host", Icons.Rounded.Add, { onEdit(null) }, expanded = fabExpanded)
+        },
+    ) {
+        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
+            if (all.isEmpty()) {
                 item {
-                    SectionLabel("QUICK CONNECT", Modifier.padding(horizontal = PageGutter))
-                    LazyRow(contentPadding = PaddingValues(horizontal = PageGutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(recent, key = { it.id }) { host ->
-                            Surface(
-                                onClick = { onConnect(host.id) }, shape = ControlShape,
-                                color = ShellColors.Surface, border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder),
+                    EmptyState(
+                        Icons.Rounded.Dns, "Add your first host",
+                        "Save an SSH server to open a terminal or browse its files.",
+                        Modifier.padding(top = 32.dp),
+                    ) {
+                        Spacer(Modifier.height(24.dp))
+                        PrimaryAction("New host", Icons.Rounded.Add, { onEdit(null) })
+                    }
+                }
+            } else {
+                if (search || query.isNotBlank()) item {
+                    SearchField(
+                        query, vm::setQuery, "Search hosts, addresses or tags",
+                        Modifier.padding(horizontal = PageGutter).padding(top = 4.dp),
+                    )
+                }
+                if (query.isBlank()) {
+                    item { HostSummary(all.size, all.count { it.online }) }
+                }
+                groups.forEach { (group, hosts) ->
+                    if (showGroupHeaders) {
+                        stickyHeader {
+                            Row(
+                                Modifier.fillMaxWidth().background(ShellColors.Ink).padding(horizontal = PageGutter, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Row(
-                                    Modifier.heightIn(min = 46.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    StatusDot(host.online)
-                                    Text(host.label, Modifier.widthIn(max = 150.dp), style = MaterialTheme.typography.labelLarge,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
+                                Text(
+                                    group, Modifier.weight(1f, fill = false), color = ShellColors.TextLo,
+                                    style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(hosts.size.toString(), color = ShellColors.Offline, style = MaterialTheme.typography.labelMedium)
                             }
                         }
+                    } else {
+                        item { Spacer(Modifier.height(8.dp)) }
+                    }
+                    val sorted = if (recentFirst) hosts.sortedByDescending(Host::lastConnectedAt)
+                        else hosts.sortedBy { it.label.lowercase() }
+                    items(sorted, key = { it.id }) { host ->
+                        HostCard(host, { onConnect(host.id) }, { onEdit(host.id) }, { deleteHost = host })
                     }
                 }
-            }
-            groups.forEach { (group, hosts) ->
-                stickyHeader {
-                    Row(
-                        Modifier.fillMaxWidth().background(ShellColors.Ink).padding(horizontal = PageGutter),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        SectionLabel(group.uppercase(Locale.ROOT), Modifier.weight(1f, fill = false))
-                        Text(hosts.size.toString(), Modifier.padding(top = 7.dp), color = ShellColors.TextLo,
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
+                if (groups.isEmpty() && query.isNotBlank()) {
+                    item {
+                        EmptyState(Icons.Rounded.SearchOff, "No matching hosts", "Try a different name, address, or tag.")
                     }
                 }
-                items(hosts, key = { it.id }) { host ->
-                    HostCard(host, { onConnect(host.id) }, { onEdit(host.id) }, { deleteHost = host })
-                }
-            }
-            if (groups.isEmpty() && query.isNotBlank()) item {
-                EmptyPanel(Icons.Rounded.SearchOff, "No matching hosts", "Try a different name, address, or tag.",
-                    Modifier.padding(horizontal = PageGutter, vertical = 18.dp))
             }
         }
     }
+
     deleteHost?.let { host ->
         AlertDialog(
             onDismissRequest = { deleteHost = null },
             title = { Text("Delete ${host.label}?") },
+            text = { Text("This removes the saved host from Shelly.") },
             confirmButton = { TextButton({
                 deleteHost = null
                 runCatching { vm.delete(host.id) }.onFailure { error = it.message ?: "Could not delete the host." }
@@ -136,39 +141,39 @@ fun HostsScreen(onConnect: (String) -> Unit, onEdit: (String?) -> Unit) {
 }
 
 @Composable
-private fun ConnectionSummary(saved: Int, connected: Int) {
-    FeaturePanel(Modifier.padding(horizontal = PageGutter)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Metric(saved, "Saved hosts")
-            Box(Modifier.width(1.dp).height(35.dp).background(CardBorder))
-            Metric(connected, "Active sessions")
-        }
+private fun HostSummary(saved: Int, connected: Int) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = PageGutter + 4.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (connected > 0) StatusDot(true)
+        val hosts = if (saved == 1) "1 host" else "$saved hosts"
+        Text(
+            if (connected > 0) "$hosts · $connected connected" else hosts,
+            color = ShellColors.TextLo, style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
 
-@Composable
-private fun Metric(value: Int, label: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(value.toString(), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = Mono), color = ShellColors.Accent)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = ShellColors.TextLo)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HostCard(host: Host, onConnect: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    SurfaceCard(Modifier.padding(horizontal = PageGutter).padding(bottom = 8.dp).clip(CardShape).clickable(onClick = onConnect)) {
-        Row(Modifier.padding(start = 13.dp, end = 4.dp, top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OsAvatar(host.os)
-            Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
+    SurfaceCard(
+        Modifier.padding(horizontal = PageGutter, vertical = 4.dp).clip(CardShape)
+            .clickable(onClickLabel = "Connect to ${host.label}", onClick = onConnect),
+    ) {
+        Row(
+            Modifier.padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OsAvatar(host.os, online = host.online)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(host.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(host.endpoint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono), color = ShellColors.TextLo,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            IconButton(onConnect) {
-                Icon(Icons.Rounded.Terminal, "Connect to ${host.label}", tint = ShellColors.Accent, modifier = Modifier.size(21.dp))
+                HostMeta(host)
             }
             Box {
                 IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
@@ -179,27 +184,33 @@ private fun HostCard(host: Host, onConnect: () -> Unit, onEdit: () -> Unit, onDe
                 }
             }
         }
-        HorizontalDivider(Modifier.padding(horizontal = 13.dp), color = CardBorder)
-        FlowRow(
-            Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatusDot(host.online)
-                Text(
-                    when {
-                        host.online -> "Connected"
-                        host.lastConnected != null -> "Last used ${host.lastConnected}"
-                        else -> "Never connected"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (host.online) ShellColors.Online else ShellColors.TextLo,
-                )
-            }
-            if (host.jumpHostId != null) Icon(Icons.AutoMirrored.Rounded.AltRoute, "Uses a jump host",
-                tint = ShellColors.Amber, modifier = Modifier.size(16.dp))
-            host.tags.take(3).forEach { TagChip(it) }
-        }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HostMeta(host: Host) {
+    FlowRow(
+        Modifier.padding(top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        // Padded to the chip height so status text and tag text share a baseline.
+        Row(
+            Modifier.padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                when {
+                    host.online -> "Connected"
+                    host.lastConnected != null -> "Last used ${host.lastConnected}"
+                    else -> "Never connected"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = if (host.online) ShellColors.Online else ShellColors.TextLo,
+            )
+            if (host.jumpHostId != null) Icon(Icons.AutoMirrored.Rounded.AltRoute, "Uses a jump host",
+                Modifier.size(16.dp), tint = ShellColors.Amber)
+        }
+        host.tags.take(3).forEach { TagChip(it) }
+    }
+}

@@ -12,6 +12,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -30,7 +32,8 @@ class TerminalTab(val id: String) {
     private val currentStatus = MutableStateFlow(TerminalStatus())
     val status = currentStatus.asStateFlow()
     internal val commands = Channel<Command>(64)
-    internal val output = Channel<ByteArray>(16)
+    internal class OutputFeed(val history: List<ByteArray>, val updates: Channel<ByteArray>)
+    private var output: Channel<ByteArray>? = null
     internal var job: Job? = null
     @Volatile
     internal var size: TerminalSize? = null
@@ -49,9 +52,28 @@ class TerminalTab(val id: String) {
     }
 
     internal fun status(value: TerminalStatus) { currentStatus.value = value }
-    internal fun history() = history.toList()
+    internal fun attachOutput(): OutputFeed {
+        output?.cancel()
+        val updates = Channel<ByteArray>(16)
+        output = updates
+        return OutputFeed(history.toList(), updates)
+    }
 
-    internal fun rememberOutput(bytes: ByteArray) {
+    internal fun detachOutput(feed: OutputFeed) {
+        if (output === feed.updates) output = null
+        feed.updates.cancel()
+    }
+
+    internal suspend fun publishOutput(bytes: ByteArray) {
+        rememberOutput(bytes)
+        try {
+            output?.send(bytes)
+        } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive()
+        }
+    }
+
+    private fun rememberOutput(bytes: ByteArray) {
         history.addLast(bytes)
         historyBytes += bytes.size
         while (historyBytes > 512 * 1024) historyBytes -= history.removeFirst().size
@@ -59,16 +81,13 @@ class TerminalTab(val id: String) {
 }
 
 class TerminalViewModel(
-    hostId: String,
     private val repo: ShellRepository,
     private val confirm: ConfirmHost,
 ) : ViewModel() {
     private val allTabs = MutableStateFlow<List<TerminalTab>>(emptyList())
     val tabs = allTabs.asStateFlow()
-    private val selected = MutableStateFlow(hostId)
+    private val selected = MutableStateFlow<String?>(null)
     val active = selected.asStateFlow()
-
-    init { open(hostId) }
 
     fun open(id: String) {
         if (allTabs.value.none { it.id == id }) allTabs.value += start(id)
@@ -78,7 +97,7 @@ class TerminalViewModel(
     fun close(id: String) {
         allTabs.value.firstOrNull { it.id == id }?.job?.cancel()
         allTabs.value = allTabs.value.filterNot { it.id == id }
-        if (selected.value == id) allTabs.value.firstOrNull()?.let { selected.value = it.id }
+        if (selected.value == id) selected.value = allTabs.value.firstOrNull()?.id
     }
 
     fun reconnect(id: String) {
@@ -112,7 +131,7 @@ class TerminalViewModel(
                             while (true) {
                                 val count = runInterruptible(Dispatchers.IO) { terminal.input.read(buffer) }
                                 if (count < 0) break
-                                if (count > 0) tab.output.send(buffer.copyOf(count))
+                                if (count > 0) tab.publishOutput(buffer.copyOf(count))
                             }
                         } finally {
                             writer.cancel()
@@ -128,7 +147,6 @@ class TerminalViewModel(
                 tab.status(TerminalStatus(connecting = false, message = failure.message ?: "SSH connection failed."))
             } finally {
                 tab.commands.close()
-                tab.output.close()
             }
         }
         return tab

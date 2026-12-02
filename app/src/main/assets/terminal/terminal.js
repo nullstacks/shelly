@@ -1,7 +1,7 @@
 (() => {
   const container = document.getElementById('terminal');
   const themes = {
-    Midnight: { background: '#0a100e', foreground: '#d9ece1', cursor: '#aaf6cc' },
+    Midnight: { background: '#10151d', foreground: '#dfe9fa', cursor: '#8bd9ff' },
     Solarized: { background: '#002b36', foreground: '#93a1a1', cursor: '#2aa198' },
     Dracula: { background: '#282a36', foreground: '#f8f8f2', cursor: '#bd93f9' },
     Paper: {
@@ -80,9 +80,14 @@
     Shelly.resize(terminal.cols, terminal.rows, container.clientWidth, container.clientHeight);
   };
 
-  window.shellyWrite = (base64, token) => {
+  window.shellyWrite = (base64, token, replay) => {
     const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
-    terminal.write(bytes, () => Shelly.written(token));
+    // Replayed device-status queries must not send replies back to a live shell.
+    terminal.options.disableStdin = replay;
+    terminal.write(bytes, () => {
+      terminal.options.disableStdin = false;
+      Shelly.written(token);
+    });
   };
 
   window.shellyFocus = () => terminal.focus();

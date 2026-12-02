@@ -4,6 +4,8 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
@@ -14,6 +16,9 @@ import javax.crypto.spec.GCMParameterSpec
 
 internal class LocalShellStore(context: Context) {
     private val prefs = context.getSharedPreferences("shelly", Context.MODE_PRIVATE)
+
+    private val pins = MutableStateFlow(readKnownHosts())
+    val knownHosts = pins.asStateFlow()
 
     fun hosts(): List<Host> = readList("hosts") { json ->
         Host(
@@ -28,6 +33,7 @@ internal class LocalShellStore(context: Context) {
             tags = json.getJSONArray("tags").let { tags -> List(tags.length()) { tags.getString(it) } },
             os = OsType.valueOf(json.getString("os")),
             lastConnected = json.optionalString("lastConnected"),
+            lastConnectedAt = json.optLong("lastConnectedAt"),
             jumpHostId = json.optionalString("jumpHostId"),
             startupCommand = json.getString("startupCommand"),
             keepAliveSec = json.getInt("keepAliveSec"),
@@ -36,8 +42,15 @@ internal class LocalShellStore(context: Context) {
     }
 
     fun keys(): List<SshKey> = readList("keys") { json ->
+        val type = json.getString("type")
+        val storedSize = json.getInt("bits")
+        val bits = when {
+            type == "ED25519" && storedSize == 32 -> 256
+            type == "ED448" && storedSize == 57 -> 448
+            else -> storedSize
+        }
         SshKey(
-            json.getString("id"), json.getString("name"), json.getString("type"), json.getInt("bits"),
+            json.getString("id"), json.getString("name"), type, bits,
             json.getString("fingerprint"), json.getString("createdAt"), json.getBoolean("hasPassphrase"),
             json.getString("publicKey"),
         )
@@ -65,7 +78,7 @@ internal class LocalShellStore(context: Context) {
             JSONObject().put("id", h.id).put("label", h.label).put("address", h.address).put("port", h.port)
                 .put("username", h.username).put("authType", h.authType.name).put("keyId", h.keyId)
                 .put("group", h.group).put("tags", JSONArray(h.tags)).put("os", h.os.name)
-                .put("lastConnected", h.lastConnected).put("jumpHostId", h.jumpHostId)
+                .put("lastConnected", h.lastConnected).put("lastConnectedAt", h.lastConnectedAt).put("jumpHostId", h.jumpHostId)
                 .put("startupCommand", h.startupCommand).put("keepAliveSec", h.keepAliveSec)
                 .put("agentForwarding", h.agentForwarding)
         })
@@ -103,9 +116,47 @@ internal class LocalShellStore(context: Context) {
     fun privateKey(id: String) = decrypt("key:$id")
     fun passphrase(id: String) = decrypt("passphrase:$id")
 
+    fun snippets(): List<Snippet> {
+        val bytes = decrypt("snippets") ?: return emptyList()
+        try {
+            val array = JSONArray(bytes.toString(Charsets.UTF_8))
+            return List(array.length()) { index ->
+                val row = array.getJSONObject(index)
+                Snippet(row.getString("id"), row.getString("title"), row.getString("command"))
+            }
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
+    fun saveSnippets(snippets: List<Snippet>) {
+        val bytes = JSONArray(snippets.map {
+            JSONObject().put("id", it.id).put("title", it.title).put("command", it.command)
+        }).toString().toByteArray()
+        try {
+            save(prefs.edit().putString("snippets", encrypt("snippets", bytes)))
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
     fun fingerprint(endpoint: String): String? = prefs.getString("host-key:$endpoint", null)
-    fun saveFingerprint(endpoint: String, fingerprint: String) =
+
+    @Synchronized
+    fun saveFingerprint(endpoint: String, fingerprint: String) {
         save(prefs.edit().putString("host-key:$endpoint", fingerprint))
+        pins.value = readKnownHosts()
+    }
+
+    @Synchronized
+    fun forgetHost(endpoint: String) {
+        save(prefs.edit().remove("host-key:$endpoint"))
+        pins.value = readKnownHosts()
+    }
+
+    private fun readKnownHosts(): List<KnownHost> = prefs.all.entries.mapNotNull { (key, value) ->
+        if (key.startsWith("host-key:") && value is String) KnownHost(key.removePrefix("host-key:"), value) else null
+    }.sortedBy(KnownHost::endpoint)
 
     private fun <T> readList(name: String, read: (JSONObject) -> T): List<T> {
         val array = JSONArray(prefs.getString(name, "[]"))

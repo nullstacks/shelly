@@ -1,41 +1,58 @@
 package com.shelly.app.ui.components
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.shelly.app.R
 import com.shelly.app.data.OsType
 import com.shelly.app.ui.theme.*
 
 val CardBorder = ShellColors.Outline.copy(alpha = .78f)
 
+// region Status & identity
+
 @Composable
-fun StatusDot(online: Boolean) {
+fun StatusDot(online: Boolean, modifier: Modifier = Modifier) {
+    Box(modifier.size(8.dp).background(if (online) ShellColors.Online else ShellColors.Offline, CircleShape))
+}
+
+/** Presence ring that sits on the corner of an avatar. Drawn against the card surface so it reads as a cut-out. */
+@Composable
+fun StatusBadge(modifier: Modifier = Modifier) {
     Box(
-        Modifier.size(7.dp).background(if (online) ShellColors.Online else ShellColors.Offline, CircleShape),
+        modifier.size(14.dp).background(ShellColors.Surface, CircleShape).padding(2.dp)
+            .background(ShellColors.Online, CircleShape),
     )
 }
 
 @Composable
-fun OsAvatar(os: OsType, size: Dp = 42.dp) {
+fun OsAvatar(os: OsType, size: Dp = 44.dp, online: Boolean = false) {
     val icon = when (os) {
         OsType.UBUNTU -> Icons.Rounded.Dns
         OsType.DEBIAN -> Icons.Rounded.Storage
@@ -44,12 +61,15 @@ fun OsAvatar(os: OsType, size: Dp = 42.dp) {
         OsType.WINDOWS -> Icons.Rounded.DesktopWindows
         OsType.RASPI -> Icons.Rounded.Memory
     }
-    IconTile(icon, os.tint, size)
+    Box {
+        IconTile(icon, os.tint, size)
+        if (online) StatusBadge(Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp))
+    }
 }
 
 @Composable
 fun IconTile(icon: ImageVector, tint: Color, size: Dp = 40.dp) {
-    Box(Modifier.size(size).background(tint.copy(alpha = .10f), ControlShape), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).background(tint.copy(alpha = .14f), ControlShape), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(size * .52f))
     }
 }
@@ -58,96 +78,263 @@ fun IconTile(icon: ImageVector, tint: Color, size: Dp = 40.dp) {
 fun TagChip(text: String) {
     Text(
         text, style = MaterialTheme.typography.labelMedium, color = ShellColors.TextLo, maxLines = 1,
-        modifier = Modifier.background(ShellColors.Raised, ControlShape).padding(horizontal = 8.dp, vertical = 3.dp),
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.background(ShellColors.Raised, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
     )
 }
 
 @Composable
-fun BrandMark(modifier: Modifier = Modifier) {
-    Image(painterResource(R.drawable.ic_shelly), contentDescription = null, modifier.size(34.dp))
+fun BrandMark(modifier: Modifier = Modifier, size: Dp = 28.dp) {
+    Image(painterResource(R.drawable.ic_shelly), contentDescription = null, modifier = modifier.size(size))
 }
 
+// endregion
+
+// region Page structure
+
+/** Keeps lists and forms at a readable width and centred on tablets. */
 @Composable
-fun ScreenHeader(title: String, subtitle: String? = null, trailing: @Composable RowScope.() -> Unit = {}) {
-    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = PageGutter)) {
-        Row(Modifier.padding(top = 12.dp, bottom = 23.dp), verticalAlignment = Alignment.CenterVertically) {
-            BrandMark()
-            Spacer(Modifier.width(10.dp))
-            Text("Shelly", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.width(16.dp))
-            HorizontalDivider(Modifier.weight(1f), color = CardBorder)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineLarge)
-                if (subtitle != null) Text(subtitle, color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
+fun ConstrainedContent(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.widthIn(max = ContentMaxWidth).fillMaxSize(), content = content)
+    }
+}
+
+/**
+ * Top-level screen frame: a Material medium top app bar that collapses as the content scrolls,
+ * with slots for the screen's single FAB and snackbars.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScreenScaffold(
+    title: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    navigationIcon: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+    floatingActionButton: @Composable () -> Unit = {},
+    snackbarHost: @Composable () -> Unit = {},
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        modifier = if (compact) modifier.fillMaxSize() else modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
+        containerColor = ShellColors.Ink,
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
+            val colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = ShellColors.Ink, scrolledContainerColor = ShellColors.Surface,
+                navigationIconContentColor = ShellColors.TextHi, titleContentColor = ShellColors.TextHi,
+                actionIconContentColor = ShellColors.TextLo,
+            )
+            val heading: @Composable () -> Unit = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (compact) {
+                Column {
+                    TopAppBar(title = heading, navigationIcon = navigationIcon, actions = actions, colors = colors)
+                    HorizontalDivider(color = CardBorder)
+                }
+            } else {
+                MediumTopAppBar(title = heading, navigationIcon = navigationIcon, actions = actions, colors = colors, scrollBehavior = scroll)
             }
-            trailing()
-        }
-        Spacer(Modifier.height(19.dp))
+        },
+        floatingActionButton = floatingActionButton,
+        snackbarHost = snackbarHost,
+    ) { padding ->
+        ConstrainedContent(Modifier.padding(padding).consumeWindowInsets(padding), content)
     }
 }
 
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+fun SectionLabel(text: String, modifier: Modifier = Modifier, topPadding: Dp = 20.dp, bottomPadding: Dp = 8.dp) {
     Text(
-        text, modifier.padding(top = 16.dp, bottom = 9.dp), color = ShellColors.TextLo,
-        style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono, letterSpacing = .6.sp),
+        text, modifier.padding(top = topPadding, bottom = bottomPadding), color = ShellColors.TextLo,
+        style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 
 @Composable
 fun SurfaceCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface, border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder)) {
+    Surface(modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface, border = BorderStroke(1.dp, CardBorder)) {
         Column(content = content)
     }
 }
+
+// endregion
+
+// region Actions
 
 @Composable
 fun PrimaryAction(label: String, icon: ImageVector, onClick: () -> Unit, enabled: Boolean = true) {
     Button(onClick, enabled = enabled, shape = ControlShape, contentPadding = ActionPadding) {
         Icon(icon, null, Modifier.size(18.dp))
-        Spacer(Modifier.width(7.dp))
+        Spacer(Modifier.width(8.dp))
         Text(label)
     }
 }
 
+/** The one floating action a screen owns. Collapses to its icon while the list is scrolled. */
 @Composable
-fun FeaturePanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Box(
-        modifier.fillMaxWidth().clip(CardShape)
-            .background(Brush.linearGradient(listOf(Color(0xFF1C3228), Color(0xFF14211C))))
-            .border(1.dp, Color(0xFF395A48), CardShape),
+fun ShellFab(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, expanded: Boolean = true) {
+    ExtendedFloatingActionButton(
+        onClick = onClick,
+        modifier = modifier,
+        expanded = expanded,
+        containerColor = ShellColors.Accent,
+        contentColor = ShellColors.Ink,
+        icon = { Icon(icon, contentDescription = if (expanded) null else label) },
+        text = { Text(label) },
+    )
+}
+
+// endregion
+
+// region Inputs
+
+@Composable
+fun ShellTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    enabled: Boolean = true,
+    isError: Boolean = false,
+    supportingText: String? = null,
+    monospace: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Next),
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+) {
+    val textStyle = MaterialTheme.typography.bodyLarge
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        enabled = enabled,
+        singleLine = true,
+        label = { Text(label) },
+        leadingIcon = leadingIcon?.let { icon -> { Icon(icon, null) } },
+        trailingIcon = trailingIcon,
+        isError = isError,
+        supportingText = supportingText?.let { message -> { Text(message) } },
+        textStyle = if (monospace) textStyle.copy(fontFamily = Mono) else textStyle,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        visualTransformation = visualTransformation,
+        shape = ControlShape,
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = ShellColors.Surface,
+            focusedContainerColor = ShellColors.Surface,
+            errorContainerColor = ShellColors.Surface,
+            unfocusedBorderColor = ShellColors.FieldOutline,
+        ),
+    )
+}
+
+/** Filled, fully rounded search field with its own clear affordance. */
+@Composable
+fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        singleLine = true,
+        placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+        trailingIcon = {
+            if (value.isNotEmpty()) IconButton({ onValueChange("") }) { Icon(Icons.Rounded.Close, "Clear search") }
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        shape = RoundedCornerShape(28.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = ShellColors.Raised,
+            unfocusedContainerColor = ShellColors.Raised,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+            errorIndicatorColor = Color.Transparent,
+        ),
+    )
+}
+
+/** A whole-row switch: the row is the touch target, the switch only reflects state. */
+@Composable
+fun SwitchRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+) {
+    Row(
+        modifier.fillMaxWidth()
+            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .heightIn(min = 64.dp).padding(contentPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Canvas(Modifier.matchParentSize()) {
-            val step = 12.dp.toPx()
-            for (column in 1..11) {
-                val x = size.width - column * step
-                if (x < size.width * .56f) break
-                for (row in 1..(size.height / step).toInt()) {
-                    drawCircle(ShellColors.Accent.copy(alpha = .19f - column * .012f), 1.dp.toPx(), Offset(x, row * step))
-                }
-            }
+        if (icon != null) IconTile(icon, if (enabled) ShellColors.Accent else ShellColors.Offline)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = if (enabled) ShellColors.TextHi else ShellColors.TextLo)
+            if (subtitle != null) Text(subtitle, color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
         }
-        Column(Modifier.fillMaxWidth().padding(18.dp), content = content)
+        Switch(
+            checked, onCheckedChange = null, enabled = enabled,
+            colors = SwitchDefaults.colors(
+                uncheckedThumbColor = ShellColors.TextLo,
+                uncheckedTrackColor = ShellColors.Raised,
+                uncheckedBorderColor = ShellColors.FieldOutline,
+            ),
+        )
     }
 }
 
+// endregion
+
+// region Feedback
+
 @Composable
-fun EmptyPanel(
+fun EmptyState(
     icon: ImageVector,
     title: String,
     description: String,
     modifier: Modifier = Modifier,
     action: @Composable ColumnScope.() -> Unit = {},
 ) {
-    FeaturePanel(modifier) {
-        IconTile(icon, ShellColors.Accent, 46.dp)
-        Spacer(Modifier.height(13.dp))
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(5.dp))
-        Text(description, Modifier.widthIn(max = 340.dp), color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(72.dp).background(ShellColors.AccentSurface, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(32.dp), tint = ShellColors.Accent)
+        }
+        Spacer(Modifier.height(20.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            description, Modifier.widthIn(max = 320.dp), color = ShellColors.TextLo,
+            style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+        )
         action()
     }
 }
 
+/** Inline result of an operation. Announced to screen readers when it appears. */
+@Composable
+fun StatusBanner(message: String, failed: Boolean, modifier: Modifier = Modifier) {
+    val tint = if (failed) ShellColors.Danger else ShellColors.Online
+    Row(
+        modifier.fillMaxWidth().background(tint.copy(alpha = .12f), ControlShape).padding(12.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(if (failed) Icons.Rounded.Error else Icons.Rounded.CheckCircle, null, Modifier.size(20.dp), tint = tint)
+        Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+// endregion
