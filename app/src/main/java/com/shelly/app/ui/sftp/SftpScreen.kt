@@ -1,0 +1,263 @@
+package com.shelly.app.ui.sftp
+
+import android.content.ActivityNotFoundException
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import com.shelly.app.data.RemoteFile
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.rounded.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.shelly.app.data.readableSize
+import com.shelly.app.di.ServiceLocator
+import com.shelly.app.di.vmFactory
+import com.shelly.app.ui.components.*
+import com.shelly.app.ui.theme.*
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SftpScreen(onHosts: () -> Unit) {
+    val vm: SftpViewModel = viewModel(factory = vmFactory { SftpViewModel(ServiceLocator.repo, ServiceLocator.hostTrust::confirm) })
+    val s by vm.state.collectAsStateWithLifecycle()
+    val hosts by vm.hosts.collectAsStateWithLifecycle()
+    var hostMenu by remember { mutableStateOf(false) }
+    val resolver = LocalContext.current.contentResolver
+    var uploadTarget by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    var downloadTarget by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    var newFolder by remember { mutableStateOf<String?>(null) }
+    val upload = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target = uploadTarget
+        uploadTarget = null
+        if (uri != null && target != null) {
+            val location = SftpLocation(target[0], target[1])
+            vm.upload(location, source = {
+                checkNotNull(resolver.openInputStream(uri)) { "Could not open the selected file." }
+            }, name = { resolver.documentName(uri) })
+        }
+    }
+    val download = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val target = downloadTarget
+        downloadTarget = null
+        if (uri != null && target != null) {
+            vm.download(SftpLocation(target[0], target[1]), target[2],
+                destination = { checkNotNull(resolver.openOutputStream(uri, "wt")) { "Could not open the download destination." } },
+                cleanup = { DocumentsContract.deleteDocument(resolver, uri) },
+            )
+        }
+    }
+    val busy = s.operation != null
+    val location = vm.location
+    BackHandler(enabled = !busy && s.path.isNotEmpty() && s.path != "/") { vm.up() }
+
+    LazyColumn(contentPadding = PaddingValues(bottom = 28.dp)) {
+        item {
+            ScreenHeader("Files", "Browse and transfer files over SFTP")
+        }
+        if (hosts.isEmpty()) {
+            item {
+                EmptyPanel(Icons.Rounded.FolderOpen, "Connect to a host",
+                    "Add an SSH host to browse and transfer its files.", Modifier.padding(horizontal = PageGutter)) {
+                    Spacer(Modifier.height(18.dp))
+                    PrimaryAction("Go to Hosts", Icons.Rounded.Dns, onHosts)
+                }
+            }
+        } else {
+            item {
+                Column(Modifier.padding(horizontal = PageGutter)) {
+                    Box {
+                        OutlinedButton(
+                            onClick = { hostMenu = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                            shape = ControlShape, border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(containerColor = ShellColors.Surface, contentColor = ShellColors.TextHi),
+                        ) {
+                            Icon(Icons.Rounded.Dns, null, Modifier.size(19.dp), tint = ShellColors.Accent)
+                            Spacer(Modifier.width(10.dp))
+                            Text(hosts.firstOrNull { it.id == s.hostId }?.label ?: "Select a host", Modifier.weight(1f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Icon(Icons.Rounded.ExpandMore, null, Modifier.size(19.dp), tint = ShellColors.TextLo)
+                        }
+                        DropdownMenu(hostMenu, { hostMenu = false }) {
+                            hosts.forEach { host ->
+                                DropdownMenuItem(
+                                    text = { Text(host.label) },
+                                    onClick = { hostMenu = false; vm.select(host.id) },
+                                    trailingIcon = {
+                                        if (s.hostId == host.id) Icon(Icons.Rounded.Check, "Selected", tint = ShellColors.Accent)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (s.hostId != null) {
+                        FlowRow(
+                            Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            if (location != null) {
+                                PrimaryAction("Upload", Icons.Rounded.CloudUpload, {
+                                    uploadTarget = listOf(location.hostId, location.folder)
+                                    try {
+                                        upload.launch(arrayOf("*/*"))
+                                    } catch (_: ActivityNotFoundException) {
+                                        uploadTarget = null
+                                        vm.showError("Android could not open a file picker.")
+                                    }
+                                }, enabled = !busy)
+                            }
+                            IconButton({ newFolder = "" }, enabled = location != null && !busy) {
+                                Icon(Icons.Rounded.CreateNewFolder, "New folder")
+                            }
+                            IconButton(vm::refresh, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Refresh") }
+                        }
+                    }
+                }
+            }
+            if (s.path.isNotEmpty()) {
+                item {
+                    val segments = s.path.split('/').filter(String::isNotEmpty)
+                    LazyRow(
+                        Modifier.padding(horizontal = PageGutter, vertical = 10.dp).fillMaxWidth()
+                            .background(ShellColors.Surface, ControlShape).border(1.dp, CardBorder, ControlShape),
+                        contentPadding = PaddingValues(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        item {
+                            TextButton({ vm.open("/") }, enabled = !busy, contentPadding = PaddingValues(horizontal = 10.dp)) {
+                                Icon(Icons.Rounded.Folder, "Root folder", Modifier.size(17.dp))
+                            }
+                        }
+                        items(segments.size) { index ->
+                            val target = "/" + segments.take(index + 1).joinToString("/")
+                            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(14.dp), tint = ShellColors.TextLo)
+                            TextButton({ vm.open(target) }, enabled = !busy,
+                                contentPadding = PaddingValues(horizontal = 9.dp)) {
+                                Text(segments[index], Modifier.widthIn(max = 180.dp),
+                                    color = if (index == segments.lastIndex) ShellColors.TextHi else ShellColors.Accent,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
+                            }
+                        }
+                    }
+                }
+            }
+            s.operation?.let { operation ->
+                item {
+                    Column(Modifier.padding(horizontal = PageGutter, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(operation, color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            s.message?.let { message ->
+                item {
+                    SurfaceCard(Modifier.padding(horizontal = PageGutter, vertical = 8.dp)) {
+                        Text(message, Modifier.padding(12.dp), color = if (s.failed) ShellColors.Danger else ShellColors.Online,
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            if (s.path.isNotEmpty()) {
+                if (s.path != "/") {
+                    item { FileRow(Icons.Rounded.ArrowUpward, "Parent folder", "..", ShellColors.TextLo, enabled = !busy) { vm.up() } }
+                }
+                if (!busy && s.files.isEmpty()) {
+                    item {
+                        EmptyPanel(Icons.Rounded.FolderOpen, "This folder is empty", "Upload a file or create a folder here.",
+                            Modifier.padding(horizontal = PageGutter, vertical = 12.dp))
+                    }
+                }
+                items(s.files, key = { it.name }) { file ->
+                    val (icon, tint) = fileVisual(file)
+                    val details = listOfNotNull(file.sizeBytes.readableSize().takeUnless { file.isDir }, file.modified, file.permissions)
+                        .filter(String::isNotBlank).joinToString("  ·  ")
+                    FileRow(icon, file.name, details, tint, trailing = !file.isDir, enabled = !busy && location != null) {
+                        if (location != null) {
+                            if (file.isDir) vm.open(location.child(file.name))
+                            else {
+                                downloadTarget = listOf(location.hostId, location.folder, file.name)
+                                try {
+                                    download.launch(file.name)
+                                } catch (_: ActivityNotFoundException) {
+                                    downloadTarget = null
+                                    vm.showError("Android could not open a file picker.")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    newFolder?.let { name ->
+        AlertDialog(onDismissRequest = { newFolder = null }, title = { Text("New folder") },
+            text = { OutlinedTextField(name, { newFolder = it }, singleLine = true, label = { Text("Folder name") }) },
+            confirmButton = {
+                TextButton({
+                    newFolder = null
+                    location?.let { vm.mkdir(it, name.trim()) }
+                }, enabled = name.isNotBlank()) { Text("Create") }
+            },
+            dismissButton = { TextButton({ newFolder = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun ContentResolver.documentName(uri: Uri): String {
+    val name = query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+        if (it.moveToFirst()) it.getString(0) else null
+    }
+    return checkNotNull(name) { "Could not read the selected file name." }
+}
+private fun fileVisual(f: RemoteFile): Pair<androidx.compose.ui.graphics.vector.ImageVector, androidx.compose.ui.graphics.Color> {
+    val n = f.name.lowercase()
+    return when {
+        f.isDir -> Icons.Rounded.Folder to ShellColors.Amber
+        n.endsWith(".gz") || n.endsWith(".zip") || n.endsWith(".tar") -> Icons.Rounded.FolderZip to ShellColors.Amber
+        n.endsWith(".sh") || n.endsWith(".py") || n.startsWith(".") -> Icons.Rounded.Code to ShellColors.Online
+        n.endsWith(".csv") -> Icons.Rounded.TableChart to ShellColors.Online
+        n.endsWith(".log") || n.endsWith(".md") || n.endsWith(".txt") -> Icons.Rounded.Description to ShellColors.Accent
+        else -> Icons.Rounded.Description to ShellColors.TextLo
+    }
+}
+
+@Composable
+private fun FileRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, meta: String,
+    tint: androidx.compose.ui.graphics.Color, trailing: Boolean = false, enabled: Boolean, onClick: () -> Unit,
+) {
+    Column(Modifier.padding(horizontal = PageGutter)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = enabled, onClickLabel = if (trailing) "Download" else "Open", onClick = onClick)
+                .heightIn(min = 64.dp).padding(horizontal = 3.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            IconTile(icon, tint, 37.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(meta, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+            }
+            Icon(if (trailing) Icons.Rounded.FileDownload else Icons.Rounded.ChevronRight, null,
+                Modifier.size(19.dp), tint = ShellColors.TextLo)
+        }
+        HorizontalDivider(color = CardBorder)
+    }
+}

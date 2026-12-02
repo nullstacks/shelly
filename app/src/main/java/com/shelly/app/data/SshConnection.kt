@@ -1,0 +1,202 @@
+package com.shelly.app.data
+
+import android.util.Base64
+import com.jcraft.jsch.ChannelShell
+import com.jcraft.jsch.HostKey
+import com.jcraft.jsch.HostKeyRepository
+import com.jcraft.jsch.JSch
+import com.jcraft.jsch.Session
+import com.jcraft.jsch.UserInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
+import java.io.Closeable
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+
+internal fun sshFingerprint(blob: ByteArray): String =
+    "SHA256:" + Base64.encodeToString(
+        MessageDigest.getInstance("SHA-256").digest(blob),
+        Base64.NO_WRAP or Base64.NO_PADDING,
+    )
+
+private object AndroidSshConfiguration {
+    init {
+        // Android's platform providers vary by OS API level. Use JSch's BC implementations.
+        JSch.setConfig("keypairgen.eddsa", "com.jcraft.jsch.bc.KeyPairGenEdDSA")
+        JSch.setConfig("ssh-ed25519", "com.jcraft.jsch.bc.SignatureEd25519")
+        JSch.setConfig("ssh-ed448", "com.jcraft.jsch.bc.SignatureEd448")
+        JSch.setConfig("xdh", "com.jcraft.jsch.bc.XDH")
+    }
+}
+
+internal fun newSshClient(): JSch {
+    AndroidSshConfiguration
+    return JSch()
+}
+
+
+internal class SshConnection(
+    private val store: LocalShellStore,
+    private val hosts: () -> List<Host>,
+    private val strictHostKeys: () -> Boolean,
+) {
+    suspend fun connect(id: String, confirm: ConfirmHost): ConnectionChain {
+        val snapshot = hosts().associateBy { it.id }
+        val chain = ArrayDeque<Host>()
+        val visited = mutableSetOf<String>()
+        var next: String? = id
+        while (next != null) {
+            check(visited.add(next)) { "The jump host chain contains a loop." }
+            val host = checkNotNull(snapshot[next]) { "A host in the connection has been removed." }
+            chain.addFirst(host)
+            next = host.jumpHostId
+        }
+
+        val connection = ConnectionChain()
+        try {
+            for (host in chain) {
+                val route = connection.sessions.lastOrNull()?.let { previous ->
+                    runInterruptible(Dispatchers.IO) {
+                        "127.0.0.1" to previous.setPortForwardingL(0, host.address, host.port)
+                    }
+                } ?: (host.address to host.port)
+                while (true) {
+                    val pin = HostPin(host)
+                    try {
+                        runInterruptible(Dispatchers.IO) {
+                            val client = newSshClient()
+                            client.setHostKeyRepository(pin)
+                            val session = client.getSession(host.username, route.first, route.second)
+                            connection.sessions.add(session)
+                            connection.clients.add(client)
+                            configure(session, client, host, pin.endpoint)
+                            session.connect(15_000)
+                        }
+                        break
+                    } catch (error: Exception) {
+                        currentCoroutineContext().ensureActive()
+                        val request = pin.untrusted ?: throw error
+                        connection.removeLast()
+                        if (request.previousFingerprint != null && strictHostKeys()) {
+                            error("Host key changed for ${request.endpoint}. Expected ${request.previousFingerprint}. Received ${request.fingerprint}.")
+                        }
+                        check(confirm(request)) { "Connection canceled because the server fingerprint was declined." }
+                        synchronized(store) {
+                            val current = store.fingerprint(request.endpoint)
+                            check(current == request.previousFingerprint || current == request.fingerprint) {
+                                "The saved fingerprint changed during verification. Connect again."
+                            }
+                            check(request.previousFingerprint == null || !strictHostKeys()) {
+                                "Strict host key checking is enabled."
+                            }
+                            store.saveFingerprint(request.endpoint, request.fingerprint)
+                        }
+                    }
+                }
+            }
+            return connection
+        } catch (error: Throwable) {
+            connection.close()
+            throw error
+        }
+    }
+
+    private fun configure(session: Session, client: JSch, host: Host, endpoint: String) {
+        session.setHostKeyAlias(endpoint)
+        session.setConfig("StrictHostKeyChecking", "yes")
+        session.setConfig("enable_server_sig_algs", "yes")
+        session.setServerAliveInterval(host.keepAliveSec * 1_000)
+        session.serverAliveCountMax = 3
+        when (host.authType) {
+            AuthType.PASSWORD -> {
+                val password = checkNotNull(store.password(host.id)) { "Add a password for ${host.label}." }
+                try { session.setPassword(password) } finally { password.fill(0) }
+                session.setConfig("PreferredAuthentications", "password")
+            }
+            AuthType.KEY -> {
+                val keyId = checkNotNull(host.keyId) { "Select an SSH key for ${host.label}." }
+                val material = checkNotNull(store.privateKey(keyId)) { "The SSH key for ${host.label} is missing." }
+                var passphrase: ByteArray? = null
+                try {
+                    passphrase = store.passphrase(keyId)
+                    client.addIdentity(keyId, material, null, passphrase)
+                } finally {
+                    material.fill(0)
+                    passphrase?.fill(0)
+                }
+                session.setConfig("PreferredAuthentications", "publickey")
+            }
+        }
+    }
+
+    private inner class HostPin(host: Host) : HostKeyRepository {
+        val endpoint = "[${host.address.lowercase(Locale.ROOT)}]:${host.port}"
+        var untrusted: HostTrust? = null
+            private set
+
+        override fun check(host: String, key: ByteArray): Int {
+            val fingerprint = sshFingerprint(key)
+            val previous = store.fingerprint(endpoint)
+            if (previous == fingerprint) return HostKeyRepository.OK
+            untrusted = HostTrust(endpoint, HostKey(host, key).type, fingerprint, previous)
+            return if (previous == null) HostKeyRepository.NOT_INCLUDED else HostKeyRepository.CHANGED
+        }
+
+        override fun add(hostkey: HostKey, ui: UserInfo?) = Unit
+        override fun remove(host: String?, type: String?) = Unit
+        override fun remove(host: String?, type: String?, key: ByteArray?) = Unit
+        override fun getKnownHostsRepositoryID() = "Shelly"
+        override fun getHostKey(): Array<HostKey> = emptyArray()
+        override fun getHostKey(host: String?, type: String?): Array<HostKey> = emptyArray()
+    }
+}
+
+internal class ConnectionChain : Closeable {
+    val sessions = mutableListOf<Session>()
+    val clients = mutableListOf<JSch>()
+    val session get() = sessions.last()
+
+    fun removeLast() {
+        sessions.removeAt(sessions.lastIndex).disconnect()
+        clients.removeAt(clients.lastIndex).removeAllIdentity()
+    }
+
+    override fun close() {
+        while (sessions.isNotEmpty()) removeLast()
+    }
+}
+
+class SshTerminal internal constructor(
+    private val connection: ConnectionChain,
+    private val shell: ChannelShell,
+    val input: InputStream,
+    private val output: OutputStream,
+    private val onClose: () -> Unit,
+) : Closeable {
+    private val closed = AtomicBoolean()
+
+    fun send(bytes: ByteArray) {
+        output.write(bytes)
+        output.flush()
+    }
+
+    fun resize(columns: Int, rows: Int, width: Int, height: Int) =
+        shell.setPtySize(columns, rows, width, height)
+
+    override fun close() {
+        if (closed.compareAndSet(false, true)) {
+            try {
+                shell.disconnect()
+                connection.close()
+            } finally {
+                onClose()
+            }
+        }
+    }
+}
+

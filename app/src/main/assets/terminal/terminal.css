@@ -1,0 +1,14 @@
+html, body {
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: #0a100e;
+}
+
+#terminal {
+  position: fixed;
+  touch-action: pan-x pinch-zoom;
+  inset: 8px 12px 4px;
+}
