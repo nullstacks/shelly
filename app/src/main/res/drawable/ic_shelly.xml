@@ -1,8 +1,16 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="48dp" android:height="48dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="@color/ic_launcher_background"
-        android:pathData="M6,0H18A6,6 0,0 1,24 6V18A6,6 0,0 1,18 24H6A6,6 0,0 1,0 18V6A6,6 0,0 1,6 0Z" />
-    <path android:strokeColor="@color/shelly_icon_ink" android:strokeWidth="2" android:strokeLineCap="round"
+    android:viewportWidth="192" android:viewportHeight="192">
+    <path android:pathData="M43,0H149A43,43 0,0 1,192 43V149A43,43 0,0 1,149 192H43A43,43 0,0 1,0 149V43A43,43 0,0 1,43 0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0"
+                android:endX="0" android:endY="192"
+                android:startColor="@color/shelly_icon_tile_top" android:endColor="@color/shelly_icon_tile_bottom" />
+        </aapt:attr>
+    </path>
+    <path android:strokeColor="@color/shelly_icon_ink" android:strokeWidth="10" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:pathData="@string/shelly_shell_path" />
+    <path android:strokeColor="@color/shelly_icon_ink" android:strokeWidth="8" android:strokeLineCap="round"
         android:strokeLineJoin="round" android:pathData="@string/shelly_prompt_path" />
 </vector>

@@ -1,5 +1,7 @@
 <resources>
-    <color name="ic_launcher_background">#8BD9FF</color>
-    <color name="shelly_icon_ink">#131821</color>
-    <string name="shelly_prompt_path" translatable="false">M5.8,7.2L10.6,12L5.8,16.8M13.1,16.8H18.2</string>
+    <color name="shelly_icon_tile_top">#2E204C</color>
+    <color name="shelly_icon_tile_bottom">#150F29</color>
+    <color name="shelly_icon_ink">#E9DFFF</color>
+    <string name="shelly_shell_path" translatable="false">M149 123c-2 22-17 33-38 33C76 156 47 129 47 94c0-31 22-55 51-55 28 0 48 21 48 45 0 21-17 35-36 35</string>
+    <string name="shelly_prompt_path" translatable="false">m81 77 15 9-15 9m27 1h16</string>
 </resources>
