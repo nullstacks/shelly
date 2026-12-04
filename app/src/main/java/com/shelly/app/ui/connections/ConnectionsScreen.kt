@@ -1,6 +1,7 @@
 package com.shelly.app.ui.connections
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -24,6 +25,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.os.SystemClock
+import kotlinx.coroutines.delay
 import com.shelly.app.R
 import com.shelly.app.data.Host
 import com.shelly.app.data.SshTarget
@@ -64,8 +67,10 @@ fun ConnectionsScreen(
             }
         }
     }
+    val pinned = remember(hosts) { hosts.filter(Host::favorite).sortedBy { it.label.lowercase() } }
+    // Pinned hosts already have their own section, so recents skip them.
     val recent = remember(hosts) {
-        hosts.filter { it.lastConnected != null }.sortedByDescending(Host::lastConnectedAt).take(5)
+        hosts.filter { it.lastConnected != null && !it.favorite }.sortedByDescending(Host::lastConnectedAt).take(5)
     }
     val invalidTarget = submitted && matches.isEmpty() && target == null
     val hint = when {
@@ -150,6 +155,13 @@ fun ConnectionsScreen(
             }
 
             if (query.isEmpty()) {
+                if (hosts.isEmpty() && tabs.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) { GetStarted { onConfigure(null) } }
+                }
+                if (pinned.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Pinned", bottomPadding = 0.dp) }
+                items(pinned, key = { "pinned-${it.id}" }) { host ->
+                    ConnectionRow(host) { onConnect(host.id) }
+                }
                 if (recent.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Recent hosts", bottomPadding = 0.dp) }
                 items(recent, key = { "recent-${it.id}" }) { host ->
                     ConnectionRow(host) { onConnect(host.id) }
@@ -206,8 +218,14 @@ private fun SessionCard(host: Host, status: TerminalStatus, onOpen: () -> Unit, 
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     StatusDot(status.connected)
+                    val now by produceState(SystemClock.elapsedRealtime(), status.connectedAt) {
+                        while (status.connectedAt > 0) {
+                            delay(15_000)
+                            value = SystemClock.elapsedRealtime()
+                        }
+                    }
                     Text(when {
-                        status.connected -> "Connected"
+                        status.connected -> "Connected · ${uptime(now - status.connectedAt)}"
                         status.connecting -> "Connecting"
                         else -> "Disconnected"
                     }, color = if (status.connected) ShellColors.Online else ShellColors.TextLo,
@@ -215,6 +233,49 @@ private fun SessionCard(host: Host, status: TerminalStatus, onOpen: () -> Unit, 
                 }
             }
             IconButton(onClose) { Icon(Icons.Rounded.Close, "Close session for ${host.label}") }
+        }
+    }
+}
+
+private fun uptime(millis: Long): String {
+    val minutes = (millis / 60_000).coerceAtLeast(0)
+    return when {
+        minutes < 1 -> "just now"
+        minutes < 60 -> "$minutes min"
+        minutes < 24 * 60 -> "${minutes / 60} h ${minutes % 60} min"
+        else -> "${minutes / (24 * 60)} d ${minutes / 60 % 24} h"
+    }
+}
+
+/** First-run guide shown until the first host is saved. */
+@Composable
+private fun GetStarted(onNewHost: () -> Unit) {
+    SurfaceCard(Modifier.padding(top = 4.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Get started", style = MaterialTheme.typography.titleMedium)
+                Text("Three steps to your first shell.", color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
+            }
+            GetStartedStep(1, "Add a host", "Enter its address and sign in with a password or an SSH key.")
+            GetStartedStep(2, "Verify the server", "Compare the fingerprint with one from your server administrator.")
+            GetStartedStep(3, "Work your way", "Open terminal tabs, run saved snippets, or transfer files over SFTP.")
+            PrimaryAction("Add your first host", Icons.Rounded.Add, onNewHost)
+        }
+    }
+}
+
+@Composable
+private fun GetStartedStep(number: Int, title: String, detail: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
+            Modifier.size(28.dp).background(ShellColors.AccentSurface, androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(number.toString(), color = ShellColors.Accent, style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

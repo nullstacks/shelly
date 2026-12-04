@@ -15,6 +15,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
+import com.shelly.app.session.SessionKeeper
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
@@ -48,6 +62,7 @@ import com.shelly.app.ui.theme.ShellColors
 private const val TerminalRoute = "terminal"
 private const val HostEditRoute = "host_edit?id={id}&address={address}&username={username}&port={port}"
 private const val WideBreakpointDp = 600
+private const val HistoryRoute = "history?host={host}"
 
 private enum class Tab(val route: String, val label: String, val icon: Int) {
     Library("library", "Library", R.drawable.ic_nav_library),
@@ -56,7 +71,7 @@ private enum class Tab(val route: String, val label: String, val icon: Int) {
 }
 
 private fun tabFor(route: String?): Tab? = when (route) {
-    "library", "hosts", "keys", "snippets", "known_hosts", "recent_activity" -> Tab.Library
+    "library", "hosts", "keys", "snippets", "known_hosts", "recent_activity", HistoryRoute -> Tab.Library
     "connections", "sftp" -> Tab.Connections
     "settings", "terminal_appearance" -> Tab.Settings
     else -> null
@@ -66,11 +81,20 @@ private fun tabFor(route: String?): Tab? = when (route) {
 fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     val nav = rememberNavController()
     val repo = ServiceLocator.repo
-    val terminal: TerminalViewModel = viewModel(factory = vmFactory { TerminalViewModel(repo, ServiceLocator.hostTrust::confirm) })
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val terminal: TerminalViewModel = viewModel(factory = vmFactory {
+        TerminalViewModel(repo, ServiceLocator.hostTrust::confirm, SessionKeeper.disconnectRequests) {
+            SessionKeeper.update(appContext, emptyList())
+        }
+    })
+    val tabs by terminal.tabs.collectAsStateWithLifecycle()
+    val settings by repo.settings.collectAsStateWithLifecycle()
     val hosts by repo.hosts.collectAsStateWithLifecycle()
     val keys by repo.keys.collectAsStateWithLifecycle()
     val snippets by repo.snippets.collectAsStateWithLifecycle()
     val knownHosts by repo.knownHosts.collectAsStateWithLifecycle()
+    val history by repo.history.collectAsStateWithLifecycle()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val currentTab = tabFor(route)
@@ -78,6 +102,29 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     LaunchedEffect(hosts) {
         val available = hosts.map { it.id }.toSet()
         terminal.tabs.value.filter { it.id !in available }.forEach { terminal.close(it.id) }
+    }
+    val sessionLabels = remember(tabs, hosts) {
+        val byId = hosts.associateBy { it.id }
+        tabs.mapNotNull { byId[it.id]?.label }
+    }
+    LaunchedEffect(sessionLabels, settings.backgroundSessions) {
+        SessionKeeper.update(appContext, if (settings.backgroundSessions) sessionLabels else emptyList())
+    }
+    // Ask once per launch, when the first session opens, so the background notification can be shown.
+    var askedForNotifications by rememberSaveable { mutableStateOf(false) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(tabs.isNotEmpty(), settings.backgroundSessions) {
+        if (tabs.isNotEmpty() && settings.backgroundSessions && !askedForNotifications &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askedForNotifications = true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    // Leaving from the start screen would finish the activity and drop every shell. Keep them running instead.
+    BackHandler(enabled = route == Tab.Connections.route && tabs.isNotEmpty() && settings.backgroundSessions) {
+        (context as? Activity)?.moveTaskToBack(true)
     }
 
     fun select(tab: Tab) {
@@ -136,12 +183,15 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                     ConnectionsScreen(hosts, terminal, ::openHost, { editHost(target = it) }, { nav.navigate("sftp") }, ::openHosts)
                 }
                 composable(Tab.Library.route) {
-                    LibraryScreen(hosts.size, keys.size, snippets.size, knownHosts.size,
+                    LibraryScreen(hosts.size, keys.size, snippets.size, knownHosts.size, history.size,
                         { nav.navigate("hosts") }, { nav.navigate("keys") }, { nav.navigate("snippets") },
-                        { nav.navigate("known_hosts") }, { nav.navigate("recent_activity") })
+                        { nav.navigate("known_hosts") }, { nav.navigate("recent_activity") }, { nav.navigate("history") })
                 }
                 composable("hosts") {
-                    HostsScreen(::openHost, { editHost(id = it) }, { nav.popBackStack() })
+                    HostsScreen(::openHost, { editHost(id = it) }, { nav.navigate("history?host=${Uri.encode(it)}") }) { nav.popBackStack() }
+                }
+                composable(HistoryRoute, listOf(navArgument("host") { type = NavType.StringType; nullable = true; defaultValue = null })) { detail ->
+                    HistoryScreen(repo, detail.arguments?.getString("host"), onSettings = { select(Tab.Settings) }) { nav.popBackStack() }
                 }
                 composable("keys") { KeysScreen { nav.popBackStack() } }
                 composable("snippets") { SnippetsScreen(repo) { nav.popBackStack() } }

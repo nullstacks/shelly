@@ -35,6 +35,8 @@ import com.shelly.app.data.ShellRepository
 import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.components.ScreenScaffold
 import com.shelly.app.ui.components.WorkspaceBack
+import com.shelly.app.ui.terminal.MaxTerminalFont
+import com.shelly.app.ui.terminal.MinTerminalFont
 import com.shelly.app.ui.terminal.TerminalFont
 import com.shelly.app.ui.terminal.TerminalPalette
 import com.shelly.app.ui.terminal.terminalFont
@@ -125,12 +127,12 @@ private fun FontControls(
 private fun FontSizeControl(size: Float, onSize: (Float) -> Unit) {
     Surface(shape = ControlShape, color = ShellColors.Surface, border = BorderStroke(1.dp, ShellColors.FieldOutline)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ onSize((size - 1).coerceAtLeast(10f)) }, enabled = size > 10f) {
+            IconButton({ onSize((size - 1).coerceAtLeast(MinTerminalFont)) }, enabled = size > MinTerminalFont) {
                 Icon(Icons.Rounded.Remove, "Decrease font size")
             }
             Text("${size.toInt()} sp", style = MaterialTheme.typography.labelLarge,
                 fontFamily = FontFamily.Monospace)
-            IconButton({ onSize((size + 1).coerceAtMost(22f)) }, enabled = size < 22f) {
+            IconButton({ onSize((size + 1).coerceAtMost(MaxTerminalFont)) }, enabled = size < MaxTerminalFont) {
                 Icon(Icons.Rounded.Add, "Increase font size")
             }
         }

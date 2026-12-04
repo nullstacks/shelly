@@ -12,6 +12,10 @@ data class AppSettings(
     val fontSize: Float = 14f,
     val scheme: String = "Midnight",
     val fontId: String = "system",
+    /** Keep open shells alive with a foreground service while Shelly is in the background. */
+    val backgroundSessions: Boolean = true,
+    /** Save commands run in terminal sessions, encrypted on this device. */
+    val recordHistory: Boolean = true,
 )
 
 data class HostTrust(
@@ -29,6 +33,13 @@ interface ShellRepository {
     val settings: StateFlow<AppSettings>
     val snippets: StateFlow<List<Snippet>>
     val knownHosts: StateFlow<List<KnownHost>>
+    /** Commands run in terminal sessions, newest first. */
+    val history: StateFlow<List<CommandRecord>>
+    /** Adds a command to the history unless recording is off. Blank commands and ones that start with a space are skipped. */
+    suspend fun recordCommand(hostId: String, command: String, source: CommandSource)
+    suspend fun deleteCommand(id: String)
+    /** Clears the history for one host, or for every host when [hostId] is null. */
+    suspend fun clearHistory(hostId: String? = null)
     suspend fun saveSnippet(snippet: Snippet)
     suspend fun deleteSnippet(id: String)
     suspend fun forgetHost(endpoint: String)
@@ -36,6 +47,11 @@ interface ShellRepository {
     fun hasPassword(id: String): Boolean
     fun upsertHost(host: Host, password: String?)
     fun deleteHost(id: String)
+    fun setFavorite(id: String, favorite: Boolean)
+    /** Copies a host's settings and saved password into a new host. Returns the copy's ID. */
+    fun duplicateHost(id: String): String
+    /** Appends a saved public key to ~/.ssh/authorized_keys on the host. */
+    suspend fun installPublicKey(hostId: String, keyId: String, confirm: ConfirmHost)
     suspend fun generateKey(name: String, passphrase: String)
     suspend fun importKey(name: String, material: ByteArray, passphrase: String)
     fun deleteKey(id: String)
@@ -43,7 +59,25 @@ interface ShellRepository {
     suspend fun openTerminal(hostId: String, confirm: ConfirmHost): SshTerminal
     suspend fun browse(hostId: String, path: String, confirm: ConfirmHost): RemoteDirectory
     suspend fun mkdir(hostId: String, folder: String, path: String, confirm: ConfirmHost): Result<RemoteDirectory>
-    suspend fun upload(hostId: String, folder: String, path: String, source: () -> InputStream, confirm: ConfirmHost): Result<RemoteDirectory>
-    suspend fun download(hostId: String, path: String, destination: () -> OutputStream, confirm: ConfirmHost)
+    suspend fun upload(
+        hostId: String, folder: String, path: String, source: () -> InputStream, confirm: ConfirmHost,
+        progress: TransferProgress = TransferProgress.None,
+    ): Result<RemoteDirectory>
+    suspend fun download(
+        hostId: String, path: String, destination: () -> OutputStream, confirm: ConfirmHost,
+        progress: TransferProgress = TransferProgress.None,
+    )
+    suspend fun rename(hostId: String, folder: String, from: String, to: String, confirm: ConfirmHost): Result<RemoteDirectory>
+    /** Deletes a file, a symbolic link, or a folder with everything inside it. */
+    suspend fun delete(hostId: String, folder: String, path: String, confirm: ConfirmHost): Result<RemoteDirectory>
 }
 
+
+/** Reports bytes moved during a transfer. Called from an I/O thread; return false to cancel the transfer. */
+fun interface TransferProgress {
+    fun onBytes(transferred: Long): Boolean
+
+    companion object {
+        val None = TransferProgress { true }
+    }
+}

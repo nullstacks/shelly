@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewAssetLoader
 import com.shelly.app.data.AppSettings
+import com.shelly.app.data.CommandSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
@@ -136,6 +137,9 @@ internal class TerminalBridge(private val tab: TerminalTab) {
 
         @JavascriptInterface
         fun modifier(value: String) { main.post { modifier = value } }
+
+        @JavascriptInterface
+        fun command(text: String) { main.post { if (view != null) tab.recordCommand(text, CommandSource.TYPED) } }
     }
 
     fun setActive(value: Boolean) {

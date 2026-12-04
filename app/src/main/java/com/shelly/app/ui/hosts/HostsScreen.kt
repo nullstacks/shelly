@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,7 +32,7 @@ private const val DefaultGroup = "Ungrouped"
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HostsScreen(onConnect: (String) -> Unit, onEdit: (String?) -> Unit, onBack: () -> Unit) {
+fun HostsScreen(onConnect: (String) -> Unit, onEdit: (String?) -> Unit, onHistory: (String) -> Unit, onBack: () -> Unit) {
     val repo = ServiceLocator.repo
     val vm: HostsViewModel = viewModel(factory = vmFactory { HostsViewModel(repo) })
     val all by repo.hosts.collectAsStateWithLifecycle()
@@ -107,10 +108,22 @@ fun HostsScreen(onConnect: (String) -> Unit, onEdit: (String?) -> Unit, onBack: 
                     } else {
                         item { Spacer(Modifier.height(8.dp)) }
                     }
-                    val sorted = if (recentFirst) hosts.sortedByDescending(Host::lastConnectedAt)
-                        else hosts.sortedBy { it.label.lowercase() }
+                    val order = if (recentFirst) compareByDescending(Host::lastConnectedAt) else compareBy<Host> { it.label.lowercase() }
+                    val sorted = hosts.sortedWith(compareByDescending<Host> { it.favorite }.then(order))
                     items(sorted, key = { it.id }) { host ->
-                        HostCard(host, { onConnect(host.id) }, { onEdit(host.id) }, { deleteHost = host })
+                        HostCard(
+                            host, { onConnect(host.id) }, { onEdit(host.id) }, { deleteHost = host },
+                            onHistory = { onHistory(host.id) },
+                            onFavorite = {
+                                runCatching { vm.setFavorite(host.id, !host.favorite) }
+                                    .onFailure { error = it.message ?: "Could not update the host." }
+                            },
+                            onDuplicate = {
+                                runCatching { vm.duplicate(host.id) }
+                                    .onSuccess(onEdit)
+                                    .onFailure { error = it.message ?: "Could not duplicate the host." }
+                            },
+                        )
                     }
                 }
                 if (groups.isEmpty() && query.isNotBlank()) {
@@ -135,7 +148,7 @@ fun HostsScreen(onConnect: (String) -> Unit, onEdit: (String?) -> Unit, onBack: 
         )
     }
     error?.let { message ->
-        AlertDialog(onDismissRequest = { error = null }, title = { Text("Could not delete host") },
+        AlertDialog(onDismissRequest = { error = null }, title = { Text("Something went wrong") },
             text = { Text(message) }, confirmButton = { TextButton({ error = null }) { Text("OK") } })
     }
 }
@@ -157,7 +170,15 @@ private fun HostSummary(saved: Int, connected: Int) {
 }
 
 @Composable
-private fun HostCard(host: Host, onConnect: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun HostCard(
+    host: Host,
+    onConnect: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onFavorite: () -> Unit,
+    onDuplicate: () -> Unit,
+    onHistory: () -> Unit,
+) {
     var menu by remember { mutableStateOf(false) }
     SurfaceCard(
         Modifier.padding(horizontal = PageGutter, vertical = 4.dp).clip(CardShape)
@@ -170,7 +191,11 @@ private fun HostCard(host: Host, onConnect: () -> Unit, onEdit: () -> Unit, onDe
             OsAvatar(host.os, online = host.online)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(host.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(host.label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (host.favorite) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(15.dp), tint = ShellColors.Amber)
+                }
                 Text(host.endpoint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono), color = ShellColors.TextLo,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 HostMeta(host)
@@ -178,7 +203,15 @@ private fun HostCard(host: Host, onConnect: () -> Unit, onEdit: () -> Unit, onDe
             Box {
                 IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
                 DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem({ Text("Connect") }, { menu = false; onConnect() }, leadingIcon = { Icon(Icons.Rounded.Terminal, null) })
+                    DropdownMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onFavorite() },
+                        leadingIcon = { Icon(if (host.favorite) Icons.Rounded.PushPin else Icons.Outlined.PushPin, null,
+                            tint = if (host.favorite) ShellColors.Amber else LocalContentColor.current) })
+                    DropdownMenuItem({ Text("Command history") }, { menu = false; onHistory() },
+                        leadingIcon = { Icon(Icons.Rounded.History, null) })
+                    HorizontalDivider(color = CardBorder)
                     DropdownMenuItem({ Text("Edit") }, { menu = false; onEdit() }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })
+                    DropdownMenuItem({ Text("Duplicate") }, { menu = false; onDuplicate() }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
                     DropdownMenuItem({ Text("Delete", color = ShellColors.Danger) }, { menu = false; onDelete() },
                         leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = ShellColors.Danger) })
                 }

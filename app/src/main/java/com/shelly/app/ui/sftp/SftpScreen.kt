@@ -1,22 +1,21 @@
 package com.shelly.app.ui.sftp
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalContext
-import com.shelly.app.data.RemoteFile
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material.icons.rounded.*
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -25,67 +24,111 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.shelly.app.data.RemoteFile
 import com.shelly.app.data.readableSize
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.di.vmFactory
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
+import kotlinx.coroutines.launch
 
 private enum class FileOrder(val title: String, val comparator: Comparator<RemoteFile>) {
     Name("Name (A–Z)", compareBy { it.name.lowercase() }),
     NameDescending("Name (Z–A)", compareByDescending { it.name.lowercase() }),
     Size("Largest first", compareByDescending<RemoteFile> { if (it.isDir) 0L else it.sizeBytes }
         .thenBy { it.name.lowercase() }),
+    Newest("Newest first", compareByDescending<RemoteFile> { it.modifiedAt }.thenBy { it.name.lowercase() }),
+    Oldest("Oldest first", compareBy<RemoteFile> { it.modifiedAt }.thenBy { it.name.lowercase() }),
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Limits the listing to entries modified recently. Applies to folders too, like a desktop "Date modified" filter. */
+private enum class ModifiedWindow(val title: String, val chip: String, val millis: Long) {
+    Any("Any time", "", 0),
+    Day("Last 24 hours", "Modified in the last 24 hours", 24 * 3_600_000L),
+    Week("Last 7 days", "Modified in the last 7 days", 7 * 24 * 3_600_000L),
+    Month("Last 30 days", "Modified in the last 30 days", 30 * 24 * 3_600_000L),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
     val vm: SftpViewModel = viewModel(factory = vmFactory { SftpViewModel(ServiceLocator.repo, ServiceLocator.hostTrust::confirm) })
     val s by vm.state.collectAsStateWithLifecycle()
     val hosts by vm.hosts.collectAsStateWithLifecycle()
     var hostMenu by remember { mutableStateOf(false) }
-    val resolver = LocalContext.current.contentResolver
+    val context = LocalContext.current
+    val resolver = context.contentResolver
+    val scope = rememberCoroutineScope()
+    val snackbars = remember { SnackbarHostState() }
     var uploadTarget by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    // Host, folder, file name, and size: the file picker result arrives after a possible configuration change.
     var downloadTarget by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var newFolder by rememberSaveable(s.hostId, s.path) { mutableStateOf<String?>(null) }
     var filter by rememberSaveable(s.hostId, s.path) { mutableStateOf("") }
     var order by rememberSaveable { mutableStateOf(FileOrder.Name) }
+    var showHidden by rememberSaveable { mutableStateOf(true) }
+    var window by rememberSaveable { mutableStateOf(ModifiedWindow.Any) }
+    var actionsFor by remember(s.hostId, s.path) { mutableStateOf<RemoteFile?>(null) }
+    var renaming by remember(s.hostId, s.path) { mutableStateOf<RemoteFile?>(null) }
+    var deleting by remember(s.hostId, s.path) { mutableStateOf<RemoteFile?>(null) }
     val focus = LocalFocusManager.current
     val sortedFiles = remember(s.files, order) {
         if (order == FileOrder.Name) s.files
         else s.files.sortedWith(compareByDescending(RemoteFile::isDir).then(order.comparator))
     }
-    val visibleFiles = remember(sortedFiles, filter) {
+    val visibleFiles = remember(sortedFiles, filter, showHidden, window) {
         val query = filter.trim()
-        if (query.isEmpty()) sortedFiles else sortedFiles.filter { it.name.contains(query, ignoreCase = true) }
+        val since = if (window == ModifiedWindow.Any) 0L else System.currentTimeMillis() - window.millis
+        sortedFiles.filter {
+            (showHidden || !it.hidden) && (query.isEmpty() || it.name.contains(query, ignoreCase = true)) &&
+                (since == 0L || it.modifiedAt >= since)
+        }
     }
+    val hiddenCount = remember(s.files, showHidden) { if (showHidden) 0 else s.files.count(RemoteFile::hidden) }
     val upload = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = uploadTarget
         uploadTarget = null
         if (uri != null && target != null) {
             val location = SftpLocation(target[0], target[1])
-            vm.upload(location, source = {
-                checkNotNull(resolver.openInputStream(uri)) { "Could not open the selected file." }
-            }, name = { resolver.documentName(uri) })
+            vm.upload(
+                location,
+                name = { resolver.documentName(uri) },
+                size = { resolver.documentSize(uri) },
+                source = { checkNotNull(resolver.openInputStream(uri)) { "Could not open the selected file." } },
+            )
         }
     }
     val download = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val target = downloadTarget
         downloadTarget = null
         if (uri != null && target != null) {
-            vm.download(SftpLocation(target[0], target[1]), target[2],
+            vm.download(SftpLocation(target[0], target[1]), RemoteFile(target[2], isDir = false, sizeBytes = target[3].toLong()),
                 destination = { checkNotNull(resolver.openOutputStream(uri, "wt")) { "Could not open the download destination." } },
                 cleanup = { DocumentsContract.deleteDocument(resolver, uri) },
             )
@@ -93,6 +136,9 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
     }
     val busy = s.operation != null
     val location = vm.location
+    // Only a pull shows the refresh indicator; other folder loads use the inline progress card.
+    var pulled by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) { if (!busy) pulled = false }
     BackHandler(enabled = !busy && s.path.isNotEmpty() && (filter.isNotEmpty() || s.path != "/")) {
         if (filter.isNotEmpty()) filter = "" else vm.up()
     }
@@ -102,6 +148,24 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
     val crumbCount = s.path.split('/').count(String::isNotEmpty)
     // Keep the current folder in view when the path is deeper than the breadcrumb is wide.
     LaunchedEffect(s.path) { if (crumbCount > 0) crumbState.scrollToItem(crumbCount) }
+
+    fun startDownload(file: RemoteFile) {
+        val here = location ?: return
+        downloadTarget = listOf(here.hostId, here.folder, file.name, file.sizeBytes.toString())
+        try {
+            download.launch(file.name)
+        } catch (_: ActivityNotFoundException) {
+            downloadTarget = null
+            vm.showError("Android could not open a file picker.")
+        }
+    }
+
+    fun copyPath(file: RemoteFile) {
+        val here = location ?: return
+        val path = here.child(file.name)
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(file.name, path))
+        scope.launch { snackbars.showSnackbar("Path copied.") }
+    }
 
     ScreenScaffold(
         title = "Files",
@@ -115,6 +179,7 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
                 IconButton(vm::refresh, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Refresh") }
             }
         },
+        snackbarHost = { SnackbarHost(snackbars) },
         floatingActionButton = {
             if (location != null) {
                 ShellFab(
@@ -136,7 +201,12 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
             }
         },
     ) {
-        LazyColumn(Modifier.imePadding(), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
+        PullToRefreshBox(
+            isRefreshing = pulled,
+            onRefresh = { if (!busy && location != null) { pulled = true; vm.refresh() } },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+        LazyColumn(Modifier.fillMaxSize().imePadding(), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
             if (hosts.isEmpty()) {
                 item {
                     EmptyState(Icons.Rounded.FolderOpen, "Connect to a host",
@@ -147,7 +217,7 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
                 }
             } else {
                 item {
-                    Box(Modifier.padding(horizontal = PageGutter).padding(top = 4.dp)) {
+                    Box(Modifier.padding(horizontal = PageGutter).padding(top = DetailTopInset)) {
                         Surface(
                             onClick = { hostMenu = true }, enabled = !busy, shape = ControlShape,
                             color = ShellColors.Surface, border = BorderStroke(1.dp, ShellColors.FieldOutline),
@@ -157,9 +227,10 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
                                 Modifier.heightIn(min = 56.dp).padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Icon(Icons.Rounded.Dns, null, Modifier.size(20.dp), tint = ShellColors.Accent)
+                                val selectedHost = hosts.firstOrNull { it.id == s.hostId }
+                                if (selectedHost != null) OsAvatar(selectedHost.os, 32.dp)
+                                else Icon(Icons.Rounded.Dns, null, Modifier.size(20.dp), tint = ShellColors.Accent)
                                 Column(Modifier.weight(1f)) {
-                                    val selectedHost = hosts.firstOrNull { it.id == s.hostId }
                                     Text(selectedHost?.label ?: "Select a host", maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         style = MaterialTheme.typography.titleMedium)
                                     if (selectedHost != null) Text(selectedHost.endpoint, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -169,15 +240,19 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
                             }
                         }
                         DropdownMenu(hostMenu, { hostMenu = false }) {
-                            hosts.forEach { host ->
-                                DropdownMenuItem(
-                                    text = { Text(host.label) },
-                                    onClick = { hostMenu = false; focus.clearFocus(); vm.select(host.id) },
-                                    trailingIcon = {
-                                        if (s.hostId == host.id) Icon(Icons.Rounded.Check, "Selected", tint = ShellColors.Accent)
-                                    },
-                                )
-                            }
+                            hosts.sortedWith(compareByDescending<com.shelly.app.data.Host> { it.favorite }.thenBy { it.label.lowercase() })
+                                .forEach { host ->
+                                    DropdownMenuItem(
+                                        text = { Text(host.label) },
+                                        onClick = { hostMenu = false; focus.clearFocus(); vm.select(host.id) },
+                                        leadingIcon = if (host.favorite) {
+                                            { Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(18.dp), tint = ShellColors.Amber) }
+                                        } else null,
+                                        trailingIcon = {
+                                            if (s.hostId == host.id) Icon(Icons.Rounded.Check, "Selected", tint = ShellColors.Accent)
+                                        },
+                                    )
+                                }
                         }
                     }
                 }
@@ -217,21 +292,35 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
                         }
                     }
                 }
-                s.operation?.let { operation ->
-                    item {
-                        Column(Modifier.padding(horizontal = PageGutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(operation, color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                        }
-                    }
+                s.operation?.takeUnless { pulled }?.let { operation ->
+                    item { OperationProgress(operation, s.progress, s.cancelable, vm::cancelTransfer) }
                 }
                 s.message?.let { message ->
-                    item { StatusBanner(message, s.failed, Modifier.padding(horizontal = PageGutter, vertical = 8.dp)) }
+                    item {
+                        Row(Modifier.padding(horizontal = PageGutter, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            StatusBanner(message, s.failed, Modifier.weight(1f))
+                            IconButton(vm::dismissMessage) { Icon(Icons.Rounded.Close, "Dismiss message", tint = ShellColors.TextLo) }
+                        }
+                    }
                 }
                 if (s.path.isNotEmpty()) {
                     if (s.files.isNotEmpty() || filter.isNotEmpty()) {
                         item {
-                            FileSearch(filter, { filter = it }, order, { order = it }, enabled = !busy)
+                            FileSearch(filter, { filter = it }, order, { order = it }, showHidden, { showHidden = it },
+                                window, { window = it }, enabled = !busy)
+                        }
+                    }
+                    if (window != ModifiedWindow.Any) {
+                        item {
+                            Row(Modifier.padding(horizontal = PageGutter).padding(bottom = 4.dp)) {
+                                InputChip(
+                                    selected = true, onClick = { window = ModifiedWindow.Any },
+                                    label = { Text(window.chip) },
+                                    leadingIcon = { Icon(Icons.Rounded.Schedule, null, Modifier.size(18.dp)) },
+                                    trailingIcon = { Icon(Icons.Rounded.Close, "Clear time filter", Modifier.size(18.dp)) },
+                                    shape = ControlShape,
+                                )
+                            }
                         }
                     }
                     if (s.path != "/") {
@@ -244,12 +333,19 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
                     }
                     if (!busy && visibleFiles.isEmpty()) {
                         item {
-                            if (filter.isNotBlank()) {
-                                EmptyState(Icons.Rounded.SearchOff, "No matching files", "Try a different file or folder name.") {
+                            when {
+                                filter.isNotBlank() -> EmptyState(Icons.Rounded.SearchOff, "No matching files", "Try a different file or folder name.") {
                                     TextButton({ filter = "" }) { Text("Clear search") }
                                 }
-                            } else {
-                                EmptyState(Icons.Rounded.FolderOpen, "This folder is empty", "Upload a file or create a folder here.")
+                                window != ModifiedWindow.Any && s.files.isNotEmpty() -> EmptyState(Icons.Rounded.Schedule,
+                                    "Nothing modified recently", "No files or folders here were changed in the ${window.title.lowercase()}.") {
+                                    TextButton({ window = ModifiedWindow.Any }) { Text("Show all files") }
+                                }
+                                hiddenCount > 0 -> EmptyState(Icons.Rounded.VisibilityOff, "Only hidden files here",
+                                    "This folder has ${countLabel(hiddenCount, "hidden item")}.") {
+                                    TextButton({ showHidden = true }) { Text("Show hidden files") }
+                                }
+                                else -> EmptyState(Icons.Rounded.FolderOpen, "This folder is empty", "Upload a file or create a folder here.")
                             }
                         }
                     }
@@ -257,25 +353,88 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
                         val (icon, tint) = fileVisual(file)
                         val details = listOfNotNull(file.sizeBytes.readableSize().takeUnless { file.isDir }, file.modified, file.permissions)
                             .filter(String::isNotBlank).joinToString("  ·  ")
-                        FileRow(icon, file.name, details, tint, trailing = !file.isDir, enabled = !busy && location != null) {
+                        FileRow(
+                            icon, file.name, details, tint, enabled = !busy && location != null,
+                            onMore = { focus.clearFocus(); actionsFor = file },
+                        ) {
                             if (location != null) {
                                 focus.clearFocus()
-                                if (file.isDir) vm.open(location.child(file.name))
-                                else {
-                                    downloadTarget = listOf(location.hostId, location.folder, file.name)
-                                    try {
-                                        download.launch(file.name)
-                                    } catch (_: ActivityNotFoundException) {
-                                        downloadTarget = null
-                                        vm.showError("Android could not open a file picker.")
-                                    }
-                                }
+                                if (file.isDir) vm.open(location.child(file.name)) else startDownload(file)
                             }
                         }
+                    }
+                    if (visibleFiles.isNotEmpty()) {
+                        item { FolderSummary(visibleFiles, hiddenCount) }
                     }
                 }
             }
         }
+        }
+    }
+
+    actionsFor?.let { file ->
+        FileActionsSheet(
+            file,
+            onDismiss = { actionsFor = null },
+            onOpen = { actionsFor = null; location?.let { vm.open(it.child(file.name)) } },
+            onDownload = { actionsFor = null; startDownload(file) },
+            onRename = { actionsFor = null; renaming = file },
+            onCopyPath = { actionsFor = null; copyPath(file) },
+            onDelete = { actionsFor = null; deleting = file },
+        )
+    }
+    renaming?.let { file ->
+        // Select the name without its extension, as desktop file managers do, so typing replaces just that part.
+        val stem = file.name.lastIndexOf('.').takeIf { it > 0 && !file.isDir } ?: file.name.length
+        var field by remember(file.name) { mutableStateOf(TextFieldValue(file.name, TextRange(0, stem))) }
+        val name = field.text
+        val focusRequester = remember { FocusRequester() }
+        LaunchedEffect(file.name) { focusRequester.requestFocus() }
+        val trimmed = name.trim()
+        val invalid = trimmed.isNotEmpty() && !isRemoteEntryName(trimmed)
+        val taken = trimmed != file.name && s.files.any { it.name == trimmed }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("Rename ${if (file.isDir) "folder" else "file"}") },
+            text = {
+                OutlinedTextField(
+                    field, { field = it }, Modifier.fillMaxWidth().focusRequester(focusRequester),
+                    label = { Text("New name") }, singleLine = true, isError = invalid || taken, shape = ControlShape,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = Mono),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
+                    supportingText = when {
+                        invalid -> { { Text("Enter a single file or folder name.") } }
+                        taken -> { { Text("Something in this folder already has that name.") } }
+                        else -> null
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton({
+                    renaming = null
+                    location?.let { vm.rename(it, file, trimmed) }
+                }, enabled = trimmed.isNotEmpty() && trimmed != file.name && !invalid && !taken && !busy) { Text("Rename") }
+            },
+            dismissButton = { TextButton({ renaming = null }) { Text("Cancel") } },
+        )
+    }
+    deleting?.let { file ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            icon = { Icon(Icons.Rounded.DeleteForever, null, tint = ShellColors.Danger) },
+            title = { Text("Delete ${file.name}?") },
+            text = {
+                Text(if (file.isDir) "This permanently deletes the folder and everything inside it on the server."
+                    else "This permanently deletes the file on the server.")
+            },
+            confirmButton = {
+                TextButton({
+                    deleting = null
+                    location?.let { vm.delete(it, file) }
+                }, enabled = !busy) { Text("Delete", color = ShellColors.Danger) }
+            },
+            dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
+        )
     }
     newFolder?.let { name ->
         val trimmedName = name.trim()
@@ -297,11 +456,105 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
 }
 
 @Composable
+private fun OperationProgress(label: String, progress: Float?, cancelable: Boolean, onCancel: () -> Unit) {
+    SurfaceCard(Modifier.padding(horizontal = PageGutter, vertical = 8.dp)) {
+        Column(
+            Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 14.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (progress != null) {
+                    Text("${(progress * 100).toInt()}%", color = ShellColors.TextLo,
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono))
+                }
+                if (cancelable) TextButton(onCancel) { Text("Cancel") } else Spacer(Modifier.height(40.dp))
+            }
+            Box(Modifier.padding(end = 8.dp)) {
+                if (progress != null) {
+                    LinearProgressIndicator({ progress }, Modifier.fillMaxWidth(), trackColor = ShellColors.Raised)
+                } else {
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = ShellColors.Raised)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderSummary(files: List<RemoteFile>, hiddenCount: Int) {
+    val folders = files.count(RemoteFile::isDir)
+    val regular = files.filterNot(RemoteFile::isDir)
+    val parts = listOfNotNull(
+        countLabel(folders, "folder").takeIf { folders > 0 },
+        countLabel(regular.size, "file").takeIf { regular.isNotEmpty() },
+        regular.sumOf(RemoteFile::sizeBytes).readableSize().takeIf { regular.isNotEmpty() },
+        "$hiddenCount hidden".takeIf { hiddenCount > 0 },
+    )
+    Text(
+        parts.joinToString("  ·  "), Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 16.dp),
+        color = ShellColors.Offline, style = MaterialTheme.typography.labelMedium,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FileActionsSheet(
+    file: RemoteFile,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onDownload: () -> Unit,
+    onRename: () -> Unit,
+    onCopyPath: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val (icon, tint) = fileVisual(file)
+    ModalBottomSheet(onDismiss, containerColor = ShellColors.Surface) {
+        Column(Modifier.padding(bottom = 16.dp)) {
+            Row(
+                Modifier.padding(horizontal = PageGutter).padding(bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                IconTile(icon, tint, 44.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(file.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val meta = listOfNotNull(file.sizeBytes.readableSize().takeUnless { file.isDir }, file.modified, file.permissions)
+                        .filter(String::isNotBlank).joinToString("  ·  ")
+                    if (meta.isNotEmpty()) Text(meta, color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            HorizontalDivider(color = CardBorder)
+            if (file.isDir) SheetAction(Icons.Rounded.FolderOpen, "Open", onClick = onOpen)
+            else SheetAction(Icons.Rounded.FileDownload, "Download", onClick = onDownload)
+            SheetAction(Icons.Rounded.DriveFileRenameOutline, "Rename", onClick = onRename)
+            SheetAction(Icons.Rounded.ContentCopy, "Copy path", onClick = onCopyPath)
+            SheetAction(Icons.Rounded.DeleteOutline, "Delete", ShellColors.Danger, onDelete)
+        }
+    }
+}
+
+@Composable
+private fun SheetAction(icon: ImageVector, label: String, tint: Color = ShellColors.TextHi, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(label, color = tint) },
+        leadingContent = { Icon(icon, null, tint = if (tint == ShellColors.TextHi) ShellColors.TextLo else tint) },
+        colors = ListItemDefaults.colors(containerColor = ShellColors.Surface),
+        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 4.dp),
+    )
+}
+
+@Composable
 private fun FileSearch(
     filter: String,
     onFilter: (String) -> Unit,
     order: FileOrder,
     onOrder: (FileOrder) -> Unit,
+    showHidden: Boolean,
+    onShowHidden: (Boolean) -> Unit,
+    window: ModifiedWindow,
+    onWindow: (ModifiedWindow) -> Unit,
     enabled: Boolean,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -313,9 +566,14 @@ private fun FileSearch(
         SearchField(filter, onFilter, "Search this folder", Modifier.weight(1f))
         Box {
             OutlinedIconButton(onClick = { menu = true }, enabled = enabled) {
-                Icon(Icons.AutoMirrored.Rounded.Sort, "Sort files: ${order.title}")
+                BadgedBox(badge = { if (window != ModifiedWindow.Any) Badge(containerColor = ShellColors.Accent) }) {
+                    Icon(Icons.AutoMirrored.Rounded.Sort, "View options: ${order.title}" +
+                        if (window != ModifiedWindow.Any) ", ${window.title.lowercase()}" else "")
+                }
             }
             DropdownMenu(menu, { menu = false }) {
+                Text("Sort by", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = ShellColors.TextLo,
+                    style = MaterialTheme.typography.labelMedium)
                 FileOrder.entries.forEach { option ->
                     DropdownMenuItem(
                         text = { Text(option.title) },
@@ -323,10 +581,29 @@ private fun FileSearch(
                         trailingIcon = { if (option == order) Icon(Icons.Rounded.Check, "Selected") },
                     )
                 }
+                HorizontalDivider(color = CardBorder)
+                Text("Modified", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = ShellColors.TextLo,
+                    style = MaterialTheme.typography.labelMedium)
+                ModifiedWindow.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option.title) },
+                        onClick = { onWindow(option); menu = false },
+                        trailingIcon = { if (option == window) Icon(Icons.Rounded.Check, "Selected") },
+                    )
+                }
+                HorizontalDivider(color = CardBorder)
+                DropdownMenuItem(
+                    text = { Text("Show hidden files") },
+                    onClick = { onShowHidden(!showHidden); menu = false },
+                    leadingIcon = { Icon(if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, null) },
+                    trailingIcon = { Checkbox(showHidden, onCheckedChange = null) },
+                )
             }
         }
     }
 }
+
+private fun countLabel(count: Int, noun: String) = "$count $noun" + if (count == 1) "" else "s"
 
 private fun ContentResolver.documentName(uri: Uri): String {
     val name = query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -334,27 +611,47 @@ private fun ContentResolver.documentName(uri: Uri): String {
     }
     return checkNotNull(name) { "Could not read the selected file name." }
 }
-private fun fileVisual(f: RemoteFile): Pair<androidx.compose.ui.graphics.vector.ImageVector, androidx.compose.ui.graphics.Color> {
+
+private fun ContentResolver.documentSize(uri: Uri): Long? =
+    runCatching {
+        query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+            if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
+        }
+    }.getOrNull()
+
+private fun fileVisual(f: RemoteFile): Pair<ImageVector, Color> {
     if (f.isDir) return Icons.Rounded.Folder to ShellColors.Amber
     return when (f.name.substringAfterLast('.', "").lowercase()) {
-        "gz", "zip", "tar", "xz", "7z" -> Icons.Rounded.FolderZip to ShellColors.Amber
-        "sh", "bash", "py", "js", "ts", "json" -> Icons.Rounded.Code to ShellColors.Online
+        "gz", "zip", "tar", "xz", "7z", "bz2", "tgz", "zst", "rar" -> Icons.Rounded.FolderZip to ShellColors.Amber
+        "sh", "bash", "zsh", "py", "js", "ts", "go", "rs", "rb", "kt", "java", "c", "h", "cpp", "php" -> Icons.Rounded.Code to ShellColors.Online
+        "json", "yaml", "yml", "toml", "ini", "conf", "cfg", "env", "xml" -> Icons.Rounded.Tune to ShellColors.Online
         "csv", "tsv" -> Icons.Rounded.TableChart to ShellColors.Online
         "png", "jpg", "jpeg", "webp", "gif", "svg" -> Icons.Rounded.Image to ShellColors.Lilac
+        "mp4", "mkv", "mov", "webm" -> Icons.Rounded.Movie to ShellColors.Lilac
+        "mp3", "wav", "flac", "ogg" -> Icons.Rounded.AudioFile to ShellColors.Lilac
+        "pem", "key", "pub", "crt" -> Icons.Rounded.VpnKey to ShellColors.Lilac
         "log", "md", "txt", "pdf" -> Icons.Rounded.Description to ShellColors.Accent
         else -> Icons.Rounded.Description to ShellColors.TextLo
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, meta: String,
-    tint: androidx.compose.ui.graphics.Color, trailing: Boolean = false, enabled: Boolean, onClick: () -> Unit,
+    icon: ImageVector, name: String, meta: String,
+    tint: Color, enabled: Boolean, onMore: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
     Column(Modifier.padding(horizontal = PageGutter)) {
         Row(
-            Modifier.fillMaxWidth().clickable(enabled = enabled, onClickLabel = if (trailing) "Download" else "Open", onClick = onClick)
-                .heightIn(min = 64.dp).padding(horizontal = 4.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth()
+                .combinedClickable(
+                    enabled = enabled,
+                    onClickLabel = "Open",
+                    onLongClickLabel = if (onMore != null) "More actions" else null,
+                    onLongClick = onMore,
+                    onClick = onClick,
+                )
+                .heightIn(min = 64.dp).padding(start = 4.dp, top = 10.dp, bottom = 10.dp, end = if (onMore != null) 0.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             IconTile(icon, tint, 40.dp)
@@ -363,8 +660,11 @@ private fun FileRow(
                 if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Icon(if (trailing) Icons.Rounded.FileDownload else Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
-                Modifier.size(20.dp), tint = ShellColors.TextLo)
+            if (onMore != null) {
+                IconButton(onMore, enabled = enabled) { Icon(Icons.Rounded.MoreVert, "More actions for $name", tint = ShellColors.TextLo) }
+            } else {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
+            }
         }
         HorizontalDivider(Modifier.padding(start = 58.dp), color = CardBorder)
     }

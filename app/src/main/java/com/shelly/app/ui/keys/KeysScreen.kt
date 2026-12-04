@@ -58,6 +58,9 @@ fun KeysScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<SshKey?>(null) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var installing by remember { mutableStateOf<SshKey?>(null) }
+    var installBusy by remember { mutableStateOf<String?>(null) }
+    val hosts by repo.hosts.collectAsState()
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var byName by rememberSaveable { mutableStateOf(true) }
@@ -110,9 +113,19 @@ fun KeysScreen(onBack: () -> Unit) {
         },
     ) {
         LazyColumn(
-            state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+            state = listState, contentPadding = PaddingValues(top = DetailTopInset, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            installBusy?.let { label ->
+                item {
+                    SurfaceCard(Modifier.padding(horizontal = PageGutter)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Installing key on $label…", style = MaterialTheme.typography.bodyMedium)
+                            LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = ShellColors.Raised)
+                        }
+                    }
+                }
+            }
             if (keys.isEmpty()) item {
                 EmptyState(Icons.Rounded.VpnKey, "Add an SSH key", "Generate a new key or import an existing private key.",
                     Modifier.padding(top = 32.dp)) {
@@ -147,18 +160,70 @@ fun KeysScreen(onBack: () -> Unit) {
                     SelectionContainer {
                         Text(key.fingerprint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
                     }
+                    val usedBy = hosts.filter { it.keyId == key.id }
+                    if (usedBy.isNotEmpty()) {
+                        Text("Used by ${usedBy.joinToString { it.label }}", color = ShellColors.TextLo,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton({
+                            context.getSystemService(ClipboardManager::class.java)
+                                .setPrimaryClip(ClipData.newPlainText(key.name, key.publicKey))
+                            selectedId = null
+                            scope.launch { snackbar.showSnackbar("Public key copied.") }
+                        }, Modifier.weight(1f), shape = ControlShape, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Copy", maxLines = 1)
+                        }
+                        OutlinedButton({ selectedId = null; installing = key }, Modifier.weight(1f), shape = ControlShape,
+                            enabled = hosts.isNotEmpty() && installBusy == null, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Icon(Icons.Rounded.CloudUpload, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Install", maxLines = 1)
+                        }
+                    }
                 }
             },
-            confirmButton = {
-                TextButton({
-                    context.getSystemService(ClipboardManager::class.java)
-                        .setPrimaryClip(ClipData.newPlainText(key.name, key.publicKey))
-                    selectedId = null
-                    scope.launch { snackbar.showSnackbar("Public key copied.") }
-                }) { Text("Copy public key") }
-            },
+            confirmButton = { TextButton({ selectedId = null }) { Text("Done") } },
             dismissButton = {
                 TextButton({ selectedId = null; deleting = key }) { Text("Delete", color = ShellColors.Danger) }
+            },
+        )
+    }
+
+    installing?.let { key ->
+        com.shelly.app.ui.terminal.TerminalPicker(
+            "Install ${key.name} on…", "Search hosts", hosts, { it.id }, { it.label }, { it.endpoint },
+            onDismiss = { installing = null },
+            onSelect = { host ->
+                installing = null
+                installBusy = host.label
+                scope.launch {
+                    try {
+                        repo.installPublicKey(host.id, key.id, ServiceLocator.hostTrust::confirm)
+                        val result = if (host.keyId == key.id) {
+                            snackbar.showSnackbar("${key.name} is installed on ${host.label}.")
+                            null
+                        } else {
+                            snackbar.showSnackbar("Installed on ${host.label}.", actionLabel = "Use this key",
+                                duration = SnackbarDuration.Long)
+                        }
+                        if (result == SnackbarResult.ActionPerformed) {
+                            withContext(Dispatchers.IO) {
+                                val current = checkNotNull(repo.host(host.id)) { "This host has been removed." }
+                                repo.upsertHost(current.copy(authType = com.shelly.app.data.AuthType.KEY, keyId = key.id), null)
+                            }
+                            snackbar.showSnackbar("${host.label} now signs in with ${key.name}.")
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        snackbar.showSnackbar(failure.message ?: "Could not install the key.")
+                    } finally {
+                        installBusy = null
+                    }
+                }
             },
         )
     }

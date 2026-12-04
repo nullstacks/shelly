@@ -10,7 +10,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Keyboard
@@ -36,6 +40,9 @@ import com.shelly.app.ui.theme.Mono
 import com.shelly.app.ui.theme.ShellColors
 
 internal val TerminalControlHeight = 48.dp
+/** Same limits as Settings → Terminal appearance. */
+internal const val MinTerminalFont = 10f
+internal const val MaxTerminalFont = 22f
 
 @Composable
 internal fun TerminalActions(
@@ -43,8 +50,12 @@ internal fun TerminalActions(
     hasSnippets: Boolean,
     shortcutsVisible: Boolean,
     imeVisible: Boolean,
+    fontSize: Float,
+    onFontSize: (Float) -> Unit,
     onPaste: () -> Unit,
     onSnippets: () -> Unit,
+    hasHistory: Boolean,
+    onHistory: () -> Unit,
     onToggleShortcuts: () -> Unit,
     onToggleKeyboard: () -> Unit,
     onClose: () -> Unit,
@@ -53,6 +64,23 @@ internal fun TerminalActions(
     Box {
         IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.MoreVert, "Terminal actions") }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            Row(
+                Modifier.padding(start = 12.dp, end = 4.dp).heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.FormatSize, null, tint = ShellColors.TextLo)
+                Text("Text size", Modifier.padding(start = 12.dp).weight(1f, fill = false).widthIn(min = 80.dp),
+                    style = MaterialTheme.typography.bodyLarge)
+                IconButton({ onFontSize((fontSize - 1).coerceAtLeast(MinTerminalFont)) }, enabled = fontSize > MinTerminalFont) {
+                    Icon(Icons.Rounded.Remove, "Smaller text")
+                }
+                Text(fontSize.toInt().toString(), Modifier.widthIn(min = 22.dp), textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono))
+                IconButton({ onFontSize((fontSize + 1).coerceAtMost(MaxTerminalFont)) }, enabled = fontSize < MaxTerminalFont) {
+                    Icon(Icons.Rounded.Add, "Larger text")
+                }
+            }
+            HorizontalDivider(color = CardBorder)
             DropdownMenuItem(
                 text = { Text("Paste from clipboard") },
                 leadingIcon = { Icon(Icons.Rounded.ContentPaste, null) },
@@ -65,6 +93,14 @@ internal fun TerminalActions(
                     leadingIcon = { Icon(Icons.Rounded.DataObject, null) },
                     enabled = connected,
                     onClick = { expanded = false; onSnippets() },
+                )
+            }
+            if (hasHistory) {
+                DropdownMenuItem(
+                    text = { Text("Run from history") },
+                    leadingIcon = { Icon(Icons.Rounded.History, null) },
+                    enabled = connected,
+                    onClick = { expanded = false; onHistory() },
                 )
             }
             DropdownMenuItem(
@@ -174,12 +210,15 @@ internal fun <T> TerminalPicker(
     entryDetail: (T) -> String,
     onDismiss: () -> Unit,
     onSelect: (T) -> Unit,
+    sorted: Boolean = true,
+    monospaceTitle: Boolean = false,
+    emptyText: String = "No matches",
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val sorted = remember(entries) { entries.sortedBy { entryTitle(it).lowercase() } }
-    val results = remember(sorted, query) {
+    val ordered = remember(entries, sorted) { if (sorted) entries.sortedBy { entryTitle(it).lowercase() } else entries }
+    val results = remember(ordered, query) {
         val term = query.trim()
-        sorted.filter { entryTitle(it).contains(term, ignoreCase = true) || entryDetail(it).contains(term, ignoreCase = true) }
+        ordered.filter { entryTitle(it).contains(term, ignoreCase = true) || entryDetail(it).contains(term, ignoreCase = true) }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -188,14 +227,17 @@ internal fun <T> TerminalPicker(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SearchField(query, { query = it }, searchLabel)
                 if (results.isEmpty()) {
-                    Text("No matches", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(8.dp))
+                    Text(if (entries.isEmpty()) emptyText else "No matches", style = MaterialTheme.typography.bodyMedium,
+                        color = ShellColors.TextLo, modifier = Modifier.padding(8.dp))
                 } else {
                     LazyColumn(Modifier.heightIn(max = 240.dp)) {
                         items(results, key = entryKey) { entry ->
                             Column(Modifier.fillMaxWidth().clip(ControlShape)
                                 .clickable(role = Role.Button) { onSelect(entry) }
                                 .heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 6.dp)) {
-                                Text(entryTitle(entry), style = MaterialTheme.typography.titleMedium,
+                                Text(entryTitle(entry),
+                                    style = if (monospaceTitle) MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono)
+                                        else MaterialTheme.typography.titleMedium,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(entryDetail(entry), color = ShellColors.TextLo,
                                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),

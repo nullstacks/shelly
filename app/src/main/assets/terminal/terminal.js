@@ -19,7 +19,82 @@
     return current;
   }
 
+  // Command history. On Enter, read the command line the shell actually shows, so tab completion,
+  // history recall, and line editing are all reflected, and input the shell does not echo
+  // (such as passwords) is never captured.
+  let promptMark = null;  // Where typing started on the current command line: { marker, col }.
+  let pasting = false;
+  const promptEnd = /^.*?[$#%>❯»]\s+/;  // Fallback when typing began before Shelly saw the prompt.
+  const terminalReport = /^\x1b(\[[\d;?>]*[Rcn]|\[[IO]|\])/;  // Replies the terminal sends on its own.
+
+  function cursorRow() {
+    const buffer = terminal.buffer.active;
+    return buffer.baseY + buffer.cursorY;
+  }
+
+  function onCommandLine(mark) {
+    if (!mark || mark.marker.isDisposed) return false;
+    const buffer = terminal.buffer.active;
+    for (let row = mark.marker.line + 1; row <= cursorRow(); row++) {
+      if (!buffer.getLine(row)?.isWrapped) return false;
+    }
+    return true;
+  }
+
+  function markPrompt(col) {
+    promptMark?.marker.dispose();
+    const marker = terminal.registerMarker(0);
+    promptMark = marker ? { marker, col } : null;
+  }
+
+  function noteTyping(data) {
+    if (pasting || terminal.buffer.active.type === 'alternate' || terminalReport.test(data)) return;
+    if (!onCommandLine(promptMark)) markPrompt(terminal.buffer.active.cursorX);
+  }
+
+  function readCommand(mark) {
+    const buffer = terminal.buffer.active;
+    let row = mark.marker.line;
+    let text = '';
+    for (let line = buffer.getLine(row); line; line = buffer.getLine(++row)) {
+      const continues = buffer.getLine(row + 1)?.isWrapped === true;
+      text += line.translateToString(!continues);
+      if (!continues) break;
+    }
+    return mark.col >= 0 ? text.slice(mark.col) : text.replace(promptEnd, '');
+  }
+
+  function captureCommand() {
+    if (pasting) return;
+    if (terminal.buffer.active.type === 'alternate') {
+      promptMark?.marker.dispose();
+      promptMark = null;
+      return;
+    }
+    if (!onCommandLine(promptMark)) markPrompt(-1);
+    const mark = promptMark;
+    promptMark = null;
+    if (!mark) return;
+    let attempts = 0;
+    const finish = () => {
+      if (mark.marker.isDisposed) return;
+      const row = cursorRow();
+      const echoed = row > mark.marker.line && !terminal.buffer.active.getLine(row)?.isWrapped;
+      // Wait for the shell to echo the line and move past it, so a slow connection does not cut it short.
+      if (!echoed && ++attempts < 14) {
+        setTimeout(finish, 150);
+        return;
+      }
+      const command = readCommand(mark);
+      mark.marker.dispose();
+      if (command.trim()) Shelly.command(command);
+    };
+    setTimeout(finish, 60);
+  }
+
   function handleInput(data) {
+    if (!/^[\r\n]+$/.test(data)) noteTyping(data);
+    if (data.includes('\r')) captureCommand();
     if (modifier && data.length === 1) {
       if (takeModifier() === 'Ctrl') {
         const code = data.toUpperCase().charCodeAt(0);
@@ -120,7 +195,13 @@
   window.shellyFocus = () => terminal.focus();
   window.shellyPaste = text => {
     takeModifier();
-    terminal.paste(text);
+    // Shelly records complete pasted lines itself; a trailing partial line is captured when Enter is pressed.
+    pasting = true;
+    try {
+      terminal.paste(text);
+    } finally {
+      pasting = false;
+    }
   };
 
   const cursorKeys = new Map([['↑', 'A'], ['↓', 'B'], ['→', 'C'], ['←', 'D'], ['Home', 'H'], ['End', 'F']]);
@@ -134,6 +215,7 @@
     const cursor = cursorKeys.get(key);
     const page = pageKeys.get(key);
     if (cursor || page) {
+      noteTyping('');
       const armed = takeModifier();
       const parameter = armed === 'Ctrl' ? ';5' : armed === 'Alt' ? ';3' : '';
       const prefix = terminal.modes.applicationCursorKeys ? '\x1bO' : '\x1b[';

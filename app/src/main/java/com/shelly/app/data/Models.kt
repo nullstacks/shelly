@@ -27,6 +27,7 @@ data class Host(
     val startupCommand: String = "",
     val keepAliveSec: Int = 30,
     val agentForwarding: Boolean = false,
+    val favorite: Boolean = false,
 ) {
     val endpoint: String
         get() {
@@ -44,12 +45,31 @@ data class Snippet(val id: String, val title: String, val command: String)
 
 data class KnownHost(val endpoint: String, val fingerprint: String)
 
+/** How a command reached the shell. */
+enum class CommandSource(val label: String) {
+    TYPED("Typed"), SNIPPET("Snippet"), PASTE("Pasted"), STARTUP("Startup"), HISTORY("From history")
+}
+
+/** One command sent to a host's shell. [hostLabel] is kept so entries stay readable after the host is deleted. */
+data class CommandRecord(
+    val id: String,
+    val hostId: String,
+    val hostLabel: String,
+    val command: String,
+    val at: Long,
+    val source: CommandSource,
+)
+
 data class RemoteDirectory(val path: String, val files: List<RemoteFile>)
 
 data class RemoteFile(
     val name: String, val isDir: Boolean, val sizeBytes: Long = 0,
     val modified: String = "", val permissions: String = "",
-)
+    /** Modification time in epoch milliseconds, or 0 when the server did not report one. */
+    val modifiedAt: Long = 0,
+) {
+    val hidden: Boolean get() = name.startsWith('.')
+}
 
 fun Long.readableSize(): String = when {
     this < 1_024 -> "$this B"

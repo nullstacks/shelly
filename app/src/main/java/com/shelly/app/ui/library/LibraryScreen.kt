@@ -22,11 +22,13 @@ fun LibraryScreen(
     keyCount: Int,
     snippetCount: Int,
     knownCount: Int,
+    historyCount: Int,
     onHosts: () -> Unit,
     onKeys: () -> Unit,
     onSnippets: () -> Unit,
     onKnown: () -> Unit,
     onHistory: () -> Unit,
+    onCommands: () -> Unit,
 ) {
     ConstrainedContent(Modifier.statusBarsPadding()) {
         LazyVerticalGrid(
@@ -50,7 +52,11 @@ fun LibraryScreen(
             item {
                 WorkspaceRow("Known hosts", countLabel(knownCount, "trusted fingerprint"), Icons.Rounded.Fingerprint, onClick = onKnown)
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            item {
+                WorkspaceRow("Command history", if (historyCount == 0) "Commands you run in a terminal"
+                    else countLabel(historyCount, "command"), Icons.Rounded.Terminal, tint = ShellColors.Online, onClick = onCommands)
+            }
+            item {
                 WorkspaceRow("Recent activity", "Review your last connection to each host", Icons.Rounded.History, onClick = onHistory)
             }
         }

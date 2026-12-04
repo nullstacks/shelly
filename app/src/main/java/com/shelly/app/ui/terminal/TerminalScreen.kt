@@ -30,7 +30,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shelly.app.di.ServiceLocator
+import com.shelly.app.data.CommandSource
 import com.shelly.app.data.Snippet
+import com.shelly.app.ui.components.historyTime
 import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.components.StatusDot
 import com.shelly.app.ui.components.WorkspaceBack
@@ -43,6 +45,7 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
     val hosts by repo.hosts.collectAsStateWithLifecycle()
     val settings by repo.settings.collectAsStateWithLifecycle()
     val snippets by repo.snippets.collectAsStateWithLifecycle()
+    val history by repo.history.collectAsStateWithLifecycle()
     val tabs by vm.tabs.collectAsStateWithLifecycle()
     val active by vm.active.collectAsStateWithLifecycle()
     val hostsById = remember(hosts) { hosts.associateBy { it.id } }
@@ -80,6 +83,8 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
     var hostPicker by rememberSaveable { mutableStateOf(false) }
     var snippetPicker by remember(activeTab) { mutableStateOf(false) }
     var chosenSnippet by remember(activeTab) { mutableStateOf<Snippet?>(null) }
+    var historyPicker by remember(activeTab) { mutableStateOf(false) }
+    var chosenCommand by remember(activeTab) { mutableStateOf<String?>(null) }
     var pendingPaste by remember(activeTab) { mutableStateOf<String?>(null) }
     var confirmClose by remember(activeTab) { mutableStateOf(false) }
     val availableHosts = remember(hosts, tabs) {
@@ -101,7 +106,12 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
     fun paste(text: String) {
         if (activeBridge?.paste(text) == false) {
             Toast.makeText(context, "The terminal is still loading.", Toast.LENGTH_SHORT).show()
+            return
         }
+        // Lines that end in a line break run as soon as they are pasted. A trailing partial line is recorded on Enter.
+        val lines = text.split("\r\n", "\n", "\r")
+        val complete = if (text.endsWith("\n") || text.endsWith("\r")) lines else lines.dropLast(1)
+        complete.filter(String::isNotBlank).forEach { activeTab?.recordCommand(it, CommandSource.PASTE) }
     }
 
     fun readClipboard() {
@@ -151,8 +161,12 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
                         hasSnippets = snippets.isNotEmpty(),
                         shortcutsVisible = shortcutsVisible,
                         imeVisible = imeVisible,
+                        fontSize = settings.fontSize,
+                        onFontSize = { size -> runCatching { repo.updateSettings(repo.settings.value.copy(fontSize = size)) } },
                         onPaste = ::readClipboard,
                         onSnippets = { snippetPicker = true },
+                        hasHistory = history.any { it.hostId == active },
+                        onHistory = { historyPicker = true },
                         onToggleShortcuts = { shortcutsVisible = !shortcutsVisible },
                         onToggleKeyboard = ::toggleKeyboard,
                         onClose = { confirmClose = true },
@@ -197,13 +211,34 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
         TerminalPicker("Run a snippet", "Search snippets", snippets, { it.id }, { it.title }, { it.command },
             onDismiss = { snippetPicker = false }, onSelect = { snippet -> snippetPicker = false; chosenSnippet = snippet })
     }
+    if (historyPicker) {
+        // Newest first, one entry per distinct command.
+        val recent = remember(history, active) {
+            history.filter { it.hostId == active }.distinctBy { it.command }
+        }
+        TerminalPicker("Run from history", "Search commands", recent, { it.id }, { it.command }, { "${it.source.label} · ${historyTime(it.at)}" },
+            onDismiss = { historyPicker = false }, onSelect = { record -> historyPicker = false; chosenCommand = record.command },
+            sorted = false, monospaceTitle = true, emptyText = "Commands you run on $activeLabel appear here.")
+    }
+    chosenCommand?.let { command ->
+        AlertDialog(
+            onDismissRequest = { chosenCommand = null },
+            title = { Text("Run on $activeLabel?") },
+            text = { TerminalTextPreview(command) },
+            confirmButton = { TextButton({
+                activeTab?.run(command, CommandSource.HISTORY)
+                chosenCommand = null
+            }, enabled = connected) { Text("Run") } },
+            dismissButton = { TextButton({ chosenCommand = null }) { Text("Cancel") } },
+        )
+    }
     chosenSnippet?.let { snippet ->
         AlertDialog(
             onDismissRequest = { chosenSnippet = null },
             title = { Text("Run ${snippet.title}?") },
             text = { TerminalTextPreview(snippet.command) },
             confirmButton = { TextButton({
-                activeTab?.input((snippet.command.replace("\r\n", "\n").trimEnd() + "\r").toByteArray())
+                activeTab?.run(snippet.command, CommandSource.SNIPPET)
                 chosenSnippet = null
             }, enabled = connected) { Text("Run") } },
             dismissButton = { TextButton({ chosenSnippet = null }) { Text("Cancel") } },

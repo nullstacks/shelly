@@ -4,7 +4,7 @@
 
 Shelly is a Secure Shell (SSH) client for Android with a tabbed terminal, a file browser, and saved commands. Step away to browse files or check a fingerprint, then return to your live shell from **Connections → Open sessions**.
 
-[Download the signed APK](https://github.com/nullstacks/shelly/releases/download/v0.4.2/Shelly-0.4.2-release.apk) · [Release notes](https://github.com/nullstacks/shelly/releases/tag/v0.4.2) · Android 8.0+
+[Download the signed APK](https://github.com/nullstacks/shelly/releases/download/v0.5.0/Shelly-0.5.0-release.apk) · [Release notes](https://github.com/nullstacks/shelly/releases/tag/v0.5.0) · Android 8.0+
 
 ## Screenshots
 
@@ -34,15 +34,18 @@ The signed release installs over earlier public Shelly releases. Switching from 
 ## What you can do
 
 - **Connect over SSH** with passwords or keys. Set up a jump host, keepalives, a startup command, or agent forwarding per host.
-- **Switch between live shells** with terminal tabs. Use **Terminal actions → Close session** to disconnect a shell. Fully stopping Shelly closes all sessions.
-- **Use terminal shortcuts** for Tab, Ctrl, and the arrow keys. Open **More keys** for Esc, Alt, Home, End, Page Up, and Page Down. **Terminal actions** lets you hide the shortcut row and review multiline clipboard text before pasting.
-- **Browse and transfer files** over SSH File Transfer Protocol (SFTP). Search the current folder, sort by name or size, create directories, and transfer files through the Android file picker.
-- **Manage keys and commands** in the Library. Generate an Ed25519 key, import a private key, review trusted fingerprints, or save a command. Use **Terminal actions → Run a snippet** to find saved commands from the shell.
+- **Switch between live shells** with terminal tabs. Use **Terminal actions → Close session** to disconnect a shell.
+- **Keep sessions running in the background.** Shelly shows a notification while shells stay connected after you leave the app. Tap **Disconnect all** there to end them, or turn this off in **Settings → Background sessions**. Fully stopping Shelly closes all sessions.
+- **Use terminal shortcuts** for Tab, Ctrl, and the arrow keys. Open **More keys** for Esc, Alt, Home, End, Page Up, and Page Down. **Terminal actions** lets you change the text size, hide the shortcut row, and review multiline clipboard text before pasting.
+- **Browse and transfer files** over SSH File Transfer Protocol (SFTP). Search the current folder, sort by name or size, hide dotfiles, and pull down to refresh. Open a file's menu to download, rename, copy its path, or delete it. Transfers show their progress and can be canceled.
+- **Review your command history** in **Library → Command history**: every command you run, grouped by day, with search and a host filter. Copy a command, save it as a snippet, or run it again from **Terminal actions → Run from history**. Shelly reads each command from the terminal screen when you press Enter, so completions and recalled commands are recorded as the shell ran them, and input the shell hides, such as passwords, is never saved. Start a command with a space to keep it out of history, or turn recording off in **Settings → Command history**.
+- **Pin and duplicate hosts.** Pinned hosts appear at the top of **Connections**. Duplicate a host to reuse its settings for a similar server.
+- **Manage keys and commands** in the Library. Generate an Ed25519 key, import a private key, or install a public key on a server's `authorized_keys`, then switch the host to sign in with it. Review trusted fingerprints or save a command. Use **Terminal actions → Run a snippet** to find saved commands from the shell.
 - **Customize the terminal** with 18 color schemes, adjustable text size, and four bundled fonts that work offline. Open **Settings → Terminal appearance**.
 
 ## Data and security
 
-Shelly connects directly to the servers you configure and stores host profiles, fingerprints, and preferences on your device. It encrypts passwords, private keys, passphrases, and snippets with a key backed by Android Keystore. You can require device authentication to unlock the app and enable strict host key checking to reject changed fingerprints.
+Shelly connects directly to the servers you configure and stores host profiles, fingerprints, and preferences on your device. It encrypts passwords, private keys, passphrases, snippets, and command history with a key backed by Android Keystore. You can require device authentication to unlock the app and enable strict host key checking to reject changed fingerprints.
 
 ## Build from source
 

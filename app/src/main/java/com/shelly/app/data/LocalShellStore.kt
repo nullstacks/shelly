@@ -38,6 +38,7 @@ internal class LocalShellStore(context: Context) {
             startupCommand = json.getString("startupCommand"),
             keepAliveSec = json.getInt("keepAliveSec"),
             agentForwarding = json.getBoolean("agentForwarding"),
+            favorite = json.optBoolean("favorite", false),
         )
     }
 
@@ -66,6 +67,8 @@ internal class LocalShellStore(context: Context) {
             fontSize = json.optDouble("fontSize", 14.0).toFloat(),
             scheme = json.optString("scheme", "Midnight"),
             fontId = json.optString("fontId", "system"),
+            backgroundSessions = json.optBoolean("backgroundSessions", true),
+            recordHistory = json.optBoolean("recordHistory", true),
         )
     }
 
@@ -73,7 +76,8 @@ internal class LocalShellStore(context: Context) {
         .put("biometric", settings.biometric).put("strictHostKeys", settings.strictHostKeys)
         .put("keepAwake", settings.keepAwake).put("haptics", settings.haptics)
         .put("fontSize", settings.fontSize.toDouble()).put("scheme", settings.scheme)
-        .put("fontId", settings.fontId).toString()))
+        .put("fontId", settings.fontId).put("backgroundSessions", settings.backgroundSessions)
+        .put("recordHistory", settings.recordHistory).toString()))
 
     fun saveHosts(hosts: List<Host>, credentialId: String? = null, password: String? = null, removePassword: Boolean = false) {
         val json = JSONArray(hosts.map { h ->
@@ -82,7 +86,7 @@ internal class LocalShellStore(context: Context) {
                 .put("group", h.group).put("tags", JSONArray(h.tags)).put("os", h.os.name)
                 .put("lastConnected", h.lastConnected).put("lastConnectedAt", h.lastConnectedAt).put("jumpHostId", h.jumpHostId)
                 .put("startupCommand", h.startupCommand).put("keepAliveSec", h.keepAliveSec)
-                .put("agentForwarding", h.agentForwarding)
+                .put("agentForwarding", h.agentForwarding).put("favorite", h.favorite)
         })
         val editor = prefs.edit().putString("hosts", json.toString())
         if (credentialId != null) {
@@ -137,6 +141,34 @@ internal class LocalShellStore(context: Context) {
         }).toString().toByteArray()
         try {
             save(prefs.edit().putString("snippets", encrypt("snippets", bytes)))
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
+    fun history(): List<CommandRecord> {
+        val bytes = decrypt("history") ?: return emptyList()
+        try {
+            val array = JSONArray(bytes.toString(Charsets.UTF_8))
+            return List(array.length()) { index ->
+                val row = array.getJSONObject(index)
+                CommandRecord(
+                    row.getString("id"), row.getString("hostId"), row.getString("hostLabel"), row.getString("command"),
+                    row.getLong("at"), runCatching { CommandSource.valueOf(row.getString("source")) }.getOrDefault(CommandSource.TYPED),
+                )
+            }
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
+    fun saveHistory(history: List<CommandRecord>) {
+        val bytes = JSONArray(history.map {
+            JSONObject().put("id", it.id).put("hostId", it.hostId).put("hostLabel", it.hostLabel)
+                .put("command", it.command).put("at", it.at).put("source", it.source.name)
+        }).toString().toByteArray()
+        try {
+            save(prefs.edit().putString("history", encrypt("history", bytes)))
         } finally {
             bytes.fill(0)
         }

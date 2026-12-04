@@ -14,6 +14,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.shelly.app.data.TransferProgress
+import java.util.concurrent.atomic.AtomicBoolean
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -22,6 +24,10 @@ data class SftpState(
     val path: String = "",
     val files: List<RemoteFile> = emptyList(),
     val operation: String? = null,
+    /** Fraction from 0 to 1 while a transfer with a known size runs. */
+    val progress: Float? = null,
+    /** Whether the running operation is a transfer that can be canceled. */
+    val cancelable: Boolean = false,
     val message: String? = null,
     val failed: Boolean = false,
 )
@@ -75,16 +81,20 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         repo.mkdir(location.hostId, location.folder, location.child(name), confirm)
     }
 
-    fun upload(location: SftpLocation, name: () -> String, source: () -> InputStream) =
-        mutate(location, "Uploading…", "Upload complete.") {
-            val filename = withContext(Dispatchers.IO) { name() }
-            repo.upload(location.hostId, location.folder, location.child(filename), source, confirm)
+    fun upload(location: SftpLocation, name: () -> String, size: () -> Long?, source: () -> InputStream) {
+        val progress = transfer()
+        mutate(location, "Uploading…", "Upload complete.", cancelable = true) {
+            val (filename, total) = withContext(Dispatchers.IO) { name() to size() }
+            screen.value = screen.value.copy(operation = "Uploading $filename…")
+            repo.upload(location.hostId, location.folder, location.child(filename), source, confirm, progress(total))
         }
+    }
 
-    fun download(location: SftpLocation, name: String, destination: () -> OutputStream, cleanup: () -> Unit) {
-        run("Downloading…") {
+    fun download(location: SftpLocation, file: RemoteFile, destination: () -> OutputStream, cleanup: () -> Unit) {
+        val progress = transfer()
+        run("Downloading ${file.name}…", cancelable = true) {
             try {
-                repo.download(location.hostId, location.child(name), destination, confirm)
+                repo.download(location.hostId, location.child(file.name), destination, confirm, progress(file.sizeBytes))
             } catch (error: Exception) {
                 withContext(NonCancellable + Dispatchers.IO) {
                     runCatching { cleanup() }
@@ -95,13 +105,48 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         }
     }
 
+    fun rename(location: SftpLocation, file: RemoteFile, newName: String) =
+        mutate(location, "Renaming…", "Renamed to $newName.") {
+            repo.rename(location.hostId, location.folder, location.child(file.name), location.child(newName), confirm)
+        }
+
+    fun delete(location: SftpLocation, file: RemoteFile) =
+        mutate(location, "Deleting ${file.name}…", "Deleted ${file.name}.") {
+            repo.delete(location.hostId, location.folder, location.child(file.name), confirm)
+        }
+
+    /** Stops the running transfer. Partial uploads are removed on the server; partial downloads are deleted locally. */
+    fun cancelTransfer() {
+        if (screen.value.cancelable) canceled.set(true)
+    }
+
+    fun dismissMessage() {
+        screen.value = screen.value.copy(message = null, failed = false)
+    }
+
+    private val canceled = AtomicBoolean(false)
+
+    /** Builds a progress reporter for a transfer of a known size. */
+    private fun transfer(): (Long?) -> TransferProgress {
+        canceled.set(false)
+        return { total ->
+            TransferProgress { bytes ->
+                if (total != null && total > 0) {
+                    screen.value = screen.value.copy(progress = (bytes.toFloat() / total).coerceIn(0f, 1f))
+                }
+                !canceled.get()
+            }
+        }
+    }
+
     private fun mutate(
         location: SftpLocation,
         label: String,
         success: String,
+        cancelable: Boolean = false,
         action: suspend () -> Result<RemoteDirectory>,
     ) {
-        run(label) {
+        run(label, cancelable) {
             val refreshed = action()
             if (this.location == location) {
                 val directory = refreshed.getOrElse { failure ->
@@ -113,16 +158,18 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         }
     }
 
-    private fun run(label: String, action: suspend () -> String?) {
+    private fun run(label: String, cancelable: Boolean = false, action: suspend () -> String?) {
         job = viewModelScope.launch {
-            screen.value = screen.value.copy(operation = label, message = null, failed = false)
+            screen.value = screen.value.copy(operation = label, progress = null, cancelable = cancelable, message = null, failed = false)
             try {
                 val message = action()
-                screen.value = screen.value.copy(operation = null, message = message)
+                screen.value = screen.value.copy(operation = null, progress = null, cancelable = false, message = message)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                screen.value = screen.value.copy(operation = null, message = error.message ?: "SFTP failed.", failed = true)
+                val message = if (cancelable && canceled.get()) "Transfer canceled." else error.message ?: "SFTP failed."
+                screen.value = screen.value.copy(operation = null, progress = null, cancelable = false,
+                    message = message, failed = !(cancelable && canceled.get()))
             }
         }
     }

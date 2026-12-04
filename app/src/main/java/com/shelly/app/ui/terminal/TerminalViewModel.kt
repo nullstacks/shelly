@@ -3,6 +3,7 @@ package com.shelly.app.ui.terminal
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.shelly.app.data.CommandSource
 import com.shelly.app.data.ConfirmHost
 import com.shelly.app.data.ShellRepository
 import kotlinx.coroutines.CancellationException
@@ -14,13 +15,21 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import java.util.ArrayDeque
 
-data class TerminalStatus(val connected: Boolean = false, val connecting: Boolean = true, val message: String = "Connecting…")
+data class TerminalStatus(
+    val connected: Boolean = false,
+    val connecting: Boolean = true,
+    val message: String = "Connecting…",
+    /** [SystemClock.elapsedRealtime] when the shell opened, or 0 while it is not connected. */
+    val connectedAt: Long = 0,
+)
 data class TerminalSize(val columns: Int, val rows: Int, val width: Int, val height: Int)
 
 class TerminalTab(val id: String) {
@@ -40,6 +49,21 @@ class TerminalTab(val id: String) {
         private set
     private val history = ArrayDeque<ByteArray>()
     private var historyBytes = 0
+
+    /** Saves a command to history. Set by [TerminalViewModel] when the tab opens. */
+    internal var recorder: (String, CommandSource) -> Unit = { _, _ -> }
+
+    fun recordCommand(command: String, source: CommandSource) {
+        if (currentStatus.value.connected) recorder(command, source)
+    }
+
+    /** Sends [command] followed by Enter and records it. */
+    fun run(command: String, source: CommandSource) {
+        val text = command.replace("\r\n", "\n").trimEnd()
+        if (text.isEmpty() || !currentStatus.value.connected) return
+        input((text + "\r").toByteArray())
+        text.lines().filter(String::isNotBlank).forEach { recordCommand(it, source) }
+    }
 
     fun input(bytes: ByteArray) {
         if (currentStatus.value.connected && bytes.isNotEmpty()) commands.trySend(Command.Input(bytes))
@@ -83,11 +107,27 @@ class TerminalTab(val id: String) {
 class TerminalViewModel(
     private val repo: ShellRepository,
     private val confirm: ConfirmHost,
+    disconnectRequests: Flow<Unit> = emptyFlow(),
+    private val cleared: () -> Unit = {},
 ) : ViewModel() {
     private val allTabs = MutableStateFlow<List<TerminalTab>>(emptyList())
     val tabs = allTabs.asStateFlow()
     private val selected = MutableStateFlow<String?>(null)
     val active = selected.asStateFlow()
+
+    init {
+        viewModelScope.launch { disconnectRequests.collect { closeAll() } }
+    }
+
+    fun closeAll() {
+        allTabs.value.forEach { it.job?.cancel() }
+        allTabs.value = emptyList()
+        selected.value = null
+    }
+
+    override fun onCleared() {
+        cleared()
+    }
 
     fun open(id: String) {
         if (allTabs.value.none { it.id == id }) allTabs.value += start(id)
@@ -111,13 +151,25 @@ class TerminalViewModel(
 
     private fun start(id: String): TerminalTab {
         val tab = TerminalTab(id)
+        tab.recorder = { command, source ->
+            viewModelScope.launch {
+                try {
+                    repo.recordCommand(id, command, source)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // History is best effort; a storage failure must not disturb the session.
+                }
+            }
+        }
         tab.job = viewModelScope.launch {
             try {
                 val start = SystemClock.elapsedRealtime()
                 val terminal = repo.openTerminal(id, confirm)
                 try {
+                    val now = SystemClock.elapsedRealtime()
                     tab.status(TerminalStatus(connected = true, connecting = false,
-                        message = "Connected in ${SystemClock.elapsedRealtime() - start} ms"))
+                        message = "Connected in ${now - start} ms", connectedAt = now))
                     coroutineScope {
                         val writer = launch(Dispatchers.IO) {
                             tab.size?.let { terminal.resize(it.columns, it.rows, it.width, it.height) }

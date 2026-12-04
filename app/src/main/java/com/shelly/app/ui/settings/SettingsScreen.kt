@@ -60,6 +60,12 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, onAppe
                     )
                     SettingDivider()
                     SwitchRow(
+                        "Command history", "Save commands you run, encrypted on this device", settings.recordHistory,
+                        { enabled -> update { it.copy(recordHistory = enabled) } },
+                        icon = Icons.Rounded.History,
+                    )
+                    SettingDivider()
+                    SwitchRow(
                         "Strict host key checking", "Block connections if the server key changes", settings.strictHostKeys,
                         { enabled -> update { it.copy(strictHostKeys = enabled) } },
                         icon = Icons.Rounded.GppGood,
@@ -68,6 +74,13 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, onAppe
             }
             item {
                 Group("Session behavior") {
+                    SwitchRow(
+                        "Background sessions", "Stay connected after you leave Shelly, with a notification",
+                        settings.backgroundSessions,
+                        { enabled -> update { it.copy(backgroundSessions = enabled) } },
+                        icon = Icons.Rounded.Layers,
+                    )
+                    SettingDivider()
                     SwitchRow(
                         "Keep screen on", "While a session is open", settings.keepAwake,
                         { enabled -> update { it.copy(keepAwake = enabled) } },
@@ -88,11 +101,19 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, onAppe
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         BrandMark(size = 40.dp)
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Shelly", style = MaterialTheme.typography.titleMedium)
                             Text("Version ${BuildConfig.VERSION_NAME}", color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
                         }
+                        TagChip(if (BuildConfig.DEBUG) "Debug build" else "Release")
                     }
+                    SettingDivider()
+                    Text(
+                        "Connections go straight from this device to your servers. Credentials and snippets are encrypted " +
+                            "with a key held in Android Keystore.",
+                        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
         }

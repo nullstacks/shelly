@@ -1,6 +1,7 @@
 package com.shelly.app.data
 
 import android.content.Context
+import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.KeyPair
 import com.jcraft.jsch.SftpException
@@ -17,6 +18,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
+private const val HistoryLimit = 1_000
+
 class DeviceShellRepository(context: Context) : ShellRepository {
     private val store = LocalShellStore(context)
     private val savedHosts = MutableStateFlow(store.hosts())
@@ -26,6 +29,8 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     private val ssh = SshConnection(store, { savedHosts.value }, { preferences.value.strictHostKeys })
 
     private val savedSnippets = MutableStateFlow(store.snippets())
+    private val savedHistory = MutableStateFlow(runCatching { store.history() }.getOrDefault(emptyList()))
+    override val history = savedHistory.asStateFlow()
 
     override val snippets = savedSnippets.asStateFlow()
     override val knownHosts = store.knownHosts
@@ -72,6 +77,65 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         val result = hosts.value.filterNot { it.id == id }
         store.saveHosts(result, id, removePassword = true)
         savedHosts.value = result
+    }
+
+    @Synchronized
+    override fun setFavorite(id: String, favorite: Boolean) {
+        val result = hosts.value.map { if (it.id == id) it.copy(favorite = favorite) else it }
+        store.saveHosts(result)
+        savedHosts.value = result
+    }
+
+    @Synchronized
+    override fun duplicateHost(id: String): String {
+        val source = checkNotNull(host(id)) { "This host has been removed." }
+        val labels = hosts.value.mapTo(hashSetOf()) { it.label }
+        val label = generateSequence(1) { it + 1 }
+            .map { if (it == 1) "${source.label} copy" else "${source.label} copy $it" }
+            .first { it !in labels }
+        val copy = source.copy(
+            id = UUID.randomUUID().toString(), label = label, online = false,
+            lastConnected = null, lastConnectedAt = 0, favorite = false,
+        )
+        val password = if (source.authType == AuthType.PASSWORD) store.password(id) else null
+        try {
+            store.saveHosts(hosts.value + copy, copy.id, password?.toString(Charsets.UTF_8))
+        } finally {
+            password?.fill(0)
+        }
+        savedHosts.value = hosts.value + copy
+        return copy.id
+    }
+
+    override suspend fun installPublicKey(hostId: String, keyId: String, confirm: ConfirmHost) {
+        val key = checkNotNull(keys.value.firstOrNull { it.id == keyId }) { "This key has been removed." }
+        val connection = ssh.connect(hostId, confirm)
+        try {
+            runInterruptible(Dispatchers.IO) {
+                val channel = connection.session.openChannel("exec") as ChannelExec
+                // The key arrives on standard input, so its comment never needs shell quoting.
+                channel.setCommand(
+                    "umask 077 && mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && read -r key && " +
+                        "{ grep -qxF \"\$key\" ~/.ssh/authorized_keys || printf '%s\\n' \"\$key\" >> ~/.ssh/authorized_keys; }",
+                )
+                val errors = channel.errStream
+                val stdin = channel.outputStream
+                try {
+                    channel.connect(15_000)
+                    stdin.write((key.publicKey.trim() + "\n").toByteArray())
+                    stdin.close()
+                    val message = errors.readBytes().toString(Charsets.UTF_8).trim()
+                    while (!channel.isClosed) Thread.sleep(50)
+                    check(channel.exitStatus == 0) {
+                        message.ifEmpty { "The server could not add the key (exit status ${channel.exitStatus})." }
+                    }
+                } finally {
+                    channel.disconnect()
+                }
+            }
+        } finally {
+            connection.close()
+        }
     }
 
     override suspend fun generateKey(name: String, passphrase: String) = runInterruptible(Dispatchers.IO) {
@@ -146,6 +210,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         val host = checkNotNull(host(hostId)) { "This host has been removed." }
         val connection = ssh.connect(hostId, confirm)
         var terminal: SshTerminal? = null
+        var startupCommand: String? = null
         try {
             return runInterruptible(Dispatchers.IO) {
                 val shell = connection.session.openChannel("shell") as com.jcraft.jsch.ChannelShell
@@ -160,9 +225,10 @@ class DeviceShellRepository(context: Context) : ShellRepository {
                     output.write((host.startupCommand + "\r").toByteArray())
                     output.flush()
                 }
+                startupCommand = host.startupCommand.takeIf(String::isNotBlank)
                 recordConnection(hostId, terminal = true)
                 SshTerminal(connection, shell, input, output) { terminalClosed(hostId) }.also { terminal = it }
-            }
+            }.also { startupCommand?.let { runCatching { recordCommand(hostId, it, CommandSource.STARTUP) } } }
         } catch (error: Throwable) {
             terminal?.close() ?: connection.close()
             throw error
@@ -176,6 +242,8 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         val actualPath = if (path.isEmpty()) pwd() else realpath(path)
         val zone = ZoneId.systemDefault()
         val format = DateTimeFormatter.ofPattern("MMM d, yyyy")
+        val clock = DateTimeFormatter.ofPattern("HH:mm")
+        val today = LocalDate.now(zone)
         val files = ls(actualPath.literalPath()).asSequence()
             .filter { it.filename != "." && it.filename != ".." }
             .map { entry ->
@@ -183,8 +251,11 @@ class DeviceShellRepository(context: Context) : ShellRepository {
                 val directory = attrs.isDir || (attrs.isLink && runCatching {
                     stat("${actualPath.trimEnd('/')}/${entry.filename}".literalPath()).isDir
                 }.getOrDefault(false))
-                val date = Instant.ofEpochSecond(attrs.mTime.toLong() and 0xffffffffL).atZone(zone).format(format)
-                RemoteFile(entry.filename, directory, attrs.size, date, attrs.permissionsString)
+                val modified = Instant.ofEpochSecond(attrs.mTime.toLong() and 0xffffffffL)
+                RemoteFile(entry.filename, directory, attrs.size, modified.atZone(zone).let { time ->
+                    if (time.toLocalDate() == today) "Today, ${time.format(clock)}" else time.format(format)
+                }, attrs.permissionsString,
+                    modified.toEpochMilli())
             }.sortedWith(compareByDescending<RemoteFile> { it.isDir }.thenBy { it.name.lowercase() }).toList()
         return RemoteDirectory(actualPath, files)
     }
@@ -197,22 +268,16 @@ class DeviceShellRepository(context: Context) : ShellRepository {
 
     override suspend fun upload(
         hostId: String, folder: String, path: String, source: () -> InputStream, confirm: ConfirmHost,
+        progress: TransferProgress,
     ): Result<RemoteDirectory> =
         sftp(hostId, confirm, record = true) {
             val destination = path.literalPath()
             val staging = "${path.substringBeforeLast('/')}/.shelly-upload-${UUID.randomUUID()}".literalPath()
-            fun ensureAvailable() {
-                try {
-                    lstat(destination)
-                    error("A file with this name already exists.")
-                } catch (error: SftpException) {
-                    if (error.id != ChannelSftp.SSH_FX_NO_SUCH_FILE) throw error
-                }
-            }
+            fun ensureAvailable() = ensureMissing(destination)
             ensureAvailable()
             var stagingMoved = false
             try {
-                source().use { put(it, staging) }
+                source().counted(progress).use { put(it, staging) }
                 ensureAvailable()
                 if (getExtension("hardlink@openssh.com") == "1") {
                     hardlink(staging, destination)
@@ -226,10 +291,51 @@ class DeviceShellRepository(context: Context) : ShellRepository {
             runCatching { readDirectory(folder) }
         }
 
-    override suspend fun download(hostId: String, path: String, destination: () -> OutputStream, confirm: ConfirmHost) =
-        sftp<Unit>(hostId, confirm) {
-            get(path.literalPath()).use { input -> destination().use { output -> input.copyTo(output) } }
+    override suspend fun download(
+        hostId: String, path: String, destination: () -> OutputStream, confirm: ConfirmHost, progress: TransferProgress,
+    ) = sftp<Unit>(hostId, confirm) {
+        get(path.literalPath()).use { input -> destination().counted(progress).use { output -> input.copyTo(output) } }
+    }
+
+    override suspend fun rename(hostId: String, folder: String, from: String, to: String, confirm: ConfirmHost) =
+        sftp(hostId, confirm, record = true) {
+            // Servers with posix-rename replace an existing target silently, so check first.
+            ensureMissing(to.literalPath())
+            rename(from.literalPath(), to.literalPath())
+            runCatching { readDirectory(folder) }
         }
+
+    override suspend fun delete(hostId: String, folder: String, path: String, confirm: ConfirmHost) =
+        sftp(hostId, confirm, record = true) {
+            require(path.trimEnd('/').isNotEmpty()) { "Shelly will not delete the root folder." }
+            removeTree(path)
+            runCatching { readDirectory(folder) }
+        }
+
+    private fun ChannelSftp.ensureMissing(literalPath: String) {
+        try {
+            lstat(literalPath)
+            error("A file or folder with this name already exists.")
+        } catch (error: SftpException) {
+            if (error.id != ChannelSftp.SSH_FX_NO_SUCH_FILE) throw error
+        }
+    }
+
+    /** Removes [path] without following symbolic links, so a link to a folder never deletes the target's contents. */
+    private fun ChannelSftp.removeTree(path: String) {
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+        val attrs = lstat(path.literalPath())
+        if (attrs.isDir && !attrs.isLink) {
+            ls(path.literalPath()).asSequence()
+                .map { it.filename }
+                .filter { it != "." && it != ".." }
+                .toList()
+                .forEach { removeTree("${path.trimEnd('/')}/$it") }
+            rmdir(path.literalPath())
+        } else {
+            rm(path.literalPath())
+        }
+    }
 
     override suspend fun saveSnippet(snippet: Snippet) = runInterruptible(Dispatchers.IO) {
         synchronized(savedSnippets) {
@@ -244,6 +350,28 @@ class DeviceShellRepository(context: Context) : ShellRepository {
             val updated = savedSnippets.value.filterNot { it.id == id }
             store.saveSnippets(updated)
             savedSnippets.value = updated
+        }
+    }
+
+    override suspend fun recordCommand(hostId: String, command: String, source: CommandSource) {
+        // A leading space keeps a command out of history, as with bash's HISTCONTROL=ignorespace.
+        if (!preferences.value.recordHistory || command.isBlank() || command.first().isWhitespace()) return
+        val label = host(hostId)?.label ?: return
+        val record = CommandRecord(UUID.randomUUID().toString(), hostId, label, command.trimEnd().take(4_000),
+            System.currentTimeMillis(), source)
+        updateHistory { (listOf(record) + it).take(HistoryLimit) }
+    }
+
+    override suspend fun deleteCommand(id: String) = updateHistory { history -> history.filterNot { it.id == id } }
+
+    override suspend fun clearHistory(hostId: String?) =
+        updateHistory { history -> if (hostId == null) emptyList() else history.filterNot { it.hostId == hostId } }
+
+    private suspend fun updateHistory(change: (List<CommandRecord>) -> List<CommandRecord>) = runInterruptible(Dispatchers.IO) {
+        synchronized(savedHistory) {
+            val updated = change(savedHistory.value)
+            store.saveHistory(updated)
+            savedHistory.value = updated
         }
     }
 

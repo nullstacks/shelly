@@ -16,4 +16,6 @@ class HostsViewModel(private val repo: ShellRepository) : ViewModel() {
 
     fun setQuery(q: String) { query.value = q }
     fun delete(id: String) = repo.deleteHost(id)
+    fun setFavorite(id: String, favorite: Boolean) = repo.setFavorite(id, favorite)
+    fun duplicate(id: String): String = repo.duplicateHost(id)
 }
