@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shelly — SSH client for Android</title>
+<meta name="description" content="Shelly is a Secure Shell client for Android with a tabbed terminal, an SFTP file browser, and saved commands. Free, signed APK, Android 8.0+.">
+<meta name="theme-color" content="#131821">
+<meta property="og:title" content="Shelly — SSH client for Android">
+<meta property="og:description" content="A tabbed terminal, a file browser, and saved commands in your pocket. Your sessions keep running when you leave the app.">
+<meta property="og:image" content="assets/shots/terminal.png">
+<link rel="icon" href="assets/art/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/general-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/general-sans-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css?v=4">
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+
+<header class="site-head">
+  <a class="brand" href="#top" aria-label="Shelly home">
+    <img src="assets/icon.svg" alt="" width="28" height="28">
+    shelly
+  </a>
+  <nav class="nav" aria-label="Primary">
+    <a href="#terminal">terminal</a>
+    <a href="#files">files</a>
+    <a href="#security">security</a>
+    <a href="#faq">questions</a>
+  </nav>
+  <a class="btn dark head-cta" href="https://github.com/nullstacks/shelly/releases/latest/download/Shelly-0.5.2-release.apk">download</a>
+  <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="sheet" aria-label="Menu">
+    <i></i><i></i><i></i>
+  </button>
+  <div class="sheet" id="sheet">
+    <a href="#terminal">terminal</a>
+    <a href="#files">files</a>
+    <a href="#security">security</a>
+    <a href="#faq">questions</a>
+    <a href="https://github.com/nullstacks/shelly">github</a>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- ───────────────────────────── hero ───────────────────────────── -->
+  <section class="hero" id="top">
+    <a class="avail" href="https://github.com/nullstacks/shelly/releases/latest">
+      <span class="dot" aria-hidden="true"></span>
+      <span class="avail-on"><b>Shelly 0.5.2</b></span>
+      <span class="sep" aria-hidden="true"></span>
+      <span class="lo">signed APK</span>
+      <span class="sep" aria-hidden="true"></span>
+      <span class="lo">Android 8.0+</span>
+      <span class="sep" aria-hidden="true"></span>
+      <span class="mono">3.3&nbsp;MB</span>
+    </a>
+
+    <h1>
+      your shell,<br>
+      in your <em>pocket</em>
+      <img class="mk" src="assets/art/mascot.svg" alt="" width="56" height="56">
+    </h1>
+
+    <p class="lede">
+      A Secure Shell client for Android. Close the app to check a fingerprint, browse a folder or
+      compare a host key — the shell you left is still there when you come back.
+    </p>
+    <ul class="chips" aria-label="What is in the app">
+      <li><a class="chip" href="#terminal"><img src="assets/art/ic-terminal.svg" alt="" width="15" height="15">tabbed terminal</a></li>
+      <li><a class="chip mint" href="#files"><img src="assets/art/ic-folder.svg" alt="" width="15" height="15">SFTP file browser</a></li>
+      <li><a class="chip lilac" href="#history"><img src="assets/art/ic-clock.svg" alt="" width="15" height="15">saved commands</a></li>
+    </ul>
+
+    <div class="actions">
+      <div class="split">
+        <a class="btn dark split-main" href="https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M7.3 1h1.4v7.1l2.4-2.4 1 1L8 10.8 3.9 6.7l1-1 2.4 2.4V1Z"/><path d="M2 11.6h1.6v1.8h8.8v-1.8H14V15H2v-3.4Z"/></svg>
+          download for android
+        </a>
+        <button class="btn dark split-more" id="dlMore" aria-expanded="false" aria-controls="dlMenu" aria-label="Other release downloads">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 5.5 4 4 4-4"/></svg>
+        </button>
+        <div class="dl-menu" id="dlMenu">
+          <a href="https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk">
+            <img src="assets/art/ic-box.svg" alt="" width="16" height="16">
+            Shelly 0.5.2
+            <span class="meta">arm64 · signed</span>
+          </a>
+          <a href="https://github.com/nullstacks/shelly/releases/latest">
+            <img src="assets/art/ic-star.svg" alt="" width="16" height="16">
+            Latest release
+            <span class="meta">github</span>
+          </a>
+          <a href="https://github.com/nullstacks/shelly/releases">
+            <img src="assets/art/ic-clock.svg" alt="" width="16" height="16">
+            All releases
+            <span class="meta">0.4.x →</span>
+          </a>
+          <a href="https://github.com/nullstacks/shelly">
+            <img src="assets/art/ic-terminal.svg" alt="" width="16" height="16">
+            Build from source
+            <span class="meta">JDK 17</span>
+          </a>
+        </div>
+      </div>
+      <a class="btn wash" href="https://github.com/nullstacks/shelly">source on github</a>
+    </div>
+
+    <p class="hint">Free, no account. Ships as a signed APK that installs over earlier public releases.</p>
+  </section>
+
+  <!-- ───────────────────────────── stage ───────────────────────────── -->
+  <section class="stage-shell">
+    <div class="stage">
+      <img class="scene" src="assets/meadow.png" alt="" width="1600" height="1067">
+      <div class="stage-inner">
+        <div class="device">
+          <div class="peek" aria-hidden="true">
+            <img class="p1" src="assets/art/mascot-mint.svg" alt="">
+            <img class="p2" src="assets/art/mascot.svg" alt="">
+            <img class="p3" src="assets/art/mascot-amber.svg" alt="">
+          </div>
+          <figure class="phone">
+            <div class="screen">
+              <img src="assets/shots/terminal.png" width="540" height="1140"
+                   alt="Shelly's terminal tab connected to Dev box, showing pwd, ls, git status and git log output above the extra-keys row">
+              <span class="glare" aria-hidden="true"></span>
+            </div>
+          </figure>
+        </div>
+      </div>
+    </div>
+    <p class="stage-caption">
+      <span><img src="assets/art/ic-key.svg" alt="" width="16" height="16">passwords or keys</span>
+      <span><img src="assets/art/ic-terminal.svg" alt="" width="16" height="16">18 colour schemes</span>
+      <span><img src="assets/art/ic-folder.svg" alt="" width="16" height="16">SFTP in the same session</span>
+      <span><img src="assets/art/ic-clock.svg" alt="" width="16" height="16">sessions that stay up</span>
+    </p>
+  </section>
+
+  <!-- ───────────────────────────── compatibility rail ───────────────────────────── -->
+  <div class="wrap runs">
+    <p>talks to</p>
+    <ul>
+      <li><img src="assets/art/ic-terminal.svg" alt="">bash</li>
+      <li><img src="assets/art/ic-terminal.svg" alt="">zsh</li>
+      <li><img src="assets/art/ic-terminal.svg" alt="">fish</li>
+      <li><img src="assets/art/ic-terminal.svg" alt="">tmux</li>
+      <li><img src="assets/art/ic-terminal.svg" alt="">vim</li>
+      <li><img src="assets/art/ic-lock.svg" alt="">ed25519 &amp; RSA keys</li>
+      <li class="mono">any OpenSSH server</li>
+    </ul>
+  </div>
+
+  <!-- ───────────────────────────── statement ───────────────────────────── -->
+  <section class="wrap say">
+    <h2 class="sr-only" hidden>What Shelly does</h2>
+    <p class="statement">
+      Open a shell, <img class="stk l" src="assets/art/mascot.svg" alt=""> leave the app to check a fingerprint,
+      come back and it is <img class="stk r" src="assets/art/mascot-mint.svg" alt=""> still running —
+      with your scrollback, your tabs and your <img class="stk l" src="assets/art/mascot-lilac.svg" alt=""> command history intact.
+    </p>
+  </section>
+
+  <!-- ───────────────────────────── screens tour ───────────────────────────── -->
+  <section class="wrap sect" id="terminal">
+    <div class="tour-head">
+      <div>
+        <p class="eyebrow">four screens, one session</p>
+        <h2>what it looks like on the phone</h2>
+      </div>
+      <div class="tabs" role="tablist" aria-label="App screens">
+        <button role="tab" id="tab-0" aria-controls="panel" aria-selected="true" data-i="0">connections</button>
+        <button role="tab" id="tab-1" aria-controls="panel" aria-selected="false" data-i="1">terminal</button>
+        <button role="tab" id="tab-2" aria-controls="panel" aria-selected="false" data-i="2">files</button>
+        <button role="tab" id="tab-3" aria-controls="panel" aria-selected="false" data-i="3">history</button>
+      </div>
+    </div>
+
+    <div class="tour-body" id="panel" role="tabpanel" aria-labelledby="tab-0">
+      <div class="shot-stage">
+        <figcaption id="shotLabel">connections</figcaption>
+        <figure class="phone">
+          <div class="screen">
+            <img id="shotImg" src="assets/shots/connections.png" width="540" height="1140"
+                 alt="Connections screen: Quick connect field, an open Dev box session, and one recent host">
+            <span class="glare" aria-hidden="true"></span>
+          </div>
+        </figure>
+      </div>
+
+      <div class="shot-copy">
+        <h3 id="shotTitle">one field to connect</h3>
+        <p id="shotBody">
+          Paste <code>ssh user@server.example -p 22</code> into Quick connect, confirm the fingerprint
+          your administrator gave you, and you are in. Saved hosts keep their own jump host,
+          keepalive and startup command.
+        </p>
+        <ul class="shot-list" id="shotList">
+          <li><img src="assets/art/ic-key.svg" alt=""><span><b>Quick connect</b> parses a full ssh command, including the port.</span></li>
+          <li><img src="assets/art/ic-lock.svg" alt=""><span><b>Fingerprint check</b> before the first prompt, every time.</span></li>
+          <li><img src="assets/art/ic-folder.svg" alt=""><span><b>Open sessions</b> stay reachable from the top of the screen.</span></li>
+        </ul>
+        <div class="shot-nav">
+          <button id="shotPrev" aria-label="Previous screen">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.5 5 8l4.5 4.5"/></svg>
+          </button>
+          <button id="shotNext" aria-label="Next screen">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg>
+          </button>
+          <span class="shot-dots" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────────────────────── moments ───────────────────────────── -->
+  <section class="wrap sect">
+    <div class="h-split">
+      <h2>small things that make a phone usable as a terminal</h2>
+      <p class="head-note">Keys you cannot press on a glass keyboard, files you would rather not
+        download, and the handful of commands you retype every day — each one has a place
+        in the app already.</p>
+    </div>
+
+    <div class="moments">
+      <article class="moment reveal">
+        <h3>sessions that outlive the app</h3>
+        <p>Leave Shelly and the shells stay connected. A notification keeps a count while they run,
+          and <b>Disconnect all</b> there ends them.</p>
+        <figure class="fig">
+          <div class="fig-head">
+            <img src="assets/art/ic-terminal.svg" alt="" width="18" height="18">
+            <b>Shelly</b>
+            <span class="live"><i style="width:6px;height:6px;border-radius:50%;background:#0d7a43;display:block"></i>2 sessions</span>
+          </div>
+          <div class="notif">
+            <span class="ic"><img src="assets/art/mascot.svg" alt=""></span>
+            <span>
+              <b>Sessions still running</b>
+              <span>Dev box and build box are connected</span>
+            </span>
+            <span class="num">disconnect all</span>
+          </div>
+          <div class="keyrow" style="margin-top:12px">
+            <em class="on">Tab</em><em>Ctrl</em><em>↑</em><em>↓</em><em class="wide">Esc</em><em>Alt</em>
+          </div>
+        </figure>
+      </article>
+
+      <article class="moment reveal" id="history">
+        <h3>every command, read off the screen</h3>
+        <p>Shelly records what the shell actually ran, grouped by day, with search and a host filter.
+          Input the shell hides — passwords — is never saved.</p>
+        <figure class="fig">
+          <div class="fig-head">
+            <img src="assets/art/ic-clock.svg" alt="" width="18" height="18">
+            <b>Command history</b>
+            <span class="live" style="color:#5b6779;background:#f5f5f3">today</span>
+          </div>
+          <div class="hist">
+            <div><time>09:41</time><code>git status --short</code></div>
+            <div><time>09:40</time><code>git log --oneline -3</code></div>
+            <div><time>09:38</time><code>ls -la /srv/devbox</code></div>
+            <div><time>09:35</time><code>./deploy.sh --dry-run</code></div>
+            <div><time>09:31</time><code>systemctl reload nginx</code></div>
+          </div>
+        </figure>
+      </article>
+
+      <article class="moment reveal" id="files">
+        <h3>read the log without downloading it</h3>
+        <p>Tap a file to preview text, code, logs or images. Edit a script and save it straight back
+          to the server; transfers show progress and can be cancelled.</p>
+        <figure class="fig">
+          <div class="fig-head">
+            <img src="assets/art/ic-folder.svg" alt="" width="18" height="18">
+            <b>/srv/devbox</b>
+            <span class="live" style="color:#114a66;background:#e2f3ff">sftp</span>
+          </div>
+          <div class="files">
+            <div><img src="assets/art/ic-folder.svg" alt=""><b>logs</b><span class="sz">dir</span></div>
+            <div><img src="assets/art/ic-pencil.svg" alt=""><b>deploy.sh</b><span class="sz">615 B</span></div>
+            <div><img src="assets/art/ic-clock.svg" alt=""><b>metrics.csv</b><span class="sz">126 B</span></div>
+            <div><img src="assets/art/ic-box.svg" alt=""><b>app-release.tar.gz</b><span class="sz">17.2 MB</span></div>
+            <div><img src="assets/art/ic-star.svg" alt=""><b>topology.png</b><span class="sz">103 KB</span></div>
+          </div>
+        </figure>
+      </article>
+
+      <article class="moment reveal">
+        <h3>the keys the keyboard forgot</h3>
+        <p>Tab, Ctrl and the arrows sit above the terminal. <b>More keys</b> adds Esc, Alt, Home, End and
+          paging; the row hides itself when you want the height.</p>
+        <figure class="fig">
+          <div class="fig-head">
+            <img src="assets/art/ic-key.svg" alt="" width="18" height="18">
+            <b>More keys</b>
+            <span class="live" style="color:#5b6779;background:#f5f5f3">held</span>
+          </div>
+          <div class="keys">
+            <div class="keyrow">
+              <em class="on">Ctrl</em><em>Alt</em><em>Esc</em><em>Home</em><em>End</em>
+            </div>
+            <div class="keyrow">
+              <em>PgUp</em><em>PgDn</em><em>Tab</em><em class="wide">paste preview</em>
+            </div>
+            <p class="mono" style="font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:2px">
+              multiline clipboard text is shown before it is pasted
+            </p>
+          </div>
+        </figure>
+      </article>
+    </div>
+  </section>
+
+  <!-- ───────────────────────────── terminal replay ───────────────────────────── -->
+  <section class="wrap sect">
+    <div class="h-split">
+      <h2>a session, replayed</h2>
+      <p class="head-note">The palette below is the app's own <b>Midnight</b> scheme: background
+        <code style="font-family:var(--mono);font-size:15px">#10151d</code>, text
+        <code style="font-family:var(--mono);font-size:15px">#dfe9fa</code>, cursor
+        <code style="font-family:var(--mono);font-size:15px">#8bd9ff</code>. The commands are the
+        ones from the repository's screenshots.</p>
+    </div>
+
+    <div class="demo">
+      <div class="demo-copy">
+        <h3>type once, come back later</h3>
+        <p>A tab per host, a shortcut row for the keys a phone lacks, and a scrollback that keeps
+          the output after the screen has been away.</p>
+        <div class="demo-actions">
+          <button class="btn dark" id="replay">replay the session</button>
+          <a class="btn light" href="https://github.com/nullstacks/shelly#screenshots">see the screenshots</a>
+        </div>
+        <p class="demo-meta">a replay of sample output — this page does not open a connection</p>
+      </div>
+
+      <div class="term">
+        <div class="term-bar">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <img src="assets/art/mascot.svg" alt="" width="14" height="14">
+          <b>dev box</b>
+          <span class="right">demo@10.0.2.2:2222</span>
+        </div>
+        <div class="term-screen" id="term" tabindex="0" aria-label="Sample terminal session output"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────────────────────── setup ───────────────────────────── -->
+  <section class="wrap sect">
+    <div class="h-split">
+      <h2>installed and connected in two minutes</h2>
+      <p class="head-note">There is no account to create and nothing to subscribe to. The APK is signed,
+        so it installs over earlier public releases.</p>
+    </div>
+    <ol class="steps">
+      <li class="step reveal">
+        <span class="n">1</span>
+        <h3>download and open</h3>
+        <p>Android 8.0 or newer. Allow installs from your browser once and it is done.</p>
+        <div class="mk"><a class="btn dark" style="min-height:44px;font-size:14.5px;padding:0 18px" href="https://github.com/nullstacks/shelly/releases/latest/download/Shelly-0.5.2-release.apk">get the APK</a></div>
+      </li>
+      <li class="step reveal">
+        <span class="n">2</span>
+        <h3>connect</h3>
+        <p><b>New host</b>, or paste an ssh command into Quick connect.</p>
+        <div class="mk">
+          <span class="code">ssh demo@10.0.2.2 -p 2222</span>
+        </div>
+      </li>
+      <li class="step reveal">
+        <span class="n">3</span>
+        <h3>trust the fingerprint</h3>
+        <p>Show it alongside the one your administrator has. Strict host key checking rejects a
+          changed fingerprint after that.</p>
+        <div class="mk">
+          <img src="assets/art/ic-lock.svg" alt="">
+          <span class="pill"><img src="assets/art/ic-key.svg" alt="">ed25519</span>
+        </div>
+      </li>
+      <li class="step reveal">
+        <span class="n">4</span>
+        <h3>make it yours</h3>
+        <p>Pick a font and one of 18 colour schemes, then save the commands you keep retyping.</p>
+        <div class="mk">
+          <img src="assets/art/ic-pencil.svg" alt="">
+          <img src="assets/art/ic-star.svg" alt="">
+          <img src="assets/art/ic-clock.svg" alt="">
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ───────────────────────────── scheme tape ───────────────────────────── -->
+  <section class="tape-band">
+    <div class="wrap">
+      <p class="eyebrow">terminal appearance</p>
+      <h2>eighteen schemes, four fonts, all offline</h2>
+    </div>
+    <div class="tape" aria-label="Bundled colour schemes">
+      <div class="tape-track">
+        <ul class="tape-run">
+          <li><span class="swatch" style="background:#10151d"><i style="background:#8bd9ff"></i></span>Midnight</li>
+          <li><span class="swatch" style="background:#f8f5ed"><i style="background:#824c00"></i></span>Paper</li>
+          <li><span class="swatch" style="background:#282a36"><i style="background:#bd93f9"></i></span>Dracula</li>
+          <li><span class="swatch" style="background:#1e1e2e"><i style="background:#f5c2e7"></i></span>Catppuccin Mocha</li>
+          <li><span class="swatch" style="background:#eff1f5"><i style="background:#dc8a78"></i></span>Catppuccin Latte</li>
+          <li><span class="swatch" style="background:#1a1b26"><i style="background:#7aa2f7"></i></span>Tokyo Night</li>
+          <li><span class="swatch" style="background:#e1e2e7"><i style="background:#2e7de9"></i></span>Tokyo Day</li>
+          <li><span class="swatch" style="background:#2e3440"><i style="background:#88c0d0"></i></span>Nord Dark</li>
+          <li><span class="swatch" style="background:#e5e9f0"><i style="background:#7bb3c3"></i></span>Nord Light</li>
+          <li><span class="swatch" style="background:#282828"><i style="background:#fabd2f"></i></span>Gruvbox Dark</li>
+          <li><span class="swatch" style="background:#fbf1c7"><i style="background:#b57614"></i></span>Gruvbox Light</li>
+          <li><span class="swatch" style="background:#002b36"><i style="background:#2aa198"></i></span>Solarized Dark</li>
+          <li><span class="swatch" style="background:#fdf6e3"><i style="background:#268bd2"></i></span>Solarized Light</li>
+          <li><span class="swatch" style="background:#191724"><i style="background:#c4a7e7"></i></span>Rosé Pine</li>
+          <li><span class="swatch" style="background:#faf4ed"><i style="background:#907aa9"></i></span>Rosé Pine Dawn</li>
+          <li><span class="swatch" style="background:#1f1f28"><i style="background:#7e9cd8"></i></span>Kanagawa Wave</li>
+          <li><span class="swatch" style="background:#272822"><i style="background:#a6e22e"></i></span>Monokai</li>
+          <li><span class="swatch" style="background:#21252b"><i style="background:#61afef"></i></span>Atom One Dark</li>
+        </ul>
+        <ul class="tape-run" aria-hidden="true">
+          <li><span class="swatch" style="background:#10151d"><i style="background:#8bd9ff"></i></span>Midnight</li>
+          <li><span class="swatch" style="background:#f8f5ed"><i style="background:#824c00"></i></span>Paper</li>
+          <li><span class="swatch" style="background:#282a36"><i style="background:#bd93f9"></i></span>Dracula</li>
+          <li><span class="swatch" style="background:#1e1e2e"><i style="background:#f5c2e7"></i></span>Catppuccin Mocha</li>
+          <li><span class="swatch" style="background:#eff1f5"><i style="background:#dc8a78"></i></span>Catppuccin Latte</li>
+          <li><span class="swatch" style="background:#1a1b26"><i style="background:#7aa2f7"></i></span>Tokyo Night</li>
+          <li><span class="swatch" style="background:#e1e2e7"><i style="background:#2e7de9"></i></span>Tokyo Day</li>
+          <li><span class="swatch" style="background:#2e3440"><i style="background:#88c0d0"></i></span>Nord Dark</li>
+          <li><span class="swatch" style="background:#e5e9f0"><i style="background:#7bb3c3"></i></span>Nord Light</li>
+          <li><span class="swatch" style="background:#282828"><i style="background:#fabd2f"></i></span>Gruvbox Dark</li>
+          <li><span class="swatch" style="background:#fbf1c7"><i style="background:#b57614"></i></span>Gruvbox Light</li>
+          <li><span class="swatch" style="background:#002b36"><i style="background:#2aa198"></i></span>Solarized Dark</li>
+          <li><span class="swatch" style="background:#fdf6e3"><i style="background:#268bd2"></i></span>Solarized Light</li>
+          <li><span class="swatch" style="background:#191724"><i style="background:#c4a7e7"></i></span>Rosé Pine</li>
+          <li><span class="swatch" style="background:#faf4ed"><i style="background:#907aa9"></i></span>Rosé Pine Dawn</li>
+          <li><span class="swatch" style="background:#1f1f28"><i style="background:#7e9cd8"></i></span>Kanagawa Wave</li>
+          <li><span class="swatch" style="background:#272822"><i style="background:#a6e22e"></i></span>Monokai</li>
+          <li><span class="swatch" style="background:#21252b"><i style="background:#61afef"></i></span>Atom One Dark</li>
+        </ul>
+      </div>
+    </div>
+    <div class="wrap facts">
+      <p><b>Four bundled fonts</b> — Source Code Pro, JetBrains Mono, Fira Code and Cascadia Code —
+        ship inside the APK, so they work with no network.</p>
+      <p><b>Text size and keyboard row</b> are per-terminal settings, changed from
+        <b>Terminal actions</b> without leaving the session.</p>
+      <p><b>Nerd-font glyphs are not included.</b> Prompt themes that draw with them fall back to
+        the system monospace.</p>
+    </div>
+  </section>
+
+  <!-- ───────────────────────────── free ───────────────────────────── -->
+  <section class="free">
+    <h2 class="free-over">Shelly is</h2>
+    <span class="zero"><img src="assets/art/free-word.svg" alt="free" width="884" height="272"></span>
+    <ul>
+      <li><img src="assets/art/ic-star.svg" alt="">$0, no account</li>
+      <li><img src="assets/art/ic-terminal.svg" alt="">every feature, no trial</li>
+      <li><img src="assets/art/ic-lock.svg" alt="">your servers, your keys</li>
+    </ul>
+  </section>
+
+  <!-- ───────────────────────────── security ───────────────────────────── -->
+  <section class="wrap sect" id="security">
+    <div class="h-split">
+      <h2>the keys live on the phone, not on a server</h2>
+      <p class="head-note">Shelly connects directly to the servers you configure. Host profiles,
+        fingerprints and preferences stay on the device, and secrets are encrypted with a key
+        backed by Android Keystore.</p>
+    </div>
+    <div class="three">
+      <article class="card-wash reveal">
+        <span class="ic"><img src="assets/art/ic-lock.svg" alt=""></span>
+        <h3>Keystore-backed encryption</h3>
+        <p>Passwords, private keys, passphrases, snippets and command history are encrypted with a
+          key that never leaves the Keystore.</p>
+        <p class="mono">android.security.keystore</p>
+      </article>
+      <article class="card-wash reveal">
+        <span class="ic"><img src="assets/art/ic-key.svg" alt=""></span>
+        <h3>Strict host key checking</h3>
+        <p>Reject a server whose fingerprint has changed, and review every trusted fingerprint in the
+          Library before you connect again.</p>
+        <p class="mono">known hosts</p>
+      </article>
+      <article class="card-wash reveal">
+        <span class="ic"><img src="assets/art/ic-terminal.svg" alt=""></span>
+        <h3>Nothing leaves the device</h3>
+        <p>Command history is read from the terminal screen as it runs and stored locally. Input hidden by
+          the shell is never recorded.</p>
+        <p class="mono">no account, no sync</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ──────────���────────────────── poster ───────────────────────────── -->
+  <section class="wrap sect">
+    <div class="poster">
+      <img class="scene" src="assets/bay-wide.png" alt="" width="1600" height="540">
+      <div class="poster-card">
+        <h2>one app, six jobs</h2>
+        <p class="sub">The things you reach for a laptop to do, done from the phone on the sofa.</p>
+        <ul class="roles">
+          <li><img class="bot" src="assets/art/mascot.svg" alt="">
+            <div><b>Check a service</b><span>Tail a log, restart a unit, read the exit code.</span></div></li>
+          <li><img class="bot" src="assets/art/mascot-mint.svg" alt="">
+            <div><b>Copy a file out</b><span>Preview, edit, or pull a release archive over SFTP.</span></div></li>
+          <li><img class="bot" src="assets/art/mascot-lilac.svg" alt="">
+            <div><b>Run a deploy</b><span>Keep the session up while you switch apps to check notes.</span></div></li>
+          <li><img class="bot" src="assets/art/mascot-amber.svg" alt="">
+            <div><b>Compare a fingerprint</b><span>Read the host key, then trust or reject it.</span></div></li>
+          <li><img class="bot" src="assets/art/mascot-coral.svg" alt="">
+            <div><b>Reuse a command</b><span>Save it as a snippet and run it from the terminal.</span></div></li>
+          <li><img class="bot" src="assets/art/mascot.svg" alt="">
+            <div><b>Hand over access</b><span>Generate an Ed25519 key and install the public half.</span></div></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────────────────────── terraces ───────────────────────────── -->
+  <section class="terraces" aria-label="What Shelly keeps track of">
+    <img class="scene" src="assets/terraces.png" alt="" width="1600" height="1067">
+    <ul class="terr-row">
+      <li>
+        <img class="bot" src="assets/art/mascot.svg" alt="">
+        <span class="tchip"><img src="assets/art/ic-folder.svg" alt="" width="14" height="14">search, sort, hide dotfiles</span>
+      </li>
+      <li>
+        <img class="bot" src="assets/art/mascot-mint.svg" alt="">
+        <span class="tchip"><img src="assets/art/ic-clock.svg" alt="" width="14" height="14">history, grouped by day</span>
+      </li>
+      <li>
+        <img class="bot" src="assets/art/mascot-lilac.svg" alt="">
+        <span class="tchip"><img src="assets/art/ic-star.svg" alt="" width="14" height="14">snippets you can run</span>
+      </li>
+      <li>
+        <img class="bot" src="assets/art/mascot-amber.svg" alt="">
+        <span class="tchip"><img src="assets/art/ic-key.svg" alt="" width="14" height="14">ed25519 keys, generated on device</span>
+      </li>
+    </ul>
+  </section>
+
+  <!-- ───────────────────────────── FAQ ───────────────────────────── -->
+  <section class="wrap sect faq" id="faq">
+    <div class="faq-side">
+      <h2>questions</h2>
+      <p>Still stuck? Open an issue in the repository and include the Android version and the
+        server's SSH banner.</p>
+      <img class="mascot" src="assets/art/mascot-lilac.svg" alt="" width="112" height="112">
+    </div>
+    <div class="qs">
+      <details name="q" open>
+        <summary>Which Android versions work?<span class="plus">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 2v10M2 7h10"/></svg>
+        </span></summary>
+        <p class="ans">Android 8.0 (API 26) and newer. The release is signed and installs over earlier
+          public Shelly releases. Moving from a debug build to the public release needs an uninstall
+          first, which removes that build's local app data.</p>
+      </details>
+      <details name="q">
+        <summary>How do I connect to a server?<span class="plus">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 2v10M2 7h10"/></svg>
+        </span></summary>
+        <p class="ans">In <b>Connections</b>, choose <b>New host</b>, or paste a command such as
+          <code>ssh user@server.example -p 22</code> into <b>Quick connect</b>. Enter credentials, then
+          compare the displayed server fingerprint with one from your administrator before trusting it.</p>
+      </details>
+      <details name="q">
+        <summary>Do sessions survive leaving the app?<span class="plus">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 2v10M2 7h10"/></svg>
+        </span></summary>
+        <p class="ans">Yes. Shelly shows a notification while shells stay connected in the background;
+          tap <b>Disconnect all</b> there to end them, or turn it off in
+          <b>Settings → Background sessions</b>. Fully stopping Shelly closes all sessions.</p>
+      </details>
+      <details name="q">
+        <summary>Does it work with a jump host?<span class="plus">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 2v10M2 7h10"/></svg>
+        </span></summary>
+        <p class="ans">Per host, you can set a jump host, keepalives, a startup command and agent
+          forwarding. Duplicate a host to reuse those settings for a similar server.</p>
+      </details>
+      <details name="q">
+        <summary>Is my command history uploaded?<span class="plus">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 2v10M2 7h10"/></svg>
+        </span></summary>
+        <p class="ans">No. Host profiles, fingerprints, history and preferences stay on the device.
+          Shelly reads each command from the terminal screen when you press Enter, so completions are
+          recorded as the shell ran them, and input the shell hides is never saved. Start a command
+          with a space to keep it out of history, or turn recording off in
+          <b>Settings → Command history</b>.</p>
+      </details>
+      <details name="q">
+        <summary>Is there an iOS version?<span class="plus">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 2v10M2 7h10"/></svg>
+        </span></summary>
+        <p class="ans">No. Shelly is an Android app built with Jetpack Compose, using JSch for SSH and
+          SFTP and xterm.js for the terminal. The source is on
+          <a href="https://github.com/nullstacks/shelly">GitHub</a> if you want to port it.</p>
+      </details>
+      <details name="q">
+        <summary>How do I build it myself?<span class="plus">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 2v10M2 7h10"/></svg>
+        </span></summary>
+        <p class="ans">JDK 17 and Android SDK Platform 35. Run
+          <code>./gradlew :app:assembleRelease</code> from the repository root and sign the APK with
+          your own release key before distributing it.</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- ───────────────────────────── closing ───────────────────────────── -->
+  <section class="end">
+    <img class="scene" src="assets/coast.png" alt="" width="1600" height="1067">
+    <div class="swimmers" aria-hidden="true">
+      <img class="s1" src="assets/art/mascot-mint.svg" alt="">
+      <img class="s2" src="assets/art/mascot.svg" alt="">
+      <img class="s3" src="assets/art/mascot-amber.svg" alt="">
+    </div>
+    <div class="end-inner">
+      <h2>your server is<br>two taps away.</h2>
+      <p>Signed APK, Android 8.0 and up. No account, no subscription, nothing to configure first.</p>
+      <div class="actions">
+        <a class="btn dark" href="https://github.com/nullstacks/shelly/releases/latest/download/Shelly-0.5.2-release.apk">download for android</a>
+        <a class="btn light" href="https://github.com/nullstacks/shelly">read the source</a>
+      </div>
+      <p class="hint">Shelly 0.5.2 · 3.3 MB · <a href="https://github.com/nullstacks/shelly/releases/tag/v0.5.2">release notes</a></p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <div class="foot-brand">
+      <span class="b"><img src="assets/icon.svg" alt="" width="28" height="28">shelly</span>
+      <p>A Secure Shell client for Android: a tabbed terminal, an SFTP file browser and saved commands.</p>
+      <a class="mail" href="https://github.com/nullstacks/shelly/issues">report an issue →</a>
+    </div>
+    <div class="foot-group">
+      <h4>product</h4>
+      <ul>
+        <li><a href="#terminal">terminal</a></li>
+        <li><a href="#files">file browser</a></li>
+        <li><a href="#history">command history</a></li>
+        <li><a href="#security">security</a></li>
+      </ul>
+    </div>
+    <div class="foot-group">
+      <h4>download</h4>
+      <ul>
+        <li><a href="https://github.com/nullstacks/shelly/releases/latest">latest release</a></li>
+        <li><a href="https://github.com/nullstacks/shelly/releases">all releases</a></li>
+        <li><a href="https://github.com/nullstacks/shelly#build-from-source">build from source</a></li>
+      </ul>
+    </div>
+    <div class="foot-group">
+      <h4>source</h4>
+      <ul>
+        <li><a href="https://github.com/nullstacks/shelly">repository</a></li>
+        <li><a href="https://github.com/nullstacks/shelly/issues">issues</a></li>
+        <li><a href="https://github.com/nullstacks/shelly/commits/main">commits</a></li>
+      </ul>
+    </div>
+    <div class="foot-group">
+      <h4>more</h4>
+      <ul>
+        <li><a href="#faq">questions</a></li>
+        <li><a href="https://github.com/nullstacks/shelly/tree/main/app/src/main/assets/terminal">font notices</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="credit">
+    <span>Shell client for Android · JSch · xterm.js · Jetpack Compose</span>
+    <span>built from the shelly repository · 2026</span>
+  </div>
+</footer>
+
+<script src="site.js?v=4" defer></script>
+<script>
+/* measurement hook: ?bare=1 hides the band figures so ledge positions can be
+   read off the art without them. Harmless in production. */
+if (new URLSearchParams(location.search).get("bare") === "1") {
+  document.head.insertAdjacentHTML("beforeend",
+    "<style>.terr-row,.stage-caption{display:none!important}</style>");
+}
+</script>
+</body>
+</html>
