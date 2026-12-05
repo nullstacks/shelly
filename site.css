@@ -277,15 +277,17 @@ h1 em{z-index:0}
   position:absolute;z-index:1;bottom:calc(100% - 24px);right:6%;
   display:flex;align-items:flex-start;gap:7px;
 }
-.peek img{width:44px;height:44px;filter:drop-shadow(0 7px 10px rgba(10,60,120,.24))}
 .peek .p2{transform:translateY(7px) scale(.86)}
 .peek .p3{transform:translateY(14px) scale(.72)}
+.peek img{width:44px;height:44px;filter:drop-shadow(0 7px 10px rgba(10,60,120,.24))}
 
 /* device: an Android phone, because that is what Shelly ships on */
 .phone{
   position:relative;width:100%;margin:0 auto;
   border-radius:34px;padding:8px;background:#0d1219;
   box-shadow:var(--shadow-win),inset 0 0 0 1px rgba(255,255,255,.12);
+  /* above the crew: the heads must be clipped by the window's top edge */
+  z-index:2;
 }
 .phone::before{
   content:"";position:absolute;z-index:3;top:14px;left:50%;transform:translateX(-50%);
@@ -764,7 +766,15 @@ h1 em{z-index:0}
   .chip{font-size:14px;padding:5px 11px 5px 9px;gap:5px}
   .chip img,.chip svg{width:14px;height:14px}
   .stage-shell{padding:0 12px;margin-top:38px}
-  .stage{padding:34px 12px 12px;border-radius:22px}
+  /* the stage is sized by the phone here, not by a fixed ratio: a 16:9 frame is
+     only ~206px tall at this width and the 586px handset spilled out over the
+     hero copy above it */
+  .stage{padding:0 16px 22px;border-radius:22px;aspect-ratio:auto;display:block}
+  .device{width:min(100%,220px);margin:0 auto}
+  .peek{bottom:calc(100% - 16px);right:2%;gap:5px}
+  .peek img{width:32px;height:32px}
+  .peek .p2{transform:translateY(5px) scale(.86)}
+  .peek .p3{transform:translateY(10px) scale(.72)}
   .stage-caption{
     font-size:12px;gap:8px 12px;justify-content:flex-start;text-align:left;
     display:grid;grid-template-columns:1fr 1fr;padding:0 4px;
