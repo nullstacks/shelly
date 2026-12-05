@@ -297,6 +297,34 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         get(path.literalPath()).use { input -> destination().counted(progress).use { output -> input.copyTo(output) } }
     }
 
+    override suspend fun readSample(hostId: String, path: String, maxBytes: Int, confirm: ConfirmHost) =
+        sftp(hostId, confirm) {
+            val version = stat(path.literalPath()).version()
+            get(path.literalPath()).use { input ->
+                val buffer = ByteArray(maxBytes + 1)
+                var filled = 0
+                while (filled < buffer.size) {
+                    if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("Preview canceled.")
+                    val count = input.read(buffer, filled, buffer.size - filled)
+                    if (count < 0) break
+                    filled += count
+                }
+                FileSample(buffer.copyOf(minOf(filled, maxBytes)), truncated = filled > maxBytes, version = version)
+            }
+        }
+
+    override suspend fun writeFile(
+        hostId: String, folder: String, path: String, bytes: ByteArray, expected: FileVersion?, confirm: ConfirmHost,
+    ) = sftp(hostId, confirm, record = true) {
+        val target = path.literalPath()
+        val current = stat(target)
+        require(!current.isDir) { "Only files can be edited." }
+        if (expected != null && current.version() != expected) throw RemoteFileChangedException()
+        // Writing in place keeps the file's owner, permissions, and hard links, as nano and most editors do.
+        bytes.inputStream().use { put(it, target, ChannelSftp.OVERWRITE) }
+        SavedFile(stat(target).version(), runCatching { readDirectory(folder) })
+    }
+
     override suspend fun rename(hostId: String, folder: String, from: String, to: String, confirm: ConfirmHost) =
         sftp(hostId, confirm, record = true) {
             // Servers with posix-rename replace an existing target silently, so check first.
@@ -418,6 +446,8 @@ class DeviceShellRepository(context: Context) : ShellRepository {
             savedHosts.value = hosts.value.map { if (it.id == id) it.copy(online = false) else it }
         }
     }
+
+    private fun com.jcraft.jsch.SftpATTRS.version() = FileVersion(size, mTime.toLong() and 0xffffffffL)
 
     private fun String.literalPath() = replace("\\", "\\\\").replace("*", "\\*").replace("?", "\\?")
 }

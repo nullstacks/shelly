@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.shelly.app.data.ConfirmHost
 import com.shelly.app.data.RemoteFile
+import com.shelly.app.data.RemoteFileChangedException
 import com.shelly.app.data.RemoteDirectory
 import com.shelly.app.data.ShellRepository
 import kotlinx.coroutines.CancellationException
@@ -44,10 +45,26 @@ data class SftpLocation(val hostId: String, val folder: String) {
     }
 }
 
+/** A file opened for preview. [content] is null while it loads. */
+data class FilePreviewState(
+    val location: SftpLocation,
+    val file: RemoteFile,
+    val content: PreviewContent? = null,
+    val saving: Boolean = false,
+    /** The file changed on the server since it was opened; saving needs confirmation. */
+    val conflict: Boolean = false,
+    val saveError: String? = null,
+    /** Increases after each successful save. */
+    val saved: Int = 0,
+)
+
 class SftpViewModel(private val repo: ShellRepository, private val confirm: ConfirmHost) : ViewModel() {
     val hosts = repo.hosts
     private val screen = MutableStateFlow(SftpState())
     val state = screen.asStateFlow()
+    private val previewing = MutableStateFlow<FilePreviewState?>(null)
+    val preview = previewing.asStateFlow()
+    private var previewJob: Job? = null
     private var job: Job? = null
     private var requestedPath = ""
     val location get() = screen.value.let { current ->
@@ -114,6 +131,67 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         mutate(location, "Deleting ${file.name}…", "Deleted ${file.name}.") {
             repo.delete(location.hostId, location.folder, location.child(file.name), confirm)
         }
+
+    fun openPreview(location: SftpLocation, file: RemoteFile) {
+        previewJob?.cancel()
+        previewing.value = FilePreviewState(location, file)
+        previewJob = viewModelScope.launch {
+            val content = try {
+                loadPreview(file) { limit -> repo.readSample(location.hostId, location.child(file.name), limit, confirm) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                PreviewContent.Failed(error.message ?: "Could not read the file.")
+            }
+            if (previewing.value?.file == file) previewing.value = previewing.value?.copy(content = content)
+        }
+    }
+
+    /**
+     * Writes [text] back to the previewed file. Unless [overwrite] is set, the save stops with [FilePreviewState.conflict]
+     * when the file changed on the server after it was opened.
+     */
+    fun saveEdit(text: String, overwrite: Boolean = false) {
+        val current = previewing.value ?: return
+        val content = current.content as? PreviewContent.Text ?: return
+        if (current.saving || !content.editable) return
+        val location = current.location
+        previewing.value = current.copy(saving = true, conflict = false, saveError = null)
+        // Not tied to the preview job: closing the preview must never interrupt a write halfway.
+        viewModelScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.Default) { content.encode(text) }
+                val saved = repo.writeFile(location.hostId, location.folder, location.child(current.file.name), bytes,
+                    expected = if (overwrite) null else content.version, confirm = confirm)
+                val updated = withContext(Dispatchers.Default) { content.edited(text, saved.version) }
+                previewing.value?.takeIf { it.location == location && it.file.name == current.file.name }?.let {
+                    previewing.value = it.copy(file = it.file.copy(sizeBytes = saved.version.size), content = updated,
+                        saving = false, saved = it.saved + 1)
+                }
+                saved.directory.getOrNull()?.let { directory ->
+                    if (this@SftpViewModel.location == location) screen.value = screen.value.copy(path = directory.path, files = directory.files)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: RemoteFileChangedException) {
+                previewing.value = previewing.value?.copy(saving = false, conflict = true)
+            } catch (error: Exception) {
+                previewing.value = previewing.value?.copy(saving = false,
+                    saveError = "Could not save. ${error.message ?: "The server rejected the write."}")
+            }
+        }
+    }
+
+    fun dismissSaveProblem() {
+        previewing.value = previewing.value?.copy(conflict = false, saveError = null)
+    }
+
+    fun closePreview() {
+        if (previewing.value?.saving == true) return
+        previewJob?.cancel()
+        previewJob = null
+        previewing.value = null
+    }
 
     /** Stops the running transfer. Partial uploads are removed on the server; partial downloads are deleted locally. */
     fun cancelTransfer() {

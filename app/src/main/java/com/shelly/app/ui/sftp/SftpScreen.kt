@@ -81,6 +81,7 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
     val vm: SftpViewModel = viewModel(factory = vmFactory { SftpViewModel(ServiceLocator.repo, ServiceLocator.hostTrust::confirm) })
     val s by vm.state.collectAsStateWithLifecycle()
     val hosts by vm.hosts.collectAsStateWithLifecycle()
+    val preview by vm.preview.collectAsStateWithLifecycle()
     var hostMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -359,7 +360,7 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
                         ) {
                             if (location != null) {
                                 focus.clearFocus()
-                                if (file.isDir) vm.open(location.child(file.name)) else startDownload(file)
+                                if (file.isDir) vm.open(location.child(file.name)) else vm.openPreview(location, file)
                             }
                         }
                     }
@@ -377,11 +378,18 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
             file,
             onDismiss = { actionsFor = null },
             onOpen = { actionsFor = null; location?.let { vm.open(it.child(file.name)) } },
+            onPreview = { actionsFor = null; location?.let { vm.openPreview(it, file) } },
             onDownload = { actionsFor = null; startDownload(file) },
             onRename = { actionsFor = null; renaming = file },
             onCopyPath = { actionsFor = null; copyPath(file) },
             onDelete = { actionsFor = null; deleting = file },
         )
+    }
+    preview?.let { current ->
+        FilePreviewDialog(current, onDismiss = vm::closePreview, onDownload = {
+            vm.closePreview()
+            startDownload(current.file)
+        }, onSave = vm::saveEdit, onDismissProblem = vm::dismissSaveProblem)
     }
     renaming?.let { file ->
         // Select the name without its extension, as desktop file managers do, so typing replaces just that part.
@@ -505,6 +513,7 @@ private fun FileActionsSheet(
     file: RemoteFile,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
+    onPreview: () -> Unit,
     onDownload: () -> Unit,
     onRename: () -> Unit,
     onCopyPath: () -> Unit,
@@ -527,7 +536,10 @@ private fun FileActionsSheet(
             }
             HorizontalDivider(color = CardBorder)
             if (file.isDir) SheetAction(Icons.Rounded.FolderOpen, "Open", onClick = onOpen)
-            else SheetAction(Icons.Rounded.FileDownload, "Download", onClick = onDownload)
+            else {
+                SheetAction(Icons.Rounded.Visibility, "Preview", onClick = onPreview)
+                SheetAction(Icons.Rounded.FileDownload, "Download", onClick = onDownload)
+            }
             SheetAction(Icons.Rounded.DriveFileRenameOutline, "Rename", onClick = onRename)
             SheetAction(Icons.Rounded.ContentCopy, "Copy path", onClick = onCopyPath)
             SheetAction(Icons.Rounded.DeleteOutline, "Delete", ShellColors.Danger, onDelete)

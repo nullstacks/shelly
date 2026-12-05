@@ -67,11 +67,34 @@ interface ShellRepository {
         hostId: String, path: String, destination: () -> OutputStream, confirm: ConfirmHost,
         progress: TransferProgress = TransferProgress.None,
     )
+    /** Reads at most [maxBytes] from the start of a remote file, for previewing it. */
+    suspend fun readSample(hostId: String, path: String, maxBytes: Int, confirm: ConfirmHost): FileSample
+    /**
+     * Replaces the contents of an existing file, keeping its permissions. When [expected] is set and the file no longer
+     * matches it, throws [RemoteFileChangedException] without writing.
+     */
+    suspend fun writeFile(
+        hostId: String, folder: String, path: String, bytes: ByteArray, expected: FileVersion?, confirm: ConfirmHost,
+    ): SavedFile
     suspend fun rename(hostId: String, folder: String, from: String, to: String, confirm: ConfirmHost): Result<RemoteDirectory>
     /** Deletes a file, a symbolic link, or a folder with everything inside it. */
     suspend fun delete(hostId: String, folder: String, path: String, confirm: ConfirmHost): Result<RemoteDirectory>
 }
 
+
+/**
+ * The first bytes of a remote file. [truncated] is true when the file continues past [bytes].
+ * [version] identifies the file's state when it was read, so a later save can tell if someone else changed it.
+ */
+class FileSample(val bytes: ByteArray, val truncated: Boolean, val version: FileVersion? = null)
+
+/** Size and modification time (epoch seconds) reported by the server. */
+data class FileVersion(val size: Long, val modifiedAt: Long)
+
+class SavedFile(val version: FileVersion, val directory: Result<RemoteDirectory>)
+
+/** The file was changed on the server after it was opened. */
+class RemoteFileChangedException : Exception("This file changed on the server after you opened it.")
 
 /** Reports bytes moved during a transfer. Called from an I/O thread; return false to cancel the transfer. */
 fun interface TransferProgress {
