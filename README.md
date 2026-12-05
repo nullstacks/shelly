@@ -10,7 +10,9 @@ Shelly is a Secure Shell (SSH) client for Android with a tabbed terminal, a file
 
 | Connections | Terminal | File browser |
 | --- | --- | --- |
-| <img src="docs/screenshots/connections.png" width="240" alt="Quick connect, an open SSH session, and recent hosts"> | <img src="docs/screenshots/terminal.png" width="240" alt="Live SSH terminal with a compact host tab and shortcut keys"> | <img src="docs/screenshots/sftp.png" width="240" alt="Remote files with folder breadcrumbs, search, sorting, and upload controls"> |
+| <img src="docs/screenshots/connections.png" width="240" alt="Quick connect, an open SSH session, and recent hosts"> | <img src="docs/screenshots/terminal.png" width="240" alt="Live SSH terminal with a compact host tab and shortcut keys"> | <img src="docs/screenshots/sftp.png" width="240" alt="Remote files under a compact host and folder card, with search and sort in the top bar"> |
+| **File preview** | **Text editor** | **Command history** |
+| <img src="docs/screenshots/preview.png" width="240" alt="A shell script previewed with line numbers, with copy, edit, and download actions"> | <img src="docs/screenshots/editor.png" width="240" alt="Editing a shell script on the server, with unsaved changes and the cursor position"> | <img src="docs/screenshots/history.png" width="240" alt="Commands run today on Dev box, newest first"> |
 
 <details>
 <summary>Library, snippets, appearance, and settings</summary>
