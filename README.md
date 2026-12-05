@@ -4,7 +4,7 @@
 
 Shelly is a Secure Shell (SSH) client for Android with a tabbed terminal, a file browser, and saved commands. Step away to browse files or check a fingerprint, then return to your live shell from **Connections → Open sessions**.
 
-[Download the signed APK](https://github.com/nullstacks/shelly/releases/download/v0.5.1/Shelly-0.5.1-release.apk) · [Release notes](https://github.com/nullstacks/shelly/releases/tag/v0.5.1) · Android 8.0+
+[Download the signed APK](https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk) · [Release notes](https://github.com/nullstacks/shelly/releases/tag/v0.5.2) · Android 8.0+
 
 ## Screenshots
 

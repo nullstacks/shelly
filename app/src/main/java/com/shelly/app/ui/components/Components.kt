@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -16,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
@@ -111,6 +113,8 @@ fun ScreenScaffold(
     title: String,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    /** Replaces the title text, for example with an expanded search field. */
+    titleContent: (@Composable () -> Unit)? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
@@ -128,7 +132,7 @@ fun ScreenScaffold(
                 navigationIconContentColor = ShellColors.TextHi, titleContentColor = ShellColors.TextHi,
                 actionIconContentColor = ShellColors.TextLo,
             )
-            val heading: @Composable () -> Unit = {
+            val heading: @Composable () -> Unit = titleContent ?: {
                 Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (compact) {
@@ -237,7 +241,18 @@ fun ShellTextField(
 
 /** Filled, fully rounded search field with its own clear affordance. */
 @Composable
-fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+fun SearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    /** A 44 dp field for dense toolbars; the default matches Material's 56 dp text field. */
+    compact: Boolean = false,
+) {
+    if (compact) {
+        CompactSearchField(value, onValueChange, placeholder, modifier)
+        return
+    }
     TextField(
         value = value,
         onValueChange = onValueChange,
@@ -341,3 +356,36 @@ fun StatusBanner(message: String, failed: Boolean, modifier: Modifier = Modifier
 }
 
 // endregion
+
+@Composable
+private fun CompactSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier) {
+    val shape = RoundedCornerShape(22.dp)
+    BasicTextField(
+        value, onValueChange,
+        modifier.fillMaxWidth().height(44.dp),
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = ShellColors.TextHi),
+        cursorBrush = SolidColor(ShellColors.Accent),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        decorationBox = { field ->
+            Row(
+                Modifier.fillMaxSize().background(ShellColors.Raised, shape).padding(start = 14.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Search, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
+                Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) {
+                        Text(placeholder, color = ShellColors.TextLo, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                    field()
+                }
+                if (value.isNotEmpty()) {
+                    IconButton({ onValueChange("") }, Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.Close, "Clear search", Modifier.size(18.dp), tint = ShellColors.TextLo)
+                    }
+                }
+            }
+        },
+    )
+}

@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.*
@@ -38,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,6 +94,7 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
     var downloadTarget by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var newFolder by rememberSaveable(s.hostId, s.path) { mutableStateOf<String?>(null) }
     var filter by rememberSaveable(s.hostId, s.path) { mutableStateOf("") }
+    var searching by rememberSaveable(s.hostId) { mutableStateOf(false) }
     var order by rememberSaveable { mutableStateOf(FileOrder.Name) }
     var showHidden by rememberSaveable { mutableStateOf(true) }
     var window by rememberSaveable { mutableStateOf(ModifiedWindow.Any) }
@@ -140,8 +143,17 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
     // Only a pull shows the refresh indicator; other folder loads use the inline progress card.
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(busy) { if (!busy) pulled = false }
-    BackHandler(enabled = !busy && s.path.isNotEmpty() && (filter.isNotEmpty() || s.path != "/")) {
-        if (filter.isNotEmpty()) filter = "" else vm.up()
+    val closeSearch = {
+        searching = false
+        filter = ""
+        focus.clearFocus()
+    }
+    BackHandler(enabled = searching || (!busy && s.path.isNotEmpty() && (filter.isNotEmpty() || s.path != "/"))) {
+        when {
+            searching -> closeSearch()
+            filter.isNotEmpty() -> filter = ""
+            else -> vm.up()
+        }
     }
     val listState = key(s.hostId, s.path) { rememberLazyListState() }
     val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
@@ -171,13 +183,32 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
     ScreenScaffold(
         title = "Files",
         compact = true,
-        navigationIcon = { WorkspaceBack(onBack) },
+        titleContent = {
+            if (searching) {
+                val searchFocus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { searchFocus.requestFocus() }
+                SearchField(filter, { filter = it }, "Search this folder", Modifier.focusRequester(searchFocus), compact = true)
+            } else {
+                Text("Files", Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        navigationIcon = {
+            if (searching) IconButton({ closeSearch() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close search") }
+            else WorkspaceBack(onBack)
+        },
         actions = {
             if (s.hostId != null) {
-                IconButton({ newFolder = "" }, enabled = location != null && !busy) {
-                    Icon(Icons.Rounded.CreateNewFolder, "New folder")
+                if (searching) {
+                    FileViewOptions(order, { order = it }, showHidden, { showHidden = it }, window, { window = it }, enabled = !busy)
+                } else {
+                    IconButton({ searching = true }, enabled = location != null) { Icon(Icons.Rounded.Search, "Search this folder") }
+                    FileViewOptions(order, { order = it }, showHidden, { showHidden = it }, window, { window = it },
+                        enabled = !busy && location != null)
+                    IconButton({ newFolder = "" }, enabled = location != null && !busy) {
+                        Icon(Icons.Rounded.CreateNewFolder, "New folder")
+                    }
+                    IconButton(vm::refresh, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Refresh") }
                 }
-                IconButton(vm::refresh, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Refresh") }
             }
         },
         snackbarHost = { SnackbarHost(snackbars) },
@@ -218,42 +249,78 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
                 }
             } else {
                 item {
-                    Box(Modifier.padding(horizontal = PageGutter).padding(top = DetailTopInset)) {
-                        Surface(
-                            onClick = { hostMenu = true }, enabled = !busy, shape = ControlShape,
-                            color = ShellColors.Surface, border = BorderStroke(1.dp, ShellColors.FieldOutline),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                Modifier.heightIn(min = 56.dp).padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                val selectedHost = hosts.firstOrNull { it.id == s.hostId }
-                                if (selectedHost != null) OsAvatar(selectedHost.os, 32.dp)
-                                else Icon(Icons.Rounded.Dns, null, Modifier.size(20.dp), tint = ShellColors.Accent)
-                                Column(Modifier.weight(1f)) {
+                    // Host and current folder share one compact card so the file list starts higher on the screen.
+                    Surface(
+                        shape = ControlShape, color = ShellColors.Surface, border = BorderStroke(1.dp, CardBorder),
+                        modifier = Modifier.padding(horizontal = PageGutter).padding(top = DetailTopInset).fillMaxWidth(),
+                    ) {
+                        Column {
+                            Box {
+                                Row(
+                                    Modifier.fillMaxWidth().clickable(enabled = !busy, onClickLabel = "Change host") { hostMenu = true }
+                                        .heightIn(min = 48.dp).padding(start = 12.dp, end = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    val selectedHost = hosts.firstOrNull { it.id == s.hostId }
+                                    if (selectedHost != null) OsAvatar(selectedHost.os, 28.dp)
+                                    else Icon(Icons.Rounded.Dns, null, Modifier.size(20.dp), tint = ShellColors.Accent)
                                     Text(selectedHost?.label ?: "Select a host", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.titleMedium)
-                                    if (selectedHost != null) Text(selectedHost.endpoint, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
+                                        style = MaterialTheme.typography.titleSmall)
+                                    if (selectedHost != null && selectedHost.endpoint != selectedHost.label) {
+                                        Text(selectedHost.endpoint, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
+                                    } else Spacer(Modifier.weight(1f))
+                                    Icon(Icons.Rounded.ExpandMore, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
                                 }
-                                Icon(Icons.Rounded.ExpandMore, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
+                                DropdownMenu(hostMenu, { hostMenu = false }) {
+                                    hosts.sortedWith(compareByDescending<com.shelly.app.data.Host> { it.favorite }.thenBy { it.label.lowercase() })
+                                        .forEach { host ->
+                                            DropdownMenuItem(
+                                                text = { Text(host.label) },
+                                                onClick = { hostMenu = false; focus.clearFocus(); vm.select(host.id) },
+                                                leadingIcon = if (host.favorite) {
+                                                    { Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(18.dp), tint = ShellColors.Amber) }
+                                                } else null,
+                                                trailingIcon = {
+                                                    if (s.hostId == host.id) Icon(Icons.Rounded.Check, "Selected", tint = ShellColors.Accent)
+                                                },
+                                            )
+                                        }
+                                }
                             }
-                        }
-                        DropdownMenu(hostMenu, { hostMenu = false }) {
-                            hosts.sortedWith(compareByDescending<com.shelly.app.data.Host> { it.favorite }.thenBy { it.label.lowercase() })
-                                .forEach { host ->
-                                    DropdownMenuItem(
-                                        text = { Text(host.label) },
-                                        onClick = { hostMenu = false; focus.clearFocus(); vm.select(host.id) },
-                                        leadingIcon = if (host.favorite) {
-                                            { Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(18.dp), tint = ShellColors.Amber) }
-                                        } else null,
-                                        trailingIcon = {
-                                            if (s.hostId == host.id) Icon(Icons.Rounded.Check, "Selected", tint = ShellColors.Accent)
-                                        },
-                                    )
+                            if (s.path.isNotEmpty()) {
+                                HorizontalDivider(color = CardBorder)
+                                val segments = s.path.split('/').filter(String::isNotEmpty)
+                                val crumbPadding = PaddingValues(horizontal = 6.dp)
+                                LazyRow(
+                                    Modifier.fillMaxWidth().height(40.dp), state = crumbState,
+                                    contentPadding = PaddingValues(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    item {
+                                        TextButton({ focus.clearFocus(); vm.open("/") }, enabled = !busy, contentPadding = crumbPadding,
+                                            modifier = Modifier.heightIn(min = 36.dp)) {
+                                            Icon(Icons.Rounded.Folder, "Root folder", Modifier.size(18.dp), tint = ShellColors.Amber)
+                                            if (segments.isEmpty()) {
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("/", color = ShellColors.TextHi, style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono))
+                                            }
+                                        }
+                                    }
+                                    items(segments.size) { index ->
+                                        val target = "/" + segments.take(index + 1).joinToString("/")
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(16.dp), tint = ShellColors.TextLo)
+                                            TextButton({ focus.clearFocus(); vm.open(target) }, enabled = !busy,
+                                                contentPadding = crumbPadding, modifier = Modifier.heightIn(min = 36.dp)) {
+                                                Text(segments[index], Modifier.widthIn(max = 180.dp),
+                                                    color = if (index == segments.lastIndex) ShellColors.TextHi else ShellColors.Accent,
+                                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono))
+                                            }
+                                        }
+                                    }
                                 }
+                            }
                         }
                     }
                 }
@@ -261,36 +328,6 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
                     item {
                         EmptyState(Icons.Rounded.FolderOpen, "Choose a host", "Select a host above to browse and transfer its files.",
                             Modifier.padding(top = 24.dp))
-                    }
-                }
-                if (s.path.isNotEmpty()) {
-                    item {
-                        val segments = s.path.split('/').filter(String::isNotEmpty)
-                        LazyRow(
-                            Modifier.padding(horizontal = PageGutter, vertical = 12.dp).fillMaxWidth()
-                                .background(ShellColors.Surface, ControlShape).border(1.dp, CardBorder, ControlShape),
-                            state = crumbState,
-                            contentPadding = PaddingValues(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            item {
-                                TextButton({ focus.clearFocus(); vm.open("/") }, enabled = !busy, contentPadding = PaddingValues(horizontal = 10.dp)) {
-                                    Icon(Icons.Rounded.Folder, "Root folder", Modifier.size(18.dp))
-                                }
-                            }
-                            items(segments.size) { index ->
-                                val target = "/" + segments.take(index + 1).joinToString("/")
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(16.dp), tint = ShellColors.TextLo)
-                                    TextButton({ focus.clearFocus(); vm.open(target) }, enabled = !busy,
-                                        contentPadding = PaddingValues(horizontal = 8.dp)) {
-                                        Text(segments[index], Modifier.widthIn(max = 180.dp),
-                                            color = if (index == segments.lastIndex) ShellColors.TextHi else ShellColors.Accent,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono))
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
                 s.operation?.takeUnless { pulled }?.let { operation ->
@@ -305,15 +342,9 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
                     }
                 }
                 if (s.path.isNotEmpty()) {
-                    if (s.files.isNotEmpty() || filter.isNotEmpty()) {
-                        item {
-                            FileSearch(filter, { filter = it }, order, { order = it }, showHidden, { showHidden = it },
-                                window, { window = it }, enabled = !busy)
-                        }
-                    }
                     if (window != ModifiedWindow.Any) {
                         item {
-                            Row(Modifier.padding(horizontal = PageGutter).padding(bottom = 4.dp)) {
+                            Row(Modifier.padding(horizontal = PageGutter).padding(top = 8.dp)) {
                                 InputChip(
                                     selected = true, onClick = { window = ModifiedWindow.Any },
                                     label = { Text(window.chip) },
@@ -558,9 +589,7 @@ private fun SheetAction(icon: ImageVector, label: String, tint: Color = ShellCol
 }
 
 @Composable
-private fun FileSearch(
-    filter: String,
-    onFilter: (String) -> Unit,
+private fun FileViewOptions(
     order: FileOrder,
     onOrder: (FileOrder) -> Unit,
     showHidden: Boolean,
@@ -570,14 +599,8 @@ private fun FileSearch(
     enabled: Boolean,
 ) {
     var menu by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = PageGutter).padding(bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SearchField(filter, onFilter, "Search this folder", Modifier.weight(1f))
-        Box {
-            OutlinedIconButton(onClick = { menu = true }, enabled = enabled) {
+    Box {
+            IconButton(onClick = { menu = true }, enabled = enabled) {
                 BadgedBox(badge = { if (window != ModifiedWindow.Any) Badge(containerColor = ShellColors.Accent) }) {
                     Icon(Icons.AutoMirrored.Rounded.Sort, "View options: ${order.title}" +
                         if (window != ModifiedWindow.Any) ", ${window.title.lowercase()}" else "")
@@ -612,7 +635,6 @@ private fun FileSearch(
                 )
             }
         }
-    }
 }
 
 private fun countLabel(count: Int, noun: String) = "$count $noun" + if (count == 1) "" else "s"
