@@ -4,7 +4,7 @@
 
 Shelly is a Secure Shell (SSH) client for Android with a tabbed terminal, a file browser, and saved commands. Step away to browse files or check a fingerprint, then return to your live shell from **Connections → Open sessions**.
 
-[Download stable 0.5.2](https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk) · [Try 0.5.3 preview with AI Assistant](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.1) · Android 8.0+
+[Download stable 0.5.2](https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk) · [Try 0.5.3 preview 2](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.2) · Android 8.0+
 
 The optimized preview installs alongside the stable app. Each has its own hosts, keys, and settings. Keep the stable app installed to retain its data.
 
@@ -18,7 +18,7 @@ The optimized preview installs alongside the stable app. Each has its own hosts,
 
 - The rounded navigation bar shows how many shells are open. On tablets and wide windows it moves to the side.
 - In **Connections**, paste a host address with the clipboard button, review it, then tap the arrow. The shortcuts below it open Hosts, Files, Snippets, and History. Closing a session here asks for confirmation.
-- Choose **Browse files** from a host menu or from **Terminal actions** to go directly to that server in SFTP. Use the back arrow to return to your shell.
+- Choose **Browse files** from a host menu or from **Terminal actions** to go directly to that server in SFTP. Tap the terminal icon to open or resume that host’s shell. Tap the folder icon in the shell to return to your file.
 - In **Hosts**, filter by **Pinned** or **Connected**, or search by group, tag, name, username, address, or port. When adding a host, open **Add an SSH key** or **Manage keys** and return with Back to keep the draft.
 - Choose **Settings → App accent** to change the interface color independently of the terminal palette.
 
@@ -45,7 +45,7 @@ The optimized preview installs alongside the stable app. Each has its own hosts,
 
 ## Install and connect
 
-1. Download the APK from the [stable release](https://github.com/nullstacks/shelly/releases/latest) or the [AI preview](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.1) and open it on Android.
+1. Download the APK from the [stable release](https://github.com/nullstacks/shelly/releases/latest) or the [AI preview](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.2) and open it on Android.
 2. In **Connections**, choose **New host** or paste an SSH command such as `ssh user@server.example -p 22` into **Quick connect**.
 3. Enter your credentials and compare the displayed server fingerprint with one from your server administrator before trusting it.
 
@@ -62,6 +62,16 @@ Stable releases use `com.shelly.app`. The preview uses `com.shelly.app.debug` an
 - **Pin and duplicate hosts.** Pinned hosts appear at the top of **Connections**. Duplicate a host to reuse its settings for a similar server.
 - **Manage keys and commands** in the Library. Generate an Ed25519 key, import a private key, or install a public key on a server's `authorized_keys`, then switch the host to sign in with it. Review trusted fingerprints or save a command. Use **Terminal actions → Run a snippet** to find saved commands from the shell.
 - **Customize the terminal** with 18 color schemes, adjustable text size, and four bundled fonts that work offline. Open **Settings → Terminal appearance**.
+
+## Switch between Files and the terminal
+
+![Resuming a file with unsaved edits, browsing a host and reading the last line of a wrapped preview](docs/workspace/file-sessions.png)
+
+- Open **Files** and choose a host. Shelly keeps a separate file browser for each host, including the folder, filters, preview, scroll position and unsaved edits.
+- Tap the **terminal** icon from a folder, preview or editor, run commands, then tap the **folder** icon in the shell to return. Use **File actions → Reload from server** to refresh a preview after changing a file elsewhere. **Jump to bottom** and **Jump to top** move through long previews.
+- Choose **File actions → Minimize to Connections** to leave a file open. Resume it from **Connections → Open files**. The close button there ends that file session and asks before discarding unsaved edits. Closing a shell leaves the file browser available.
+- File sessions stay in memory. Save important edits before quitting, changing the host address or removing the host. Android can reclaim the process and any unsaved edits.
+- Long-press terminal output to select a word. Drag a handle to adjust the range and tap **Copy**. **Terminal actions → Select visible text** selects the current screen. For pasting, use **Terminal actions → Paste from clipboard**.
 
 ## AI Assistant
 

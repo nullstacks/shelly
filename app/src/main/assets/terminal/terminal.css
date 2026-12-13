@@ -9,6 +9,42 @@ body {
 
 #terminal {
   position: fixed;
-  touch-action: pan-x pinch-zoom;
   inset: 8px 12px 4px;
+}
+
+#terminal, #terminal .xterm {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.selection-handle {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  z-index: 20;
+  touch-action: none;
+  transform: translate(-50%, -20%);
+}
+
+.selection-handle.start {
+  transform: translate(-50%, -80%);
+}
+
+.selection-handle::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: 8px;
+  width: 16px;
+  height: 16px;
+  background: #c6afff;
+  border: 1px solid #31284c;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(135deg);
+  box-shadow: 0 1px 3px #0006;
+}
+
+.selection-handle.start::after {
+  top: 14px;
+  transform: rotate(-45deg);
 }

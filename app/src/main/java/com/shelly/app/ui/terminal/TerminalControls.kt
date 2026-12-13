@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatSize
@@ -54,6 +55,7 @@ internal fun TerminalActions(
     fontSize: Float,
     onFontSize: (Float) -> Unit,
     onPaste: () -> Unit,
+    onSelect: () -> Unit,
     onFiles: () -> Unit,
     onSnippets: () -> Unit,
     hasHistory: Boolean,
@@ -83,6 +85,11 @@ internal fun TerminalActions(
                 }
             }
             HorizontalDivider(color = CardBorder)
+            DropdownMenuItem(
+                text = { Text("Select visible text") },
+                leadingIcon = { Icon(Icons.Rounded.SelectAll, null) },
+                onClick = { expanded = false; onSelect() },
+            )
             DropdownMenuItem(
                 text = { Text("Paste from clipboard") },
                 leadingIcon = { Icon(Icons.Rounded.ContentPaste, null) },

@@ -1,0 +1,76 @@
+// From repository root, run with Node, Playwright and Chromium.
+const {chromium} = require('playwright')
+const assert = require('node:assert/strict')
+;(async()=>{
+  const browser = await chromium.launch({executablePath: process.env.CHROMIUM || '/usr/bin/chromium',headless: true})
+  try {
+    const page = await browser.newPage({hasTouch:true, isMobile:true, viewport:{width:420,height:420}})
+    page.on('pageerror',e=>console.log(e.message))
+    await page.addInitScript(()=>{
+      window.calls = []
+      window.Shelly = new Proxy({}, {get:(_,name)=>(...args)=>calls.push([name,...args])})
+      let original
+      Object.defineProperty(window,'Terminal',{
+        set(T) { original = class extends T { constructor(...args){super(...args);window.term=this} } },
+        get(){return original},configurable:true
+      })
+    })
+    await page.route('**/*', route=>{
+      const asset = new URL(route.request().url()).pathname.split('/').pop()
+      return ['index.html','terminal.js','xterm.js','addon-fit.js','terminal-scroll.js','xterm.css','terminal.css'].includes(asset)
+       ? route.fulfill({path:process.cwd()+'/app/src/main/assets/terminal/'+asset}) : route.abort()
+    })
+    await page.goto("https://appassets.androidplatform.net/assets/terminal/index.html")
+    await page.evaluate(()=>shellyConfigure(14,{background:'#10151d'}))
+    const output = 'Hidden from the viewport'+ '\r\n'.repeat(50)+'Visible text\r\n'+ 'W'.repeat(95)+'\r\n$ '
+    await page.evaluate(data=>shellyWrite(data,123,false),Buffer.from(output).toString('base64'))
+    await page.waitForFunction(()=>calls.some(c=>c[0]==='written'),null,{timeout:8000})
+    const visible = await page.evaluate(()=>shellyReadOutput(false))
+    assert(!visible.includes('Hidden'))
+    assert(visible.includes('Visible text\n'+'W'.repeat(95)))
+    assert.equal(await page.evaluate(()=>shellyReadOutput(true)),"")
+    assert.equal(await page.evaluate(()=>{term.select(0,50,7);return shellyReadOutput(true)}),"Visible")
+    const inputs = ()=>page.evaluate(()=>calls.filter(c=>['input','command'].includes(c[0])))
+    assert.deepEqual(await inputs(),[])
+    await page.evaluate(()=>shellyClearSelection())
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (type, point)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:point?[point]:[]})
+    const cell = (col, row)=>page.evaluate(([col,row])=>{
+      const r=document.querySelector('.xterm-screen').getBoundingClientRect()
+      return {x:r.left+(col+.5)*r.width/term.cols, y:r.top+(row+.5-term.buffer.active.viewportY)*r.height/term.rows}
+    },[col,row])
+    const first = await cell(2,50)
+    await touch('touchStart', first)
+    await page.waitForFunction(()=>shellyCopySelection()==='Visible',null,{timeout:5000})
+    await touch('touchEnd')
+    assert.equal(await page.evaluate(()=>shellyCopySelection()),'Visible')
+    assert.equal(await page.evaluate(()=>calls.filter(c=>c[0]==='selection').at(-1)[1]),true)
+    const knob=await page.locator('.selection-handle.end').boundingBox()
+    assert(knob)
+    await touch('touchStart',{x:knob.x+20,y:knob.y+16})
+    const last=await cell(11,50)
+    await touch('touchMove',{x:last.x,y:last.y+12})
+    await touch('touchEnd')
+    assert.equal(await page.evaluate(()=>shellyCopySelection()),'Visible text')
+    await page.evaluate(()=>shellyClearSelection())
+    await touch('touchStart',first)
+    await page.waitForFunction(()=>shellyCopySelection()==='Visible',null,{timeout:5000})
+    await touch('touchMove',await cell(5,52))
+    await touch('touchEnd')
+    const cols=await page.evaluate(()=>term.cols)
+    assert.equal(await page.evaluate(()=>shellyCopySelection()),'Visible text\n'+'W'.repeat(cols+6))
+    await page.evaluate(()=>shellySelectVisible())
+    assert.equal(await page.evaluate(()=>shellyCopySelection().trimEnd()),visible)
+    await page.evaluate(()=>shellyClearSelection())
+    await touch('touchStart',{x:70,y:70})
+    await touch('touchMove',{x:70,y:180})
+    await touch('touchEnd')
+    await page.waitForFunction(()=>term.buffer.active.viewportY<term.buffer.active.baseY)
+    await page.waitForTimeout(500)
+    assert.equal(await page.evaluate(()=>shellyCopySelection()),'')
+    assert.deepEqual(await inputs(),[])
+    await page.evaluate(()=>shellyPaste('pwd'))
+    assert.deepEqual(await inputs(),[['input','pwd']])
+    console.log('PASS xterm viewport, long press, handles, wrapped lines, selection, scroll, no input on read, paste without Enter')
+  } finally {await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

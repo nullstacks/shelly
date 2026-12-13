@@ -33,6 +33,7 @@ import com.shelly.app.data.Host
 import com.shelly.app.data.SshTarget
 import com.shelly.app.data.parseSshTarget
 import com.shelly.app.ui.components.*
+import com.shelly.app.ui.sftp.SftpViewModel
 import com.shelly.app.ui.terminal.TerminalStatus
 import com.shelly.app.ui.terminal.TerminalTab
 import com.shelly.app.ui.theme.*
@@ -51,6 +52,8 @@ fun ConnectionsScreen(
     onHistory: () -> Unit,
     onEdit: (String) -> Unit,
     onFavorite: (String, Boolean) -> Unit,
+    openFiles: Map<String, SftpViewModel> = emptyMap(),
+    onCloseFiles: (String) -> Unit = {},
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf(false) }
@@ -156,6 +159,16 @@ fun ConnectionsScreen(
                         SessionCard(host, status, { onConnect(tab.id) }, { onFiles(tab.id) }, { closing = host })
                     }
                 }
+                if (openFiles.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    SectionLabel("Open files", topPadding = 10.dp, bottomPadding = 0.dp)
+                }
+                items(openFiles.keys.toList(), key = { "files-$it" }) { id ->
+                    val browser = openFiles[id]
+                    val host = byId[id]
+                    if (browser != null && host != null) {
+                        FileSessionCard(host, browser, { onFiles(id) }, { onCloseFiles(id) })
+                    }
+                }
                 if (hosts.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     GetStarted { onConfigure(null) }
                 }
@@ -180,6 +193,42 @@ fun ConnectionsScreen(
         AlertDialog(onDismissRequest = { error = null }, text = { Text(message) },
             confirmButton = { TextButton({ error = null }) { Text("OK") } })
     }
+}
+
+@Composable
+private fun FileSessionCard(host: Host, browser: SftpViewModel, resume: () -> Unit, close: () -> Unit) {
+    val state by browser.state.collectAsStateWithLifecycle()
+    val preview by browser.preview.collectAsStateWithLifecycle()
+    val draft = preview?.position?.draft
+    val dirty = draft != null && draft.text != (preview?.content as? com.shelly.app.ui.sftp.PreviewContent.Text)?.source
+    val busy = preview?.saving == true || state.operation != null
+    var confirm by remember { mutableStateOf(false) }
+    Surface(resume, Modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
+        border = BorderStroke(1.dp, CardBorder)) {
+        Row(Modifier.heightIn(min = 68.dp).padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            IconTile(if (preview != null) Icons.Rounded.Description else Icons.Rounded.FolderOpen, ShellColors.Amber, 38.dp)
+            Column(Modifier.weight(1f)) {
+                Text(preview?.file?.name ?: host.label, style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(when {
+                    preview?.saving == true -> "Saving…"
+                    dirty -> host.label + " · Unsaved edits"
+                    preview != null -> host.label + " · " + state.path
+                    else -> state.operation ?: state.path.ifEmpty { "Open folder" }
+                }, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (dirty) ShellColors.Amber else ShellColors.TextLo)
+            }
+            IconButton({ if (dirty) confirm = true else close() }, enabled = !busy) {
+                Icon(Icons.Rounded.Close, "Close files for " + host.label)
+            }
+        }
+    }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false },
+        title = { Text("Discard unsaved edits?") },
+        text = { Text("Closing Files will discard your changes to " + preview?.file?.name + ".") },
+        confirmButton = { TextButton(close, enabled = !busy) { Text("Discard", color = ShellColors.Danger) } },
+        dismissButton = { TextButton({ confirm = false }) { Text("Keep open") } })
 }
 
 private fun SshTarget.displayName() = buildString {

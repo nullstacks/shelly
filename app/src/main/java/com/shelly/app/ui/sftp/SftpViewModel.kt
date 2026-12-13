@@ -1,6 +1,15 @@
 package com.shelly.app.ui.sftp
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.*
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import com.shelly.app.data.Host
+import com.shelly.app.di.vmFactory
+import kotlinx.coroutines.ensureActive
 import androidx.lifecycle.viewModelScope
 import com.shelly.app.data.ConfirmHost
 import com.shelly.app.data.RemoteFile
@@ -45,6 +54,19 @@ data class SftpLocation(val hostId: String, val folder: String) {
     }
 }
 
+/** A draft can be hundreds of KiB. Keep it out of saved instance state. */
+class PreviewPosition {
+    val lines = LazyListState()
+    val horizontal = ScrollState(0)
+    val editorX = ScrollState(0)
+    val editorY = ScrollState(0)
+    var zoom by mutableFloatStateOf(1f)
+    var pan by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    var wrap by mutableStateOf(false)
+    var draft by mutableStateOf<TextFieldValue?>(null)
+    var notifiedSave = 0
+}
+
 /** A file opened for preview. [content] is null while it loads. */
 data class FilePreviewState(
     val location: SftpLocation,
@@ -56,7 +78,50 @@ data class FilePreviewState(
     val saveError: String? = null,
     /** Increases after each successful save. */
     val saved: Int = 0,
+    val position: PreviewPosition = PreviewPosition(),
 )
+
+/** One browser per saved host, owned by the activity rather than a navigation entry. */
+internal class FileSessions(private val repo: ShellRepository, private val confirm: ConfirmHost) : ViewModel() {
+    private val stores = mutableMapOf<String, ViewModelStore>()
+    private val browsers = mutableStateMapOf<String, SftpViewModel>()
+    val open: Map<String, SftpViewModel> get() = browsers
+    var current by mutableStateOf<String?>(null)
+        private set
+    private val picker = browser("")
+    val active get() = current?.let { browsers[it] } ?: picker
+
+    private fun browser(id: String): SftpViewModel {
+        val store = ViewModelStore()
+        stores[id] = store
+        return ViewModelProvider(store, vmFactory { SftpViewModel(repo, confirm) })[SftpViewModel::class.java]
+    }
+
+    fun select(id: String) {
+        val host = repo.hosts.value.firstOrNull { it.id == id } ?: return
+        if (browsers[id]?.endpoint != host.endpoint) {
+            close(id)
+            browsers[id] = browser(id).also { it.start(host) }
+        }
+        current = id
+    }
+
+    fun retain(hosts: List<Host>) {
+        val endpoints = hosts.associate { it.id to it.endpoint }
+        browsers.keys.toList().filter { browsers[it]?.endpoint != endpoints[it] }.forEach(::close)
+    }
+
+    fun close(id: String) {
+        browsers.remove(id)
+        stores.remove(id)?.clear()
+        if (current == id) current = browsers.keys.firstOrNull()
+    }
+
+    override fun onCleared() {
+        stores.values.forEach { it.clear() }
+        stores.clear()
+    }
+}
 
 class SftpViewModel(private val repo: ShellRepository, private val confirm: ConfirmHost) : ViewModel() {
     val hosts = repo.hosts
@@ -71,8 +136,19 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         current.hostId?.takeIf { current.path.isNotEmpty() }?.let { SftpLocation(it, current.path) }
     }
 
-    fun select(id: String) {
-        if (screen.value.hostId != id) screen.value = SftpState(hostId = id)
+    var endpoint: String? = null
+        private set
+    var folderScroll = LazyListState()
+        private set
+    var filter by mutableStateOf("")
+    var searching by mutableStateOf(false)
+    internal var order by mutableStateOf(FileOrder.Name)
+    internal var showHidden by mutableStateOf(true)
+    internal var window by mutableStateOf(ModifiedWindow.Any)
+
+    internal fun start(host: Host) {
+        endpoint = host.endpoint
+        screen.value = SftpState(hostId = host.id)
         open("")
     }
 
@@ -82,6 +158,10 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         job?.cancel()
         run("Opening folder…") {
             val directory = repo.browse(id, path, confirm)
+            if (screen.value.path != directory.path) {
+                folderScroll = LazyListState()
+                filter = ""
+            }
             screen.value = screen.value.copy(path = directory.path, files = directory.files)
             null
         }
@@ -132,9 +212,10 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
             repo.delete(location.hostId, location.folder, location.child(file.name), confirm)
         }
 
-    fun openPreview(location: SftpLocation, file: RemoteFile) {
+    fun openPreview(location: SftpLocation, file: RemoteFile, position: PreviewPosition = PreviewPosition()) {
+        if (previewing.value?.saving == true || previewing.value?.position?.draft != null) return
         previewJob?.cancel()
-        previewing.value = FilePreviewState(location, file)
+        previewing.value = FilePreviewState(location, file, position = position)
         previewJob = viewModelScope.launch {
             val content = try {
                 loadPreview(file) { limit -> repo.readSample(location.hostId, location.child(file.name), limit, confirm) }
@@ -143,6 +224,7 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
             } catch (error: Exception) {
                 PreviewContent.Failed(error.message ?: "Could not read the file.")
             }
+            ensureActive()
             if (previewing.value?.file == file) previewing.value = previewing.value?.copy(content = content)
         }
     }
@@ -165,6 +247,7 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
                     expected = if (overwrite) null else content.version, confirm = confirm)
                 val updated = withContext(Dispatchers.Default) { content.edited(text, saved.version) }
                 previewing.value?.takeIf { it.location == location && it.file.name == current.file.name }?.let {
+                    it.position.draft = null
                     previewing.value = it.copy(file = it.file.copy(sizeBytes = saved.version.size), content = updated,
                         saving = false, saved = it.saved + 1)
                 }

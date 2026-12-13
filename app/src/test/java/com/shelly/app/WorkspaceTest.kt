@@ -2,7 +2,8 @@ package com.shelly.app
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
-import com.shelly.app.data.AiConfig
+import com.shelly.app.data.*
+import com.shelly.app.ui.sftp.FileSessions
 import com.shelly.app.ui.ai.*
 import com.shelly.app.ui.navigation.DockScaffold
 import kotlinx.coroutines.*
@@ -292,6 +293,102 @@ class WorkspaceTest {
         vm.enable(false)
         assertEquals("", vm.conversation().draft)
         assertFalse(store.aiConfig().enabled)
+    }
+
+    private fun filesFixture(): Pair<ShellRepository, MutableList<String>> {
+        val names = listOf(Host("a", "Dev box", "dev.test"), Host("b", "Lab", "lab.test"))
+        LocalShellStore(compose.activity).saveHosts(names)
+        ServiceLocator.initialize(compose.activity)
+        val reads = mutableListOf<String>()
+        val fake = object : ShellRepository by ServiceLocator.repo {
+            override val settings = kotlinx.coroutines.flow.MutableStateFlow(AppSettings(backgroundSessions = false))
+            override suspend fun browse(hostId: String, path: String, confirm: ConfirmHost) =
+                RemoteDirectory(path.ifBlank { "/home/user" }, listOf(RemoteFile("server.py", false, 8170)))
+            override suspend fun readSample(hostId: String, path: String, maxBytes: Int, confirm: ConfirmHost): FileSample {
+                reads.add(hostId + path)
+                val lines = (1..236).map {
+                    if (it % 6 == 0) "print('Long line $it on $hostId to exercise wrapping on a narrow phone screen')"
+                    else "print('Line $it on $hostId')"
+                } + "print('Final line $hostId')"
+                return FileSample(lines.joinToString("\n").toByteArray(), false)
+            }
+            override suspend fun openTerminal(hostId: String, confirm: ConfirmHost): SshTerminal =
+                error("Offline test shell")
+        }
+        ServiceLocator::class.java.getDeclaredField("repo").apply { isAccessible = true }.set(null, fake)
+        return fake to reads
+    }
+
+    @Test fun previewBottomAndSwitchingPreservePositionAndDraft() {
+        val (_, reads) = filesFixture()
+        launchApp()
+        compose.onNodeWithText("Files").performClick()
+        compose.onNodeWithText("Select a host").performClick()
+        compose.onNodeWithText("Dev box").performClick()
+        compose.onNodeWithText("server.py").performClick()
+        awaitText("1")
+        compose.onNodeWithContentDescription("File actions").performClick()
+        compose.onNodeWithText("Wrap long lines").performClick()
+        compose.onNodeWithContentDescription("File actions").performClick()
+        compose.onNodeWithText("Jump to bottom").performClick()
+        val last = "print('Final line a')"
+        compose.onNodeWithText(last).assertIsDisplayed()
+        val end = compose.onNodeWithText(last).getUnclippedBoundsInRoot()
+        assertTrue(end.bottom < compose.onRoot().getUnclippedBoundsInRoot().bottom)
+        capture("file-bottom")
+        compose.onNodeWithContentDescription("Switch to terminal").performClick()
+        compose.onNodeWithContentDescription("Switch to files").performClick()
+        compose.onNodeWithText(last).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Edit file").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("unsaved draft")
+        compose.onNodeWithContentDescription("Switch to terminal").performClick()
+        compose.onNodeWithContentDescription("Switch to files").performClick()
+        compose.onNodeWithText("unsaved draft").assertExists()
+        compose.onNodeWithContentDescription("File actions").performClick()
+        compose.onNodeWithText("Minimize to Connections").performClick()
+        compose.onNodeWithText("Open files").assertIsDisplayed()
+        capture("open-files")
+        compose.onNodeWithContentDescription("Close files for Dev box").performClick()
+        compose.onNodeWithText("Keep open").performClick()
+        compose.onNodeWithText("server.py").performClick()
+        compose.onNodeWithText("unsaved draft").assertExists()
+        assertEquals(listOf("a/home/user/server.py"), reads)
+        compose.onNodeWithContentDescription("Stop editing").performClick()
+        compose.onNodeWithText("Discard").performClick()
+        compose.onNodeWithContentDescription("Close preview").performClick()
+        compose.onNodeWithText("server.py").assertIsDisplayed()
+        capture("files")
+        compose.onNodeWithText("Connections").performClick()
+        compose.onNodeWithText("Open files").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Close files for Dev box").performClick()
+        compose.onNodeWithText("Open files").assertDoesNotExist()
+    }
+
+    @Test fun separateFileSessionsAndHostRemoval() {
+        val (repo, reads) = filesFixture()
+        val sessions = FileSessions(repo) { true }
+        compose.runOnIdle {
+            sessions.select("a")
+            val a = sessions.active
+            a.open("/first")
+            a.filter = "server"
+            a.openPreview(a.location!!, a.state.value.files.single())
+            sessions.select("b")
+            val b = sessions.active
+            assertTrue(a !== b)
+            assertEquals("", b.filter)
+            assertEquals(null, b.preview.value)
+            b.openPreview(b.location!!, b.state.value.files.single())
+            sessions.select("a")
+            assertTrue(sessions.active === a)
+            assertEquals("/first", a.location!!.folder)
+            assertEquals("server", a.filter)
+            assertEquals(listOf("a/first/server.py", "b/home/user/server.py"), reads)
+            sessions.retain(repo.hosts.value.filter { it.id == "b" })
+            assertEquals(setOf("b"), sessions.open.keys)
+            sessions.retain(listOf(repo.hosts.value.last { it.id == "b" }.copy(address = "replacement.test")))
+            assertTrue(sessions.open.isEmpty())
+        }
     }
 
     private fun capture(name: String) {

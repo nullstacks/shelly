@@ -9,7 +9,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.AutoAwesome
 import com.shelly.app.ui.ai.AssistantViewModel
 import com.shelly.app.ui.ai.TerminalAssistant
@@ -137,58 +143,84 @@ internal fun TerminalScreen(
             Modifier.fillMaxWidth().heightIn(min = TerminalControlHeight).background(ShellColors.Surface),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            WorkspaceBack(onBack)
-            LazyRow(Modifier.weight(1f).selectableGroup(), state = tabList, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                items(tabs.size, key = { tabs[it].id }, contentType = { "terminal-tab" }) { index ->
-                    val tab = tabs[index]
-                    val status = statuses[index]
-                    val label = hostsById[tab.id]?.label ?: "Host"
-                    val isActive = tab.id == active
-                    Row(
-                        Modifier.heightIn(min = TerminalControlHeight).clip(ControlShape)
-                            .selectable(isActive, role = Role.Tab, onClick = { vm.open(tab.id) })
-                            .padding(vertical = 6.dp)
-                            .background(if (isActive) ShellColors.AccentSurface else ShellColors.Surface, ControlShape)
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        SessionIndicator(status)
-                        Text(label, Modifier.widthIn(max = 135.dp), color = if (isActive) ShellColors.Accent else ShellColors.TextLo,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+            if (activeBridge != null && activeBridge.hasSelection) {
+                BackHandler { activeBridge.clearSelection() }
+                IconButton(activeBridge::clearSelection) { Icon(Icons.Rounded.Close, "Clear selection") }
+                TextButton(activeBridge::copySelection) {
+                    Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy")
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(activeBridge::selectVisible) { Icon(Icons.Rounded.SelectAll, "Select visible text") }
+                IconButton({ activeBridge.clearSelection(); readClipboard() }, enabled = connected) {
+                    Icon(Icons.Rounded.ContentPaste, "Paste from clipboard")
+                }
+                if (assistant.config.enabled && assistant.config.model.isNotBlank()) {
+                    IconButton({ activeBridge.hideKeyboard(); showAssistant = true }) {
+                        Icon(Icons.Rounded.AutoAwesome, "AI Assistant", tint = ShellColors.Accent)
                     }
                 }
-            }
-            if (activeTab != null && assistant.config.enabled) {
-                IconButton({
-                    if (assistant.config.model.isBlank()) onAssistantSettings()
-                    else {
-                        activeBridge?.hideKeyboard()
-                        showAssistant = true
+            } else {
+                WorkspaceBack(onBack)
+                LazyRow(Modifier.weight(1f).selectableGroup(), state = tabList, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    items(tabs.size, key = { tabs[it].id }, contentType = { "terminal-tab" }) { index ->
+                        val tab = tabs[index]
+                        val status = statuses[index]
+                        val label = hostsById[tab.id]?.label ?: "Host"
+                        val isActive = tab.id == active
+                        Row(
+                            Modifier.heightIn(min = TerminalControlHeight).clip(ControlShape)
+                                .selectable(isActive, role = Role.Tab, onClick = { vm.open(tab.id) })
+                                .padding(vertical = 6.dp)
+                                .background(if (isActive) ShellColors.AccentSurface else ShellColors.Surface, ControlShape)
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            SessionIndicator(status)
+                            Text(label, Modifier.widthIn(max = 135.dp), color = if (isActive) ShellColors.Accent else ShellColors.TextLo,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                        }
                     }
-                }) { Icon(Icons.Rounded.AutoAwesome, "AI Assistant", tint = ShellColors.Accent) }
-            }
-            if (availableHosts.isNotEmpty()) {
-                IconButton({ hostPicker = true }) { Icon(Icons.Rounded.Add, "New terminal tab") }
-            }
-            if (activeTab != null) {
-                key(activeTab) {
-                    TerminalActions(
-                        connected = connected,
-                        hasSnippets = snippets.isNotEmpty(),
-                        shortcutsVisible = shortcutsVisible,
-                        imeVisible = imeVisible,
-                        fontSize = settings.fontSize,
-                        onFontSize = { size -> runCatching { repo.updateSettings(repo.settings.value.copy(fontSize = size)) } },
-                        onPaste = ::readClipboard,
-                        onFiles = { onFiles(activeTab.id) },
-                        onSnippets = { snippetPicker = true },
-                        hasHistory = history.any { it.hostId == active },
-                        onHistory = { historyPicker = true },
-                        onToggleShortcuts = { shortcutsVisible = !shortcutsVisible },
-                        onToggleKeyboard = ::toggleKeyboard,
-                        onClose = { confirmClose = true },
-                    )
+                }
+                if (activeTab != null) {
+                    IconButton({ activeBridge?.hideKeyboard(); onFiles(activeTab.id) }) {
+                        Icon(Icons.Rounded.FolderOpen, "Switch to files", tint = ShellColors.Amber)
+                    }
+                }
+                if (activeTab != null && assistant.config.enabled) {
+                    IconButton({
+                        if (assistant.config.model.isBlank()) onAssistantSettings()
+                        else {
+                            activeBridge?.hideKeyboard()
+                            showAssistant = true
+                        }
+                    }) { Icon(Icons.Rounded.AutoAwesome, "AI Assistant", tint = ShellColors.Accent) }
+                }
+                if (availableHosts.isNotEmpty()) {
+                    IconButton({ hostPicker = true }) { Icon(Icons.Rounded.Add, "New terminal tab") }
+                }
+                if (activeTab != null) {
+                    key(activeTab) {
+                        TerminalActions(
+                            connected = connected,
+                            hasSnippets = snippets.isNotEmpty(),
+                            shortcutsVisible = shortcutsVisible,
+                            imeVisible = imeVisible,
+                            fontSize = settings.fontSize,
+                            onFontSize = { size -> runCatching { repo.updateSettings(repo.settings.value.copy(fontSize = size)) } },
+                            onPaste = ::readClipboard,
+                            onSelect = { activeBridge?.selectVisible() },
+                            onFiles = { onFiles(activeTab.id) },
+                            onSnippets = { snippetPicker = true },
+                            hasHistory = history.any { it.hostId == active },
+                            onHistory = { historyPicker = true },
+                            onToggleShortcuts = { shortcutsVisible = !shortcutsVisible },
+                            onToggleKeyboard = ::toggleKeyboard,
+                            onClose = { confirmClose = true },
+                        )
+                    }
                 }
             }
         }

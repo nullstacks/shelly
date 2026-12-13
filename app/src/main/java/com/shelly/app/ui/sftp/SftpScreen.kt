@@ -51,16 +51,13 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.shelly.app.data.RemoteFile
 import com.shelly.app.data.readableSize
-import com.shelly.app.di.ServiceLocator
-import com.shelly.app.di.vmFactory
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
 import kotlinx.coroutines.launch
 
-private enum class FileOrder(val title: String, val comparator: Comparator<RemoteFile>) {
+internal enum class FileOrder(val title: String, val comparator: Comparator<RemoteFile>) {
     Name("Name (A–Z)", compareBy { it.name.lowercase() }),
     NameDescending("Name (Z–A)", compareByDescending { it.name.lowercase() }),
     Size("Largest first", compareByDescending<RemoteFile> { if (it.isDir) 0L else it.sizeBytes }
@@ -70,7 +67,7 @@ private enum class FileOrder(val title: String, val comparator: Comparator<Remot
 }
 
 /** Limits the listing to entries modified recently. Applies to folders too, like a desktop "Date modified" filter. */
-private enum class ModifiedWindow(val title: String, val chip: String, val millis: Long) {
+internal enum class ModifiedWindow(val title: String, val chip: String, val millis: Long) {
     Any("Any time", "", 0),
     Day("Last 24 hours", "Modified in the last 24 hours", 24 * 3_600_000L),
     Week("Last 7 days", "Modified in the last 7 days", 7 * 24 * 3_600_000L),
@@ -79,17 +76,13 @@ private enum class ModifiedWindow(val title: String, val chip: String, val milli
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SftpScreen(initialHostId: String?, onHosts: () -> Unit, onBack: () -> Unit) {
-    val vm: SftpViewModel = viewModel(factory = vmFactory { SftpViewModel(ServiceLocator.repo, ServiceLocator.hostTrust::confirm) })
+internal fun SftpScreen(
+    vm: SftpViewModel, onSelect: (String) -> Unit, onTerminal: (String) -> Unit,
+    onHosts: () -> Unit, onMinimize: () -> Unit, onBack: () -> Unit,
+) {
     val s by vm.state.collectAsStateWithLifecycle()
     val hosts by vm.hosts.collectAsStateWithLifecycle()
     val preview by vm.preview.collectAsStateWithLifecycle()
-    // Only initialize a fresh browser. A rotation must keep the current host and folder.
-    LaunchedEffect(initialHostId) {
-        if (initialHostId != null && vm.state.value.hostId == null && hosts.any { it.id == initialHostId }) {
-            vm.select(initialHostId)
-        }
-    }
     var hostMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -99,11 +92,11 @@ fun SftpScreen(initialHostId: String?, onHosts: () -> Unit, onBack: () -> Unit) 
     // Host, folder, file name, and size: the file picker result arrives after a possible configuration change.
     var downloadTarget by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var newFolder by rememberSaveable(s.hostId, s.path) { mutableStateOf<String?>(null) }
-    var filter by rememberSaveable(s.hostId, s.path) { mutableStateOf("") }
-    var searching by rememberSaveable(s.hostId) { mutableStateOf(false) }
-    var order by rememberSaveable { mutableStateOf(FileOrder.Name) }
-    var showHidden by rememberSaveable { mutableStateOf(true) }
-    var window by rememberSaveable { mutableStateOf(ModifiedWindow.Any) }
+    var filter by vm::filter
+    var searching by vm::searching
+    var order by vm::order
+    var showHidden by vm::showHidden
+    var window by vm::window
     var actionsFor by remember(s.hostId, s.path) { mutableStateOf<RemoteFile?>(null) }
     var renaming by remember(s.hostId, s.path) { mutableStateOf<RemoteFile?>(null) }
     var deleting by remember(s.hostId, s.path) { mutableStateOf<RemoteFile?>(null) }
@@ -161,7 +154,7 @@ fun SftpScreen(initialHostId: String?, onHosts: () -> Unit, onBack: () -> Unit) 
             else -> vm.up()
         }
     }
-    val listState = key(s.hostId, s.path) { rememberLazyListState() }
+    val listState = vm.folderScroll
     val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
     val crumbState = rememberLazyListState()
     val crumbCount = s.path.split('/').count(String::isNotEmpty)
@@ -186,6 +179,15 @@ fun SftpScreen(initialHostId: String?, onHosts: () -> Unit, onBack: () -> Unit) 
         scope.launch { snackbars.showSnackbar("Path copied.") }
     }
 
+    preview?.let { current ->
+        FilePreviewScreen(current, onDismiss = vm::closePreview, onDownload = {
+            vm.closePreview()
+            startDownload(current.file)
+        }, onSave = vm::saveEdit, onDismissProblem = vm::dismissSaveProblem,
+            onTerminal = { onTerminal(current.location.hostId) }, onMinimize = onMinimize,
+            onReload = { vm.openPreview(current.location, current.file, current.position) })
+        return
+    }
     ScreenScaffold(
         title = "Files",
         compact = true,
@@ -207,13 +209,16 @@ fun SftpScreen(initialHostId: String?, onHosts: () -> Unit, onBack: () -> Unit) 
                 if (searching) {
                     FileViewOptions(order, { order = it }, showHidden, { showHidden = it }, window, { window = it }, enabled = !busy)
                 } else {
+                    IconButton({ s.hostId?.let(onTerminal) }) {
+                        Icon(Icons.Rounded.Terminal, "Switch to terminal", tint = ShellColors.Accent)
+                    }
                     IconButton({ searching = true }, enabled = location != null) { Icon(Icons.Rounded.Search, "Search this folder") }
                     FileViewOptions(order, { order = it }, showHidden, { showHidden = it }, window, { window = it },
                         enabled = !busy && location != null)
                     IconButton({ newFolder = "" }, enabled = location != null && !busy) {
                         Icon(Icons.Rounded.CreateNewFolder, "New folder")
                     }
-                    IconButton(vm::refresh, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Refresh") }
+
                 }
             }
         },
@@ -277,13 +282,16 @@ fun SftpScreen(initialHostId: String?, onHosts: () -> Unit, onBack: () -> Unit) 
                                             color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
                                     } else Spacer(Modifier.weight(1f))
                                     Icon(Icons.Rounded.ExpandMore, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
+                                    if (selectedHost != null) IconButton(vm::refresh, enabled = !busy) {
+                                        Icon(Icons.Rounded.Refresh, "Refresh", Modifier.size(20.dp), tint = ShellColors.TextLo)
+                                    }
                                 }
                                 DropdownMenu(hostMenu, { hostMenu = false }) {
                                     hosts.sortedWith(compareByDescending<com.shelly.app.data.Host> { it.favorite }.thenBy { it.label.lowercase() })
                                         .forEach { host ->
                                             DropdownMenuItem(
                                                 text = { Text(host.label) },
-                                                onClick = { hostMenu = false; focus.clearFocus(); vm.select(host.id) },
+                                                onClick = { hostMenu = false; focus.clearFocus(); onSelect(host.id) },
                                                 leadingIcon = if (host.favorite) {
                                                     { Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(18.dp), tint = ShellColors.Amber) }
                                                 } else null,
@@ -421,12 +429,6 @@ fun SftpScreen(initialHostId: String?, onHosts: () -> Unit, onBack: () -> Unit) 
             onCopyPath = { actionsFor = null; copyPath(file) },
             onDelete = { actionsFor = null; deleting = file },
         )
-    }
-    preview?.let { current ->
-        FilePreviewDialog(current, onDismiss = vm::closePreview, onDownload = {
-            vm.closePreview()
-            startDownload(current.file)
-        }, onSave = vm::saveEdit, onDismissProblem = vm::dismissSaveProblem)
     }
     renaming?.let { file ->
         // Select the name without its extension, as desktop file managers do, so typing replaces just that part.

@@ -15,7 +15,7 @@ android {
     defaultConfig {
         applicationId = "com.shelly.app"
         minSdk = 26; targetSdk = 35
-        versionCode = 11
+        versionCode = 12
         versionName = "0.5.3"
     }
     buildTypes {
@@ -27,7 +27,7 @@ android {
             // Optional optimized preview can upgrade the separately installed debug app.
             if (providers.gradleProperty("shellyPreview").orNull == "true") {
                 applicationIdSuffix = ".debug"
-                versionNameSuffix = "-optimized"
+                versionNameSuffix = "-preview.2"
                 signingConfig = signingConfigs.getByName("debug")
             }
             isMinifyEnabled = true

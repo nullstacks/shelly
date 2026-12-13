@@ -73,6 +73,8 @@ import com.shelly.app.ui.ai.*
 import com.shelly.app.ui.settings.SettingsScreen
 import com.shelly.app.ui.settings.TerminalAppearanceScreen
 import com.shelly.app.ui.sftp.SftpScreen
+import com.shelly.app.ui.sftp.FileSessions
+import androidx.compose.runtime.key
 import com.shelly.app.ui.terminal.TerminalScreen
 import com.shelly.app.ui.terminal.TerminalViewModel
 import com.shelly.app.ui.theme.ShellColors
@@ -80,7 +82,7 @@ import com.shelly.app.ui.theme.ShellColors
 private const val TerminalRoute = "terminal"
 private const val HostEditRoute = "host_edit?id={id}&address={address}&username={username}&port={port}"
 private const val WideBreakpointDp = 600
-private const val FilesRoute = "sftp?host={host}"
+private const val FilesRoute = "sftp"
 private const val HistoryRoute = "history?host={host}"
 
 internal enum class Tab(val route: String, val label: String, val icon: Int) {
@@ -108,6 +110,8 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
             SessionKeeper.update(appContext, emptyList())
         }
     })
+    val files: FileSessions = viewModel(factory = vmFactory { FileSessions(repo, ServiceLocator.hostTrust::confirm) })
+    val filePreview by files.active.preview.collectAsStateWithLifecycle()
     val assistant: AssistantViewModel = viewModel(factory = vmFactory { AssistantViewModel(ServiceLocator.aiStore) })
     val tabs by terminal.tabs.collectAsStateWithLifecycle()
     LaunchedEffect(tabs) { assistant.retainSessions(tabs) }
@@ -122,9 +126,10 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     val history by repo.history.collectAsStateWithLifecycle()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val currentTab = tabFor(route)
+    val currentTab = if (route == FilesRoute && filePreview != null) null else tabFor(route)
     val wide = LocalConfiguration.current.screenWidthDp >= WideBreakpointDp
     LaunchedEffect(hosts) {
+        files.retain(hosts)
         val available = hosts.map { it.id }.toSet()
         terminal.tabs.value.filter { it.id !in available }.forEach { terminal.close(it.id) }
     }
@@ -163,7 +168,9 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
 
     fun openHost(id: String) {
         terminal.open(id)
-        nav.navigate(TerminalRoute) { launchSingleTop = true }
+        if (nav.currentDestination?.route == FilesRoute && nav.previousBackStackEntry?.destination?.route == TerminalRoute) {
+            nav.popBackStack()
+        } else nav.navigate(TerminalRoute) { launchSingleTop = true }
     }
 
     fun editHost(id: String? = null, target: SshTarget? = null) {
@@ -173,7 +180,10 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     }
 
     fun openFiles(hostId: String?) {
-        nav.navigate(if (hostId == null) "sftp" else "sftp?host=${Uri.encode(hostId)}")
+        if (hostId != null) files.select(hostId)
+        if (nav.currentDestination?.route == TerminalRoute && nav.previousBackStackEntry?.destination?.route == FilesRoute) {
+            nav.popBackStack()
+        } else nav.navigate(FilesRoute) { launchSingleTop = true }
     }
 
     fun openHosts() {
@@ -201,6 +211,7 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                     hosts, tabs, ::openHost, terminal::close, { editHost(target = it) }, ::openFiles, ::openHosts,
                     onSnippets = { nav.navigate("snippets") }, onHistory = { nav.navigate("history") },
                     onEdit = { editHost(id = it) }, onFavorite = repo::setFavorite,
+                    openFiles = files.open, onCloseFiles = files::close,
                 )
             }
             composable(Tab.Library.route) {
@@ -219,8 +230,12 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
             composable("snippets") { SnippetsScreen(repo) { nav.popBackStack() } }
             composable("known_hosts") { KnownHostsScreen(repo) { nav.popBackStack() } }
             composable("recent_activity") { RecentActivityScreen(hosts, ::openHost) { nav.popBackStack() } }
-            composable(FilesRoute, listOf(navArgument("host") { type = NavType.StringType; nullable = true; defaultValue = null })) { detail ->
-                SftpScreen(detail.arguments?.getString("host"), onHosts = ::openHosts, onBack = { nav.popBackStack() })
+            composable(FilesRoute) {
+                val browser = files.active
+                key(browser) {
+                    SftpScreen(browser, files::select, ::openHost, onHosts = ::openHosts,
+                        onMinimize = { select(Tab.Connections) }, onBack = { nav.popBackStack() })
+                }
             }
             composable(Tab.Settings.route) {
                 val ai = assistant.config

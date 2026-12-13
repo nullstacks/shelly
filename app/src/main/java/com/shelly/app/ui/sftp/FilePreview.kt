@@ -11,7 +11,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.automirrored.rounded.WrapText
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -47,8 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
 import com.shelly.app.data.FileSample
 import com.shelly.app.data.FileVersion
 import com.shelly.app.data.RemoteFile
@@ -173,45 +170,52 @@ private fun textContent(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FilePreviewDialog(
+internal fun FilePreviewScreen(
     preview: FilePreviewState,
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
     onSave: (text: String, overwrite: Boolean) -> Unit,
     onDismissProblem: () -> Unit,
+    onTerminal: () -> Unit,
+    onMinimize: () -> Unit,
+    onReload: () -> Unit,
 ) {
     val file = preview.file
     val content = preview.content
     val context = LocalContext.current
-    var wrap by rememberSaveable(file.name) { mutableStateOf(false) }
-    var editing by rememberSaveable(file.name) { mutableStateOf(false) }
-    // Not saveable: a large draft would overflow the saved-state bundle.
-    var draft by remember(file.name) { mutableStateOf(TextFieldValue("")) }
+    val position = preview.position
+    var wrap by position::wrap
+    val draft = position.draft
+    val editing = draft != null
+    var more by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     val text = content as? PreviewContent.Text
-    val dirty = editing && text != null && draft.text != text.source
+    val dirty = draft != null && text != null && draft.text != text.source
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(preview.saved) {
-        if (preview.saved > 0) {
-            editing = false
+        if (preview.saved > position.notifiedSave) {
+            position.notifiedSave = preview.saved
             snackbars.showSnackbar("Saved ${file.name}.")
         }
     }
-    if (editing && text == null) editing = false
+
 
     fun back() {
         when {
             preview.saving -> Unit
             dirty -> confirmDiscard = true
-            editing -> editing = false
+            editing -> position.draft = null
             else -> onDismiss()
         }
     }
 
-    Dialog(::back, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    BackHandler { back() }
+    // Draw in the activity window so navigation, cutout and keyboard insets stay accurate.
+    Box(Modifier.fillMaxSize().background(ShellColors.Ink)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
         Scaffold(
-            containerColor = ShellColors.Ink,
+            containerColor = ShellColors.Ink, contentWindowInsets = WindowInsets(0),
             snackbarHost = { SnackbarHost(snackbars) },
             topBar = {
                 TopAppBar(
@@ -236,36 +240,60 @@ internal fun FilePreviewDialog(
                         }
                     },
                     actions = {
-                        if (text != null) {
-                            IconButton({ wrap = !wrap }) {
-                                Icon(Icons.AutoMirrored.Rounded.WrapText, if (wrap) "Turn off line wrapping" else "Wrap long lines",
-                                    tint = if (wrap) ShellColors.Accent else ShellColors.TextLo)
+                        IconButton(onTerminal, enabled = !preview.saving) {
+                            Icon(Icons.Rounded.Terminal, "Switch to terminal", tint = ShellColors.Accent)
+                        }
+                        if (draft != null) {
+                            if (preview.saving) {
+                                CircularProgressIndicator(Modifier.padding(horizontal = 16.dp).size(22.dp), strokeWidth = 2.5.dp)
+                            } else TextButton({ onSave(draft.text, false) }, enabled = dirty) { Text("Save") }
+                        } else {
+                            if (text?.editable == true) {
+                                IconButton({ position.draft = TextFieldValue(text.source) }) {
+                                    Icon(Icons.Rounded.Edit, "Edit file")
+                                }
                             }
                         }
-                        if (editing) {
-                            if (preview.saving) {
-                                CircularProgressIndicator(Modifier.padding(horizontal = 16.dp).size(22.dp), strokeWidth = 2.5.dp,
-                                    color = ShellColors.Accent)
-                            } else {
-                                TextButton({ onSave(draft.text, false) }, enabled = dirty) { Text("Save") }
-                            }
-                        } else {
-                            if (text != null) {
-                                val chars = remember(text) { text.source.length }
-                                if (chars <= MaxCopyChars) {
-                                    IconButton({
-                                        context.getSystemService(ClipboardManager::class.java)
-                                            .setPrimaryClip(ClipData.newPlainText(file.name, text.source))
-                                        scope.launch { snackbars.showSnackbar(if (text.truncated) "Copied the previewed part." else "Text copied.") }
-                                    }) { Icon(Icons.Rounded.ContentCopy, "Copy text", tint = ShellColors.TextLo) }
+                        Box {
+                            IconButton({ more = true }, enabled = !preview.saving) { Icon(Icons.Rounded.MoreVert, "File actions") }
+                            DropdownMenu(more, { more = false }) {
+                                DropdownMenuItem({ Text("Minimize to Connections") }, { more = false; onMinimize() },
+                                    leadingIcon = { Icon(Icons.Rounded.KeyboardArrowDown, null) })
+                                if (text != null) {
+                                    DropdownMenuItem({ Text(if (wrap) "Turn off line wrapping" else "Wrap long lines") },
+                                        { more = false; wrap = !wrap },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.WrapText, null) })
                                 }
-                                if (text.editable) {
-                                    IconButton({ draft = TextFieldValue(text.source); editing = true }) {
-                                        Icon(Icons.Rounded.Edit, "Edit file", tint = ShellColors.TextLo)
+                                if (text != null && !editing) {
+                                    if (text.source.length <= MaxCopyChars) {
+                                        DropdownMenuItem({ Text("Copy text") }, {
+                                            more = false
+                                            context.getSystemService(ClipboardManager::class.java)
+                                                .setPrimaryClip(ClipData.newPlainText(file.name, text.source))
+                                            scope.launch { snackbars.showSnackbar(if (text.truncated) "Copied the previewed part." else "Text copied.") }
+                                        }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
                                     }
+                                    if (text.lines.size > 1 || text.lines.first().isNotEmpty()) {
+                                        DropdownMenuItem({ Text("Jump to bottom") }, {
+                                            more = false
+                                            scope.launch {
+                                                position.lines.scrollToItem(text.lines.size + if (text.truncated) 1 else 0)
+                                            }
+                                        }, leadingIcon = { Icon(Icons.Rounded.VerticalAlignBottom, null) })
+                                        DropdownMenuItem({ Text("Jump to top") }, {
+                                            more = false
+                                            scope.launch { position.lines.scrollToItem(0) }
+                                        }, leadingIcon = { Icon(Icons.Rounded.VerticalAlignTop, null) })
+                                    }
+                                    HorizontalDivider()
+                                }
+                                if (!editing) {
+                                    DropdownMenuItem({ Text("Reload from server") }, { more = false; onReload() },
+                                        leadingIcon = { Icon(Icons.Rounded.Refresh, null) })
+                                    DropdownMenuItem({ Text("Download") }, { more = false; onDownload() },
+                                        leadingIcon = { Icon(Icons.Rounded.FileDownload, null) })
                                 }
                             }
-                            IconButton(onDownload) { Icon(Icons.Rounded.FileDownload, "Download", tint = ShellColors.TextLo) }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = ShellColors.Surface),
@@ -279,9 +307,9 @@ internal fun FilePreviewDialog(
                         Spacer(Modifier.height(16.dp))
                         Text("Loading preview…", color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
                     }
-                    editing && text != null -> TextEditor(draft, { draft = it }, wrap, !preview.saving, preview.saveError, onDismissProblem)
-                    content is PreviewContent.Text -> TextPreview(content, wrap)
-                    content is PreviewContent.Picture -> ImagePreview(content)
+                    draft != null && text != null -> TextEditor(draft, { position.draft = it }, position, wrap, !preview.saving, preview.saveError, onDismissProblem)
+                    content is PreviewContent.Text -> TextPreview(content, wrap, position)
+                    content is PreviewContent.Picture -> ImagePreview(content, position)
                     content is PreviewContent.Unavailable -> PreviewMessage(Icons.Rounded.VisibilityOff, content.title, content.reason, onDownload)
                     content is PreviewContent.Failed -> PreviewMessage(Icons.Rounded.ErrorOutline, "Couldn't load the preview", content.message, onDownload)
                 }
@@ -293,12 +321,12 @@ internal fun FilePreviewDialog(
                 title = { Text("Discard your changes?") },
                 text = { Text("Your edits to ${file.name} haven't been saved.") },
                 confirmButton = {
-                    TextButton({ confirmDiscard = false; editing = false }) { Text("Discard", color = ShellColors.Danger) }
+                    TextButton({ confirmDiscard = false; position.draft = null }) { Text("Discard", color = ShellColors.Danger) }
                 },
                 dismissButton = { TextButton({ confirmDiscard = false }) { Text("Keep editing") } },
             )
         }
-        if (preview.conflict) {
+        if (preview.conflict && draft != null) {
             AlertDialog(
                 onDismissRequest = onDismissProblem,
                 icon = { Icon(Icons.Rounded.Warning, null, tint = ShellColors.Amber) },
@@ -317,6 +345,7 @@ internal fun FilePreviewDialog(
 private fun TextEditor(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
+    scroll: PreviewPosition,
     wrap: Boolean,
     enabled: Boolean,
     error: String?,
@@ -344,8 +373,8 @@ private fun TextEditor(
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val viewportWidth = maxWidth
             val viewportHeight = maxHeight
-            val vertical = rememberScrollState()
-            val horizontal = rememberScrollState()
+            val vertical = scroll.editorY
+            val horizontal = scroll.editorX
             Box(Modifier.fillMaxSize().verticalScroll(vertical).then(if (wrap) Modifier else Modifier.horizontalScroll(horizontal))) {
                 BasicTextField(
                     value, onValueChange,
@@ -380,7 +409,7 @@ private fun BoxScope.PreviewMessage(icon: androidx.compose.ui.graphics.vector.Im
 private fun countLines(count: Int) = "$count line" + if (count == 1) "" else "s"
 
 @Composable
-private fun TextPreview(content: PreviewContent.Text, wrap: Boolean) {
+private fun TextPreview(content: PreviewContent.Text, wrap: Boolean, position: PreviewPosition) {
     val style = TextStyle(fontFamily = Mono, fontSize = 12.5.sp, lineHeight = 18.sp, color = ShellColors.TextHi)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -388,7 +417,7 @@ private fun TextPreview(content: PreviewContent.Text, wrap: Boolean) {
     val gutter = charWidth * content.lines.size.toString().length + 20.dp
     // Without wrapping, every line shares the width of the longest one so the whole file scrolls sideways together.
     val longest = remember(content) { content.lines.maxOfOrNull(String::length) ?: 0 }
-    val horizontal = rememberScrollState()
+    val horizontal = position.horizontal
     if (content.lines.size == 1 && content.lines[0].isEmpty()) {
         Text("This file is empty.", Modifier.fillMaxWidth().padding(32.dp), color = ShellColors.TextLo, textAlign = TextAlign.Center)
         return
@@ -396,7 +425,7 @@ private fun TextPreview(content: PreviewContent.Text, wrap: Boolean) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Every line scrolls sideways with one shared state while the line numbers stay put.
         val lineWidth = maxOf(maxWidth - gutter, charWidth * minOf(longest, 4000) + 24.dp)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = position.lines, contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)) {
                 itemsIndexed(content.lines, contentType = { _, _ -> "line" }) { index, line ->
                     Row {
                         Text((index + 1).toString(), Modifier.width(gutter).padding(end = 12.dp), style = style.copy(color = ShellColors.Offline),
@@ -419,14 +448,16 @@ private fun TextPreview(content: PreviewContent.Text, wrap: Boolean) {
                         }
                     }
                 }
+                // A real end target also handles a wrapped final line taller than the screen.
+                item { Spacer(Modifier.height(1.dp)) }
         }
     }
 }
 
 @Composable
-private fun ImagePreview(content: PreviewContent.Picture) {
-    var scale by remember(content) { mutableFloatStateOf(1f) }
-    var offset by remember(content) { mutableStateOf(Offset.Zero) }
+private fun ImagePreview(content: PreviewContent.Picture, position: PreviewPosition) {
+    var scale by position::zoom
+    var offset by position::pan
     Box(
         Modifier.fillMaxSize().background(ShellColors.Ink)
             .pointerInput(content) {

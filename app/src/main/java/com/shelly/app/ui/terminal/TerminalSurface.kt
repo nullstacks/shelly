@@ -58,6 +58,8 @@ internal fun TerminalSurface(bridge: TerminalBridge, settings: AppSettings, acti
 internal class TerminalBridge(private val tab: TerminalTab) {
     var modifier by mutableStateOf("")
         private set
+    var hasSelection by mutableStateOf(false)
+        private set
     var awayFromBottom by mutableStateOf(false)
         private set
     private val main = Handler(Looper.getMainLooper())
@@ -79,6 +81,8 @@ internal class TerminalBridge(private val tab: TerminalTab) {
             outlineProvider = ViewOutlineProvider.BOUNDS
             clipToOutline = true
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            // The hidden xterm input would otherwise show Android's paste-only menu.
+            setOnLongClickListener { true }
             settings.javaScriptEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
@@ -134,6 +138,11 @@ internal class TerminalBridge(private val tab: TerminalTab) {
 
         @JavascriptInterface
         fun scrollPosition(away: Boolean) { main.post { if (view != null) awayFromBottom = away } }
+
+        @JavascriptInterface
+        fun selection(selected: Boolean) {
+            main.post { if (view != null) hasSelection = selected }
+        }
 
         @JavascriptInterface
         fun modifier(value: String) { main.post { modifier = value } }
@@ -229,6 +238,36 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         if (!active || !configured.isCompleted) return false
         terminal.evaluateJavascript("shellyPaste(${JSONObject.quote(text)})", null)
         return true
+    }
+
+    fun selectVisible() {
+        if (configured.isCompleted) view?.evaluateJavascript("shellySelectVisible()", null)
+    }
+
+    fun clearSelection() {
+        if (configured.isCompleted) view?.evaluateJavascript("shellyClearSelection()", null)
+    }
+
+    fun copySelection() {
+        val terminal = view ?: return
+        if (!active || !hasSelection) return
+        terminal.evaluateJavascript("shellyCopySelection()") { result ->
+            if (!active || terminal !== view) return@evaluateJavascript
+            val text = runCatching { org.json.JSONTokener(result).nextValue() as? String }.getOrNull()
+            val context = terminal.context
+            val message = when {
+                text == null -> "Select less text to copy."
+                text.isEmpty() -> "No text selected."
+                else -> {
+                    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Terminal", text))
+                    clearSelection()
+                    if (android.os.Build.VERSION.SDK_INT >= 33) return@evaluateJavascript
+                    "Copied to clipboard."
+                }
+            }
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun latestOutput() {
