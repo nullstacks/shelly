@@ -1,57 +1,75 @@
 package com.shelly.app.ui.navigation
 
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.shelly.app.ui.components.LocalDockInset
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
-import androidx.compose.ui.platform.LocalContext
-import android.Manifest
-import android.app.Activity
-import android.content.pm.PackageManager
-import android.os.Build
-import com.shelly.app.session.SessionKeeper
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
-import android.net.Uri
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.navArgument
+import com.shelly.app.R
 import com.shelly.app.data.SshTarget
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.di.vmFactory
-import androidx.navigation.navArgument
-import com.shelly.app.R
+import com.shelly.app.session.SessionKeeper
 import com.shelly.app.ui.components.BrandMark
 import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.connections.ConnectionsScreen
-import com.shelly.app.ui.library.*
 import com.shelly.app.ui.hosts.HostEditScreen
 import com.shelly.app.ui.hosts.HostsScreen
 import com.shelly.app.ui.keys.KeysScreen
+import com.shelly.app.ui.library.*
+import com.shelly.app.ui.ai.*
 import com.shelly.app.ui.settings.SettingsScreen
 import com.shelly.app.ui.settings.TerminalAppearanceScreen
 import com.shelly.app.ui.sftp.SftpScreen
@@ -62,9 +80,10 @@ import com.shelly.app.ui.theme.ShellColors
 private const val TerminalRoute = "terminal"
 private const val HostEditRoute = "host_edit?id={id}&address={address}&username={username}&port={port}"
 private const val WideBreakpointDp = 600
+private const val FilesRoute = "sftp?host={host}"
 private const val HistoryRoute = "history?host={host}"
 
-private enum class Tab(val route: String, val label: String, val icon: Int) {
+internal enum class Tab(val route: String, val label: String, val icon: Int) {
     Library("library", "Library", R.drawable.ic_nav_library),
     Connections("connections", "Connections", R.drawable.ic_nav_connections),
     Settings("settings", "Settings", R.drawable.ic_nav_settings),
@@ -72,11 +91,12 @@ private enum class Tab(val route: String, val label: String, val icon: Int) {
 
 private fun tabFor(route: String?): Tab? = when (route) {
     "library", "hosts", "keys", "snippets", "known_hosts", "recent_activity", HistoryRoute -> Tab.Library
-    "connections", "sftp" -> Tab.Connections
-    "settings", "terminal_appearance" -> Tab.Settings
+    "connections", FilesRoute -> Tab.Connections
+    "settings", "ai_settings", "terminal_appearance" -> Tab.Settings
     else -> null
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     val nav = rememberNavController()
@@ -88,7 +108,12 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
             SessionKeeper.update(appContext, emptyList())
         }
     })
+    val assistant: AssistantViewModel = viewModel(factory = vmFactory { AssistantViewModel(ServiceLocator.aiStore) })
     val tabs by terminal.tabs.collectAsStateWithLifecycle()
+    LaunchedEffect(tabs) { assistant.retainSessions(tabs) }
+    fun openAssistant() {
+        nav.navigate(if (assistant.config.model.isBlank()) "ai_settings" else "assistant") { launchSingleTop = true }
+    }
     val settings by repo.settings.collectAsStateWithLifecycle()
     val hosts by repo.hosts.collectAsStateWithLifecycle()
     val keys by repo.keys.collectAsStateWithLifecycle()
@@ -147,6 +172,10 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
         nav.navigate("host_edit?id=${id.orEmpty()}&address=$address&username=$username&port=${target?.port ?: 22}")
     }
 
+    fun openFiles(hostId: String?) {
+        nav.navigate(if (hostId == null) "sftp" else "sftp?host=${Uri.encode(hostId)}")
+    }
+
     fun openHosts() {
         val currentRoute = nav.currentDestination?.route
         if (currentRoute == "hosts") return
@@ -159,63 +188,99 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
         nav.navigate("hosts")
     }
 
+    DockScaffold(currentTab, tabs.size, wide, ::select) {
+        NavHost(
+            nav, startDestination = Tab.Connections.route, modifier = Modifier.weight(1f).fillMaxHeight(),
+            enterTransition = { enterForward(initialState.destination.route, targetState.destination.route) },
+            exitTransition = { exitForward(initialState.destination.route, targetState.destination.route) },
+            popEnterTransition = { enterBack(initialState.destination.route, targetState.destination.route) },
+            popExitTransition = { exitBack(initialState.destination.route, targetState.destination.route) },
+        ) {
+            composable(Tab.Connections.route) {
+                ConnectionsScreen(
+                    hosts, tabs, ::openHost, terminal::close, { editHost(target = it) }, ::openFiles, ::openHosts,
+                    onSnippets = { nav.navigate("snippets") }, onHistory = { nav.navigate("history") },
+                    onEdit = { editHost(id = it) }, onFavorite = repo::setFavorite,
+                )
+            }
+            composable(Tab.Library.route) {
+                LibraryScreen(hosts.size, keys.size, snippets.size, knownHosts.size, history.size,
+                    { nav.navigate("hosts") }, { nav.navigate("keys") }, { nav.navigate("snippets") },
+                    { nav.navigate("known_hosts") }, { nav.navigate("recent_activity") }, { nav.navigate("history") },
+                    if (assistant.config.enabled) ::openAssistant else null)
+            }
+            composable("hosts") {
+                HostsScreen(::openHost, ::openFiles, { editHost(id = it) }, { nav.navigate("history?host=${Uri.encode(it)}") }) { nav.popBackStack() }
+            }
+            composable(HistoryRoute, listOf(navArgument("host") { type = NavType.StringType; nullable = true; defaultValue = null })) { detail ->
+                HistoryScreen(repo, detail.arguments?.getString("host"), onSettings = { select(Tab.Settings) }) { nav.popBackStack() }
+            }
+            composable("keys") { KeysScreen { nav.popBackStack() } }
+            composable("snippets") { SnippetsScreen(repo) { nav.popBackStack() } }
+            composable("known_hosts") { KnownHostsScreen(repo) { nav.popBackStack() } }
+            composable("recent_activity") { RecentActivityScreen(hosts, ::openHost) { nav.popBackStack() } }
+            composable(FilesRoute, listOf(navArgument("host") { type = NavType.StringType; nullable = true; defaultValue = null })) { detail ->
+                SftpScreen(detail.arguments?.getString("host"), onHosts = ::openHosts, onBack = { nav.popBackStack() })
+            }
+            composable(Tab.Settings.route) {
+                val ai = assistant.config
+                SettingsScreen(enableBiometric, if (ai.enabled) ai.model.ifBlank { "Choose a model" } else "Off",
+                    { nav.navigate("ai_settings") }) { nav.navigate("terminal_appearance") }
+            }
+            composable("ai_settings") { AiSettingsScreen(assistant) { nav.popBackStack() } }
+            composable("assistant") {
+                if (assistant.config.enabled && assistant.config.model.isNotBlank()) {
+                    LibraryAssistant(assistant, { nav.navigate("ai_settings") }) { nav.popBackStack() }
+                } else {
+                    LaunchedEffect(Unit) { nav.popBackStack() }
+                }
+            }
+            composable("terminal_appearance") { TerminalAppearanceScreen(repo) { nav.popBackStack() } }
+            composable(TerminalRoute) { TerminalScreen(terminal, assistant, { nav.navigate("ai_settings") }, ::openFiles) { nav.popBackStack() } }
+            composable(HostEditRoute, listOf(
+                navArgument("id") { type = NavType.StringType; defaultValue = "" },
+                navArgument("address") { type = NavType.StringType; defaultValue = "" },
+                navArgument("username") { type = NavType.StringType; defaultValue = "" },
+                navArgument("port") { type = NavType.IntType; defaultValue = 22 },
+            )) { detail ->
+                val args = detail.arguments
+                val target = args?.getString("address")?.takeIf(String::isNotBlank)?.let { address ->
+                    SshTarget(address, args.getString("username")?.takeIf(String::isNotBlank), args.getInt("port", 22))
+                }
+                HostEditScreen(args?.getString("id")?.takeIf(String::isNotEmpty), target, onKeys = { nav.navigate("keys") }, onSaved = { id ->
+                    nav.popBackStack()
+                    if (target != null) openHost(id)
+                }) { nav.popBackStack() }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DockScaffold(
+    tab: Tab?, sessions: Int, wide: Boolean, select: (Tab) -> Unit,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val showDock = tab != null && !wide && !WindowInsets.isImeVisible
     Scaffold(
         modifier = Modifier.fillMaxSize(), containerColor = ShellColors.Ink, contentWindowInsets = WindowInsets(0),
-        bottomBar = { if (currentTab != null && !wide) ShellNavigationBar(currentTab.route, ::select) },
+        bottomBar = { if (tab != null && showDock) ShellDock(tab, sessions, false, select) },
     ) { padding ->
-        Row(
-            Modifier.padding(padding).consumeWindowInsets(padding)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .fillMaxSize(),
-        ) {
-            if (currentTab != null && wide) {
-                ShellNavigationRail(currentTab.route, ::select)
-                VerticalDivider(color = CardBorder)
-            }
-            NavHost(
-                nav, startDestination = Tab.Connections.route, modifier = Modifier.weight(1f).fillMaxHeight(),
-                enterTransition = { enterForward(initialState.destination.route, targetState.destination.route) },
-                exitTransition = { exitForward(initialState.destination.route, targetState.destination.route) },
-                popEnterTransition = { enterBack(initialState.destination.route, targetState.destination.route) },
-                popExitTransition = { exitBack(initialState.destination.route, targetState.destination.route) },
+        // Scaffold draws its bottom slot last. Keep the entire page underneath the rounded surface.
+        val bottom = when {
+            showDock -> padding.calculateBottomPadding()
+            tab != null && wide -> WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            else -> 0.dp
+        }
+        CompositionLocalProvider(LocalDockInset provides bottom) {
+            Row(
+                Modifier.fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .then(if (tab != null) Modifier.imePadding() else Modifier),
             ) {
-                composable(Tab.Connections.route) {
-                    ConnectionsScreen(hosts, terminal, ::openHost, { editHost(target = it) }, { nav.navigate("sftp") }, ::openHosts)
-                }
-                composable(Tab.Library.route) {
-                    LibraryScreen(hosts.size, keys.size, snippets.size, knownHosts.size, history.size,
-                        { nav.navigate("hosts") }, { nav.navigate("keys") }, { nav.navigate("snippets") },
-                        { nav.navigate("known_hosts") }, { nav.navigate("recent_activity") }, { nav.navigate("history") })
-                }
-                composable("hosts") {
-                    HostsScreen(::openHost, { editHost(id = it) }, { nav.navigate("history?host=${Uri.encode(it)}") }) { nav.popBackStack() }
-                }
-                composable(HistoryRoute, listOf(navArgument("host") { type = NavType.StringType; nullable = true; defaultValue = null })) { detail ->
-                    HistoryScreen(repo, detail.arguments?.getString("host"), onSettings = { select(Tab.Settings) }) { nav.popBackStack() }
-                }
-                composable("keys") { KeysScreen { nav.popBackStack() } }
-                composable("snippets") { SnippetsScreen(repo) { nav.popBackStack() } }
-                composable("known_hosts") { KnownHostsScreen(repo) { nav.popBackStack() } }
-                composable("recent_activity") { RecentActivityScreen(hosts, ::openHost) { nav.popBackStack() } }
-                composable("sftp") { SftpScreen(onHosts = ::openHosts, onBack = { nav.popBackStack() }) }
-                composable(Tab.Settings.route) { SettingsScreen(enableBiometric) { nav.navigate("terminal_appearance") } }
-                composable("terminal_appearance") { TerminalAppearanceScreen(repo) { nav.popBackStack() } }
-                composable(TerminalRoute) { TerminalScreen(terminal) { nav.popBackStack() } }
-                composable(HostEditRoute, listOf(
-                    navArgument("id") { type = NavType.StringType; defaultValue = "" },
-                    navArgument("address") { type = NavType.StringType; defaultValue = "" },
-                    navArgument("username") { type = NavType.StringType; defaultValue = "" },
-                    navArgument("port") { type = NavType.IntType; defaultValue = 22 },
-                )) { detail ->
-                    val args = detail.arguments
-                    val target = args?.getString("address")?.takeIf(String::isNotBlank)?.let { address ->
-                        SshTarget(address, args.getString("username")?.takeIf(String::isNotBlank), args.getInt("port", 22))
-                    }
-                    HostEditScreen(args?.getString("id")?.takeIf(String::isNotEmpty), target, onSaved = { id ->
-                        nav.popBackStack()
-                        if (target != null) openHost(id)
-                    }) { nav.popBackStack() }
-                }
+                if (tab != null && wide) ShellDock(tab, sessions, true, select)
+                content()
             }
         }
     }
@@ -225,9 +290,10 @@ private fun isTopLevel(route: String?) = Tab.entries.any { it.route == route }
 
 // Tabs switch immediately. Detail screens use a short directional transition.
 // The terminal hosts a WebView, so it swaps instantly instead of animating a heavy surface.
-private val FadeIn = tween<Float>(125, easing = LinearOutSlowInEasing)
-private val FadeOut = tween<Float>(90, easing = FastOutLinearInEasing)
-private val Slide = tween<androidx.compose.ui.unit.IntOffset>(145, easing = FastOutSlowInEasing)
+private val EaseOut = CubicBezierEasing(.23f, 1f, .32f, 1f)
+private val FadeIn = tween<Float>(125, easing = EaseOut)
+private val FadeOut = tween<Float>(90, easing = EaseOut)
+private val Slide = tween<androidx.compose.ui.unit.IntOffset>(145, easing = EaseOut)
 
 private fun swapsInstantly(from: String?, to: String?) =
     from == TerminalRoute || to == TerminalRoute || (isTopLevel(from) && isTopLevel(to))
@@ -252,53 +318,66 @@ private fun exitBack(from: String?, to: String?): ExitTransition = when {
     else -> fadeOut(FadeOut) + slideOutHorizontally(Slide) { it / 10 }
 }
 
+/** An inset dock on phones and a scrollable rail in short landscape windows. */
 @Composable
-private fun ShellNavigationBar(route: String?, select: (Tab) -> Unit) {
-    Column {
-        HorizontalDivider(color = CardBorder)
-        NavigationBar(containerColor = ShellColors.Surface, contentColor = ShellColors.TextLo, tonalElevation = 0.dp) {
-            Tab.entries.forEach { tab ->
-                val selected = tab.route == route
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { select(tab) },
-                    icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-                    label = { NavigationLabel(tab, selected) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = ShellColors.Accent, selectedTextColor = ShellColors.Accent,
-                        indicatorColor = ShellColors.AccentSurface,
-                        unselectedIconColor = ShellColors.TextLo, unselectedTextColor = ShellColors.TextLo,
-                    ),
-                )
+internal fun ShellDock(current: Tab, sessions: Int, wide: Boolean, select: (Tab) -> Unit) {
+    val insets = if (wide) {
+        Modifier.systemBarsPadding().padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+    } else {
+        Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    }
+    Box(insets.then(if (wide) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = RoundedCornerShape(34.dp), color = ShellColors.Surface,
+            border = BorderStroke(1.dp, CardBorder), shadowElevation = 6.dp,
+        ) {
+            val group = Modifier.selectableGroup().padding(6.dp)
+            if (wide) {
+                Column(
+                    group.width(100.dp).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    BrandMark(Modifier.padding(vertical = 10.dp), size = 36.dp)
+                    Tab.entries.forEach { tab ->
+                        DockItem(tab, current, sessions, Modifier.fillMaxWidth(), select)
+                    }
+                }
+            } else {
+                Row(group.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Tab.entries.forEach { tab ->
+                        DockItem(tab, current, sessions, Modifier.weight(if (tab == Tab.Connections) 1.28f else 1f), select)
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ShellNavigationRail(route: String?, select: (Tab) -> Unit) {
-    NavigationRail(
-        containerColor = ShellColors.Surface,
-        header = { BrandMark(Modifier.padding(vertical = 12.dp), size = 36.dp) },
+private fun DockItem(tab: Tab, current: Tab, sessions: Int, modifier: Modifier, select: (Tab) -> Unit) {
+    val selected = tab == current
+    val background by animateColorAsState(
+        if (selected) ShellColors.AccentSurface else Color.Transparent, tween(130, easing = EaseOut), label = "Tab surface",
+    )
+    val tint = if (selected) ShellColors.Accent else ShellColors.TextLo
+    Column(
+        modifier.clip(CircleShape).background(background)
+            .selectable(selected, role = Role.Tab, onClick = { select(tab) })
+            .heightIn(min = 56.dp).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {
-        Tab.entries.forEach { tab ->
-            val selected = tab.route == route
-            NavigationRailItem(
-                selected = selected,
-                onClick = { select(tab) },
-                icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-                label = { NavigationLabel(tab, selected) },
-                colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = ShellColors.Accent, selectedTextColor = ShellColors.Accent,
-                    indicatorColor = ShellColors.AccentSurface,
-                    unselectedIconColor = ShellColors.TextLo, unselectedTextColor = ShellColors.TextLo,
-                ),
-            )
+        BadgedBox(badge = {
+            if (tab == Tab.Connections && sessions > 0) {
+                Badge(Modifier.offset(x = 6.dp).semantics { contentDescription = if (sessions == 1) "1 open session" else "$sessions open sessions" },
+                    containerColor = ShellColors.Accent, contentColor = ShellColors.Ink) { Text(sessions.toString()) }
+            }
+        }) {
+            Icon(painterResource(tab.icon), null, Modifier.size(22.dp), tint = tint)
         }
+        Text(tab.label, color = tint, style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
-}
-
-@Composable
-private fun NavigationLabel(tab: Tab, selected: Boolean) {
-    Text(tab.label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
 }

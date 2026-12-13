@@ -1,23 +1,28 @@
 package com.shelly.app.ui.hosts
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,12 +37,13 @@ private const val DefaultGroup = "Ungrouped"
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HostsScreen(onConnect: (String) -> Unit, onEdit: (String?) -> Unit, onHistory: (String) -> Unit, onBack: () -> Unit) {
+fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: (String?) -> Unit, onHistory: (String) -> Unit, onBack: () -> Unit) {
     val repo = ServiceLocator.repo
     val vm: HostsViewModel = viewModel(factory = vmFactory { HostsViewModel(repo) })
     val all by repo.hosts.collectAsStateWithLifecycle()
     val groups by vm.grouped.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
+    val filter by vm.filter.collectAsStateWithLifecycle()
     var search by rememberSaveable { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     var recentFirst by rememberSaveable { mutableStateOf(false) }
@@ -48,19 +54,32 @@ fun HostsScreen(onConnect: (String) -> Unit, onEdit: (String?) -> Unit, onHistor
     // A single default group is just noise; only label groups when there is something to tell apart.
     val showGroupHeaders = groups.size > 1 || groups.keys.firstOrNull() != DefaultGroup
 
+    val requestFocus = remember { FocusRequester() }
+    fun closeSearch() {
+        search = false
+        vm.setQuery("")
+    }
+    BackHandler(search) { closeSearch() }
+    LaunchedEffect(search) { if (search) requestFocus.requestFocus() }
+
     ScreenScaffold(
         title = "Hosts",
         compact = true,
-        navigationIcon = { WorkspaceBack(onBack) },
+        navigationIcon = { WorkspaceBack { if (search) closeSearch() else onBack() } },
+        titleContent = if (search) {
+            { SearchField(query, vm::setQuery, "Name, group or tag", Modifier.focusRequester(requestFocus), compact = true) }
+        } else null,
         actions = {
-            IconButton({ search = !search; if (!search) vm.setQuery("") }) {
-                Icon(if (search) Icons.Rounded.Close else Icons.Rounded.Search, if (search) "Close search" else "Search hosts")
+            if (!search && all.isNotEmpty()) IconButton({ search = true }) {
+                Icon(Icons.Rounded.Search, "Search hosts")
             }
             Box {
                 IconButton({ sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort hosts") }
                 DropdownMenu(sortMenu, { sortMenu = false }) {
-                    DropdownMenuItem({ Text("Name") }, { recentFirst = false; sortMenu = false })
-                    DropdownMenuItem({ Text("Last connected") }, { recentFirst = true; sortMenu = false })
+                    DropdownMenuItem({ Text("Name") }, { recentFirst = false; sortMenu = false },
+                        trailingIcon = { if (!recentFirst) Icon(Icons.Rounded.Check, "Selected") })
+                    DropdownMenuItem({ Text("Last connected") }, { recentFirst = true; sortMenu = false },
+                        trailingIcon = { if (recentFirst) Icon(Icons.Rounded.Check, "Selected") })
                 }
             }
         },
@@ -68,7 +87,7 @@ fun HostsScreen(onConnect: (String) -> Unit, onEdit: (String?) -> Unit, onHistor
             if (all.isNotEmpty()) ShellFab("New host", Icons.Rounded.Add, { onEdit(null) }, expanded = fabExpanded)
         },
     ) {
-        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
+        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = LocalDockInset.current + 96.dp)) {
             if (all.isEmpty()) {
                 item {
                     EmptyState(
@@ -81,14 +100,18 @@ fun HostsScreen(onConnect: (String) -> Unit, onEdit: (String?) -> Unit, onHistor
                     }
                 }
             } else {
-                if (search || query.isNotBlank()) item {
-                    SearchField(
-                        query, vm::setQuery, "Search hosts, addresses or tags",
-                        Modifier.padding(horizontal = PageGutter).padding(top = 4.dp),
-                    )
-                }
-                if (query.isBlank()) {
-                    item { HostSummary(all.size, all.count { it.online }) }
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                            .padding(horizontal = PageGutter, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        HostFilter.entries.forEach { option ->
+                            FilterChip(filter == option, { vm.filter.value = option },
+                                { Text("${option.label}  ${all.count(option.matches)}") },
+                                shape = androidx.compose.foundation.shape.CircleShape)
+                        }
+                    }
                 }
                 groups.forEach { (group, hosts) ->
                     if (showGroupHeaders) {
@@ -112,8 +135,8 @@ fun HostsScreen(onConnect: (String) -> Unit, onEdit: (String?) -> Unit, onHistor
                     val sorted = hosts.sortedWith(compareByDescending<Host> { it.favorite }.then(order))
                     items(sorted, key = { it.id }) { host ->
                         HostCard(
-                            host, { onConnect(host.id) }, { onEdit(host.id) }, { deleteHost = host },
-                            onHistory = { onHistory(host.id) },
+                            host, { onConnect(host.id) }, { onEdit(host.id) }, onDelete = { deleteHost = host },
+                            onHistory = { onHistory(host.id) }, onFiles = { onFiles(host.id) },
                             onFavorite = {
                                 runCatching { vm.setFavorite(host.id, !host.favorite) }
                                     .onFailure { error = it.message ?: "Could not update the host." }
@@ -126,9 +149,11 @@ fun HostsScreen(onConnect: (String) -> Unit, onEdit: (String?) -> Unit, onHistor
                         )
                     }
                 }
-                if (groups.isEmpty() && query.isNotBlank()) {
+                if (groups.isEmpty() && (query.isNotBlank() || filter != HostFilter.All)) {
                     item {
-                        EmptyState(Icons.Rounded.SearchOff, "No matching hosts", "Try a different name, address, or tag.")
+                        EmptyState(Icons.Rounded.SearchOff, "No matching hosts", "Try a different search or filter.") {
+                            TextButton({ closeSearch(); vm.filter.value = HostFilter.All }) { Text("Show all hosts") }
+                        }
                     }
                 }
             }
@@ -154,26 +179,11 @@ fun HostsScreen(onConnect: (String) -> Unit, onEdit: (String?) -> Unit, onHistor
 }
 
 @Composable
-private fun HostSummary(saved: Int, connected: Int) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = PageGutter + 4.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (connected > 0) StatusDot(true)
-        val hosts = if (saved == 1) "1 host" else "$saved hosts"
-        Text(
-            if (connected > 0) "$hosts · $connected connected" else hosts,
-            color = ShellColors.TextLo, style = MaterialTheme.typography.labelLarge,
-        )
-    }
-}
-
-@Composable
 private fun HostCard(
     host: Host,
     onConnect: () -> Unit,
     onEdit: () -> Unit,
+    onFiles: () -> Unit,
     onDelete: () -> Unit,
     onFavorite: () -> Unit,
     onDuplicate: () -> Unit,
@@ -204,6 +214,8 @@ private fun HostCard(
                 IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("Connect") }, { menu = false; onConnect() }, leadingIcon = { Icon(Icons.Rounded.Terminal, null) })
+                    DropdownMenuItem({ Text("Browse files") }, { menu = false; onFiles() },
+                        leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) })
                     DropdownMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onFavorite() },
                         leadingIcon = { Icon(if (host.favorite) Icons.Rounded.PushPin else Icons.Outlined.PushPin, null,
                             tint = if (host.favorite) ShellColors.Amber else LocalContentColor.current) })

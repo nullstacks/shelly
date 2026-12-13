@@ -1,0 +1,307 @@
+package com.shelly.app
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.*
+import com.shelly.app.data.AiConfig
+import com.shelly.app.ui.ai.*
+import com.shelly.app.ui.navigation.DockScaffold
+import kotlinx.coroutines.*
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.json.JSONObject
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.shelly.app.data.Host
+import com.shelly.app.data.LocalShellStore
+import com.shelly.app.data.OsType
+import com.shelly.app.di.ServiceLocator
+import com.shelly.app.ui.connections.ConnectionsScreen
+import com.shelly.app.ui.navigation.AppNav
+import com.shelly.app.ui.navigation.Tab
+import com.shelly.app.ui.terminal.TerminalStatus
+import com.shelly.app.ui.terminal.TerminalTab
+import com.shelly.app.ui.theme.ShellyTheme
+import org.junit.Assert.assertEquals
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w390dp-h844dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class WorkspaceTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    // Robolectric replaces the application and preferences between tests, but Kotlin objects survive.
+    @After fun releaseRepository() {
+        ServiceLocator::class.java.getDeclaredField("repo").apply { isAccessible = true }.set(null, null)
+    }
+
+    private fun launchApp() {
+        ServiceLocator.initialize(compose.activity)
+        compose.setContent {
+            val settings by ServiceLocator.repo.settings.collectAsState()
+            ShellyTheme(settings.accent) { AppNav {} }
+        }
+    }
+
+    @Test fun navigateAndPersistAccent() {
+        launchApp()
+        compose.onNodeWithText("Quick connect").assertIsDisplayed()
+        capture("welcome")
+        compose.onNodeWithText("Library").performClick()
+        compose.onNodeWithText("Known hosts").assertIsDisplayed()
+        capture("library")
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithContentDescription("Mint").performClick().assertIsSelected()
+        assertEquals("Mint", LocalShellStore(compose.activity).settings().accent)
+        capture("settings")
+    }
+
+    @Test @Config(qualifiers = "w840dp-h680dp-land-xhdpi")
+    fun tabletRailSwitchesSections() {
+        launchApp()
+        capture("tablet")
+        compose.onNodeWithText("Library").performClick()
+        compose.onNodeWithText("SSH keys").assertIsDisplayed()
+        compose.onNodeWithText("Connections").performClick()
+        compose.onNodeWithText("Quick connect").assertIsDisplayed()
+    }
+
+    @Test fun setupKeepsHostDraftAcrossKeyManagement() {
+        launchApp()
+        compose.onNode(hasSetTextAction()).performTextInput("ssh alex@box.test -p 2222")
+        compose.onNodeWithContentDescription("Set up host").performClick()
+        compose.onNodeWithText("2222").assertExists()
+        compose.onNodeWithText("Add an SSH key").performScrollTo().performClick()
+        compose.onNodeWithText("Add key").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("alex").assertExists()
+        compose.onNodeWithText("2222").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun narrowScreenShowsFiltersAndSearchMatchesGroup() {
+        LocalShellStore(compose.activity).saveHosts(listOf(
+            Host("host1", "Database", "db.test", group = "Staging", favorite = true, tags = listOf("postgres")),
+            Host("host2", "Home lab", "pi.test", group = "Personal"),
+        ))
+        launchApp()
+        capture("narrow")
+        compose.onNodeWithText("Hosts").performClick()
+        capture("hosts")
+        compose.onNodeWithText("Pinned", substring = true).performClick()
+        compose.onNodeWithText("Database").assertIsDisplayed()
+        compose.onNodeWithText("Home lab").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Search hosts").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("staging")
+        compose.onNodeWithText("Database").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextReplacement("postgres")
+        compose.onNodeWithText("Database").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextReplacement("personal")
+        compose.onNodeWithText("Show all hosts").performClick()
+        compose.onNodeWithText("Home lab").assertIsDisplayed()
+    }
+
+    @Test fun invalidTargetStaysOnConnections() {
+        launchApp()
+        compose.onNode(hasSetTextAction()).performTextInput("ssh user@box -p 70000")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.onNodeWithText("Enter user@host", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Clear connection input").performClick()
+        compose.onNodeWithText("Quick connect").assertIsDisplayed()
+    }
+
+    @Test fun hostActionsAndDisconnectConfirmation() {
+        val hosts = listOf(
+            Host("1", "Dev box", "dev.example.org", username = "alex", online = true),
+            Host("2", "Production", "192.0.2.16", username = "deploy", favorite = true, os = OsType.UBUNTU),
+            Host("3", "Home lab", "pi.local", username = "pi", os = OsType.RASPI, lastConnected = "Today"),
+        )
+        val tab = TerminalTab("1").apply { status(TerminalStatus(connected = true, connecting = false)) }
+        var opened: String? = null
+        var files: String? = null
+        var closed: String? = null
+        compose.setContent {
+            ShellyTheme {
+                DockScaffold(Tab.Connections, 1, false, {}) {
+                    Box(Modifier.weight(1f)) {
+                        ConnectionsScreen(hosts, listOf(tab), { opened = it }, { closed = it }, {}, { files = it },
+                            {}, {}, {}, {}, { _, _ -> })
+                    }
+                }
+            }
+        }
+        capture("connections")
+        compose.onNode(hasSetTextAction()).performTextInput("Production")
+        compose.onNodeWithText("Saved matches").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performImeAction()
+        assertEquals("2", opened)
+        compose.onNodeWithText("Open sessions").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Options for Production").performClick()
+        compose.onNodeWithText("Browse files").performClick()
+        assertEquals("2", files)
+        compose.onNodeWithContentDescription("Close session for Dev box").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(null, closed)
+        compose.onNodeWithContentDescription("Close session for Dev box").performClick()
+        compose.onNodeWithText("Disconnect").performClick()
+        assertEquals("1", closed)
+    }
+
+    @Test fun assistantSetupDiscoveryAndChat() {
+        MockWebServer().use { server ->
+            launchApp()
+            compose.onNodeWithText("Library").performClick()
+            compose.onNodeWithText("AI Assistant").assertDoesNotExist()
+            compose.onNodeWithText("Settings").performClick()
+            compose.onNodeWithText("AI Assistant").performClick()
+            compose.onNodeWithText("Enable AI Assistant").performClick()
+            compose.onNodeWithText("API base URL").performTextReplacement(server.url("/v1").toString())
+            server.enqueue(MockResponse().setBody("""{"data":[{"id":"shelly-test"},{"id":"second"}]}"""))
+            compose.onNodeWithText("Fetch models").performScrollTo().performClick()
+            awaitText("shelly-test")
+            compose.onNodeWithText("shelly-test").performClick()
+            assertEquals("/v1/models", server.takeRequest().path)
+            server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"OK"}}]}"""))
+            compose.onNodeWithText("Test connection").performScrollTo().performClick()
+            awaitText("Connected to shelly-test")
+            assertEquals("/v1/chat/completions", server.takeRequest().path)
+            compose.onNodeWithText("Save").performClick()
+            compose.onNodeWithText("Library").performClick()
+            compose.onNodeWithText("AI Assistant").performClick()
+            compose.onNodeWithText("How can I help?").assertIsDisplayed()
+            capture("assistant")
+            val answer = "Use **pwd** to print your working directory.\n```sh\npwd\n```"
+            server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":${JSONObject.quote(answer)}}}]}"""))
+            compose.onNode(hasSetTextAction()).performTextInput("Which directory am I in?")
+            compose.onNodeWithContentDescription("Send question").performClick()
+            awaitText("pwd")
+            compose.onNodeWithContentDescription("Copy code").assertExists()
+            compose.onNodeWithText("Insert").assertDoesNotExist()
+            val body = JSONObject(server.takeRequest().body.readUtf8())
+            assertEquals("shelly-test", body.getString("model"))
+            assertEquals(2, body.getJSONArray("messages").length())
+            capture("answer")
+            compose.onNodeWithText("Clear chat").performClick()
+            compose.onNodeWithText("Clear").performClick()
+            compose.onNodeWithText("How can I help?").assertExists()
+            compose.onNodeWithContentDescription("Assistant settings").performClick()
+            compose.onNodeWithText("Enable AI Assistant").performClick()
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("AI Assistant").assertDoesNotExist()
+            assertEquals(3, server.requestCount)
+        }
+    }
+
+    private fun awaitText(text: String) {
+        compose.waitUntil(15000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+    }
+
+    @Test fun settingsAndDockRemainAccessible() {
+        LocalShellStore(compose.activity).saveAi(AiConfig(enabled = true, model = "gpt-4o-mini"), null)
+        launchApp()
+        compose.onNodeWithText("Settings").performClick()
+        // Scrolling content extends under the pill and the final card can clear it.
+        val dock = compose.onNode(hasText("Settings") and hasClickAction()).getUnclippedBoundsInRoot()
+        val list = compose.onNode(hasScrollToIndexAction()).getUnclippedBoundsInRoot()
+        assertTrue(list.bottom > dock.top)
+        compose.onNodeWithText("AI Assistant").performClick()
+        compose.onNodeWithText("Test connection").assertIsDisplayed()
+        capture("provider")
+        // Scroll to the actual end. performScrollTo stops at the edge of the full viewport.
+        compose.onRoot().performTouchInput { swipeUp(startY = height * .82f, endY = height * .12f) }
+        compose.onNodeWithText("Clear conversations").assertIsDisplayed()
+        capture("bottom")
+        assertTrue(compose.onNodeWithText("Clear conversations").getUnclippedBoundsInRoot().bottom <= dock.top)
+    }
+
+    @Test fun attachmentsNeedReviewAndCommandsNeedConfirmation() {
+        val chat = Conversation(CoroutineScope(Dispatchers.Main.immediate)) { messages, receive ->
+            assertTrue(messages.last().text.contains("reviewed text"))
+            assertFalse(messages.last().text.contains("private text"))
+            receive("```sh\npwd\n```")
+        }
+        var inserted: String? = null
+        lateinit var returnOutput: (String) -> Unit
+        compose.setContent {
+            ShellyTheme {
+                androidx.compose.material3.Surface(color = com.shelly.app.ui.theme.ShellColors.Ink) {
+                    Chat(chat, "Dev box", { _, callback -> returnOutput = callback }, { inserted = it; true })
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Attach terminal output").performClick()
+        compose.onNodeWithText("Visible output").performClick()
+        // evaluateJavascript delivers output asynchronously, after the chooser is dismissed.
+        compose.runOnIdle { returnOutput("private text") }
+        compose.onNodeWithText("Review output").assertIsDisplayed()
+        compose.onNodeWithText("private text").performTextReplacement("reviewed text")
+        compose.onNodeWithText("Attach").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("What does this mean?")
+        compose.onNodeWithContentDescription("Send question").performClick()
+        compose.onNodeWithText("Insert").performClick()
+        assertEquals(null, inserted)
+        compose.onNodeWithText("Insert command").performClick()
+        assertEquals("pwd", inserted)
+    }
+
+    @Test fun credentialsAreEncryptedAndBoundToOneEndpoint() {
+        val secret = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val store = LocalShellStore(compose.activity) { secret }
+        val config = AiConfig(enabled = true, model = "local")
+        val other = config.copy(endpoint = "https://other.test/v1")
+        store.saveAi(config, "example-token")
+        val prefs = compose.activity.getSharedPreferences("shelly", 0)
+        assertFalse(prefs.all.values.any { it.toString().contains("example-token") })
+        assertEquals("example-token", store.aiKey(config.endpoint))
+        assertEquals("", store.aiKey(other.endpoint))
+        store.saveAi(config.copy(enabled = false), null)
+        assertEquals("", store.aiKey(config.endpoint))
+        store.saveAi(config, null)
+        assertEquals("example-token", store.aiKey(config.endpoint))
+        store.saveAi(other, null)
+        assertFalse(store.hasAiKey())
+        store.saveAi(other, "new-token")
+        store.saveAi(other, "")
+        assertFalse(store.hasAiKey())
+    }
+
+    @Test fun sessionIdentityAndDisableClearConversations() {
+        val store = LocalShellStore(compose.activity)
+        val vm = AssistantViewModel(store)
+        vm.enable(true)
+        val original = TerminalTab("same-host")
+        val replacement = TerminalTab("same-host")
+        val first = vm.conversation(original)
+        first.draft = "private"
+        assertEquals("", vm.conversation(replacement).draft)
+        vm.retainSessions(listOf(replacement))
+        assertEquals("", first.draft)
+        vm.conversation().draft = "standalone"
+        vm.enable(false)
+        assertEquals("", vm.conversation().draft)
+        assertFalse(store.aiConfig().enabled)
+    }
+
+    private fun capture(name: String) {
+        val directory = System.getenv("SHELLY_SCREENSHOTS") ?: return
+        compose.waitForIdle()
+        compose.runOnIdle {
+            val view = compose.activity.window.decorView
+            val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bitmap))
+            java.io.File(directory, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+}

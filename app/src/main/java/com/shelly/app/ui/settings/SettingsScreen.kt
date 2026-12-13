@@ -1,9 +1,14 @@
 package com.shelly.app.ui.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -11,6 +16,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shelly.app.BuildConfig
@@ -22,7 +31,7 @@ import com.shelly.app.ui.terminal.terminalPalette
 import com.shelly.app.ui.theme.*
 
 @Composable
-fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, onAppearance: () -> Unit) {
+fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStatus: String, onAssistant: () -> Unit, onAppearance: () -> Unit) {
     val repo = ServiceLocator.repo
     val settings by repo.settings.collectAsStateWithLifecycle()
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -33,7 +42,7 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, onAppe
     ConstrainedContent(Modifier.statusBarsPadding()) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(280.dp),
-            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 32.dp),
+            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = LocalDockInset.current + 32.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -41,10 +50,19 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, onAppe
                 WorkspaceTitle("Settings", mark = true, horizontalPadding = 0.dp)
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
+                AccentPicker(AppAccent.from(settings.accent)) { accent ->
+                    update { it.copy(accent = accent.name) }
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 WorkspaceRow(
                     "Terminal appearance", "${terminalPalette(settings.scheme).label} · ${terminalFont(settings.fontId).label}",
                     Icons.Rounded.Palette, onClick = onAppearance,
                 )
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                WorkspaceRow("AI Assistant", aiStatus, Icons.Rounded.AutoAwesome, tint = ShellColors.Lilac,
+                    onClick = onAssistant)
             }
             item {
                 Group("Security") {
@@ -134,3 +152,31 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun SettingDivider() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = CardBorder)
+
+@Composable
+private fun AccentPicker(current: AppAccent, onSelect: (AppAccent) -> Unit) {
+    SurfaceCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("App accent", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text(current.name, color = current.color, style = MaterialTheme.typography.labelLarge)
+            }
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween) {
+                AppAccent.entries.forEach { accent ->
+                    val selected = accent == current
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape)
+                            .semantics { contentDescription = accent.name }
+                            .selectable(selected, role = Role.RadioButton) { onSelect(accent) }
+                            .padding(2.dp)
+                            .then(if (selected) Modifier.border(2.dp, accent.color, CircleShape) else Modifier)
+                            .padding(5.dp).background(accent.color, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = ShellColors.Ink)
+                    }
+                }
+            }
+        }
+    }
+}

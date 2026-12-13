@@ -79,11 +79,17 @@ private enum class ModifiedWindow(val title: String, val chip: String, val milli
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
+fun SftpScreen(initialHostId: String?, onHosts: () -> Unit, onBack: () -> Unit) {
     val vm: SftpViewModel = viewModel(factory = vmFactory { SftpViewModel(ServiceLocator.repo, ServiceLocator.hostTrust::confirm) })
     val s by vm.state.collectAsStateWithLifecycle()
     val hosts by vm.hosts.collectAsStateWithLifecycle()
     val preview by vm.preview.collectAsStateWithLifecycle()
+    // Only initialize a fresh browser. A rotation must keep the current host and folder.
+    LaunchedEffect(initialHostId) {
+        if (initialHostId != null && vm.state.value.hostId == null && hosts.any { it.id == initialHostId }) {
+            vm.select(initialHostId)
+        }
+    }
     var hostMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -238,7 +244,7 @@ fun SftpScreen(onHosts: () -> Unit, onBack: () -> Unit) {
             onRefresh = { if (!busy && location != null) { pulled = true; vm.refresh() } },
             modifier = Modifier.fillMaxSize(),
         ) {
-        LazyColumn(Modifier.fillMaxSize().imePadding(), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
+        LazyColumn(Modifier.fillMaxSize().imePadding(), state = listState, contentPadding = PaddingValues(bottom = LocalDockInset.current + 96.dp)) {
             if (hosts.isEmpty()) {
                 item {
                     EmptyState(Icons.Rounded.FolderOpen, "Connect to a host",
@@ -664,7 +670,7 @@ private fun fileVisual(f: RemoteFile): Pair<ImageVector, Color> {
         "mp4", "mkv", "mov", "webm" -> Icons.Rounded.Movie to ShellColors.Lilac
         "mp3", "wav", "flac", "ogg" -> Icons.Rounded.AudioFile to ShellColors.Lilac
         "pem", "key", "pub", "crt" -> Icons.Rounded.VpnKey to ShellColors.Lilac
-        "log", "md", "txt", "pdf" -> Icons.Rounded.Description to ShellColors.Accent
+        "log", "md", "txt", "pdf" -> Icons.Rounded.Description to ShellColors.Sky
         else -> Icons.Rounded.Description to ShellColors.TextLo
     }
 }

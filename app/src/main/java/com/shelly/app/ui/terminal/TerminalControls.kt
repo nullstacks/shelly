@@ -12,15 +12,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FormatSize
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DataObject
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardHide
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +54,7 @@ internal fun TerminalActions(
     fontSize: Float,
     onFontSize: (Float) -> Unit,
     onPaste: () -> Unit,
+    onFiles: () -> Unit,
     onSnippets: () -> Unit,
     hasHistory: Boolean,
     onHistory: () -> Unit,
@@ -86,6 +88,11 @@ internal fun TerminalActions(
                 leadingIcon = { Icon(Icons.Rounded.ContentPaste, null) },
                 enabled = connected,
                 onClick = { expanded = false; onPaste() },
+            )
+            DropdownMenuItem(
+                text = { Text("Browse files") },
+                leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
+                onClick = { expanded = false; onFiles() },
             )
             if (hasSnippets) {
                 DropdownMenuItem(

@@ -192,6 +192,20 @@
     });
   };
 
+  window.shellyReadOutput = selected => {
+    if (selected) return terminal.getSelection().slice(0, 12000);
+    const buffer = terminal.buffer.active;
+    const first = buffer.viewportY;
+    let text = '';
+    for (let row = first; row < first + terminal.rows; row++) {
+      const line = buffer.getLine(row);
+      if (!line) break;
+      if (row > first && !line.isWrapped) text += '\n';
+      text += line.translateToString(true);
+    }
+    return text.trimEnd().slice(-12000);
+  };
+
   window.shellyFocus = () => terminal.focus();
   window.shellyPaste = text => {
     takeModifier();

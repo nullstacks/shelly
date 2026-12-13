@@ -212,6 +212,18 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         if (ready.isCompleted) view?.evaluateJavascript("shellyKey(${JSONObject.quote(label)})", null)
     }
 
+    /** Read a snapshot only after a user chooses the attachment source. */
+    fun readOutput(selected: Boolean, receive: (String) -> Unit) {
+        val terminal = view ?: return
+        if (!active || !configured.isCompleted) return
+        terminal.evaluateJavascript("shellyReadOutput($selected)") { result ->
+            if (active && terminal === view) {
+                val text = runCatching { org.json.JSONTokener(result).nextValue() as? String }.getOrNull()
+                receive(text.orEmpty())
+            }
+        }
+    }
+
     fun paste(text: String): Boolean {
         val terminal = view ?: return false
         if (!active || !configured.isCompleted) return false

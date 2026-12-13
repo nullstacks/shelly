@@ -85,7 +85,7 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                 "Keep a command handy so you can copy it or run it from a terminal session.",
                 Modifier.align(Alignment.Center).padding(bottom = 64.dp))
         } else {
-            LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = 100.dp),
+            LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = LocalDockInset.current + 100.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (searching) item { SearchField(query, { query = it }, "Search snippets") }
                 if (shown.isEmpty()) item {
@@ -186,7 +186,7 @@ fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
             WorkspaceEmpty(Icons.Rounded.Fingerprint, "No trusted fingerprints",
                 "Fingerprints appear here after you verify a server for the first time.", Modifier.align(Alignment.Center))
         } else {
-            LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = 20.dp),
+            LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = LocalDockInset.current + 20.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 items(known, key = KnownHost::endpoint) { host ->
                     SurfaceCard {
@@ -236,7 +236,7 @@ fun RecentActivityScreen(hosts: List<Host>, onConnect: (String) -> Unit, onBack:
             WorkspaceEmpty(Icons.Rounded.History, "No connections yet",
                 "Your saved hosts will appear here after you connect.", Modifier.align(Alignment.Center))
         } else {
-            LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = 20.dp),
+            LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = LocalDockInset.current + 20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(recent, key = Host::id) { host ->
                     WorkspaceRow(host.label, "Last connected ${host.lastConnected}", Icons.Rounded.History) { onConnect(host.id) }

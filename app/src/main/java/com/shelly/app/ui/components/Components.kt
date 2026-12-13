@@ -3,6 +3,7 @@ package com.shelly.app.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -14,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -36,7 +40,10 @@ import com.shelly.app.R
 import com.shelly.app.data.OsType
 import com.shelly.app.ui.theme.*
 
-val CardBorder = ShellColors.Outline.copy(alpha = .78f)
+/** Reserved at the end of scrolling content, never around the viewport. */
+val LocalDockInset = compositionLocalOf { 0.dp }
+
+val CardBorder = ShellColors.Outline.copy(alpha = .62f)
 
 // region Status & identity
 
@@ -144,18 +151,21 @@ fun ScreenScaffold(
                 MediumTopAppBar(title = heading, navigationIcon = navigationIcon, actions = actions, colors = colors, scrollBehavior = scroll)
             }
         },
+        // This empty slot positions the FAB and snackbar above the floating navigation.
+        bottomBar = { Spacer(Modifier.height(LocalDockInset.current)) },
         floatingActionButton = floatingActionButton,
         snackbarHost = snackbarHost,
     ) { padding ->
-        ConstrainedContent(Modifier.padding(padding).consumeWindowInsets(padding), content)
+        val top = PaddingValues(top = padding.calculateTopPadding())
+        ConstrainedContent(Modifier.padding(top).consumeWindowInsets(top), content)
     }
 }
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, topPadding: Dp = 20.dp, bottomPadding: Dp = 8.dp) {
     Text(
-        text, modifier.padding(top = topPadding, bottom = bottomPadding).semantics { heading() }, color = ShellColors.TextLo,
-        style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        text, modifier.padding(top = topPadding, bottom = bottomPadding).semantics { heading() }, color = ShellColors.TextHi,
+        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -172,7 +182,11 @@ fun SurfaceCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.
 
 @Composable
 fun PrimaryAction(label: String, icon: ImageVector, onClick: () -> Unit, enabled: Boolean = true) {
-    Button(onClick, enabled = enabled, shape = ControlShape, contentPadding = ActionPadding) {
+    val interaction = remember { MutableInteractionSource() }
+    Button(
+        onClick, Modifier.pressFeedback(interaction), enabled = enabled, shape = CircleShape,
+        contentPadding = ActionPadding, interactionSource = interaction,
+    ) {
         Icon(icon, null, Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(label)
@@ -186,6 +200,7 @@ fun ShellFab(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Mo
         onClick = onClick,
         modifier = modifier,
         expanded = expanded,
+        shape = CircleShape,
         containerColor = ShellColors.Accent,
         contentColor = ShellColors.Ink,
         icon = { Icon(icon, contentDescription = if (expanded) null else label) },
@@ -295,7 +310,7 @@ fun SwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (icon != null) IconTile(icon, if (enabled) ShellColors.Accent else ShellColors.Offline)
+        if (icon != null) Icon(icon, null, Modifier.size(22.dp), tint = if (enabled) ShellColors.Accent else ShellColors.Offline)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = if (enabled) ShellColors.TextHi else ShellColors.TextLo)
             if (subtitle != null) Text(subtitle, color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)

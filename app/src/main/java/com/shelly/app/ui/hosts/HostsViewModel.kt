@@ -6,11 +6,18 @@ import com.shelly.app.data.Host
 import com.shelly.app.data.ShellRepository
 import kotlinx.coroutines.flow.*
 
+enum class HostFilter(val label: String, val matches: (Host) -> Boolean) {
+    All("All", { true }), Pinned("Pinned", Host::favorite), Connected("Connected", Host::online)
+}
+
 class HostsViewModel(private val repo: ShellRepository) : ViewModel() {
     val query = MutableStateFlow("")
-    val grouped: StateFlow<Map<String, List<Host>>> = combine(repo.hosts, query) { hosts, q ->
+    val filter = MutableStateFlow(HostFilter.All)
+    val grouped: StateFlow<Map<String, List<Host>>> = combine(repo.hosts, query, filter) { hosts, input, selected ->
+        val q = input.trim()
         hosts.filter { h ->
-            q.isBlank() || h.label.contains(q, true) || h.address.contains(q, true) || h.tags.any { it.contains(q, true) }
+            selected.matches(h) && (q.isEmpty() || h.label.contains(q, true) || h.endpoint.contains(q, true) ||
+                h.group.contains(q, true) || h.tags.any { it.contains(q, true) })
         }.groupBy { it.group }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 

@@ -1,83 +1,75 @@
 package com.shelly.app.ui.connections
 
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import android.os.SystemClock
-import kotlinx.coroutines.delay
 import com.shelly.app.R
 import com.shelly.app.data.Host
 import com.shelly.app.data.SshTarget
 import com.shelly.app.data.parseSshTarget
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.terminal.TerminalStatus
-import com.shelly.app.ui.terminal.TerminalViewModel
+import com.shelly.app.ui.terminal.TerminalTab
 import com.shelly.app.ui.theme.*
+import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConnectionsScreen(
     hosts: List<Host>,
-    terminal: TerminalViewModel,
+    tabs: List<TerminalTab>,
     onConnect: (String) -> Unit,
+    onClose: (String) -> Unit,
     onConfigure: (SshTarget?) -> Unit,
-    onFiles: () -> Unit,
+    onFiles: (String?) -> Unit,
     onHosts: () -> Unit,
+    onSnippets: () -> Unit,
+    onHistory: () -> Unit,
+    onEdit: (String) -> Unit,
+    onFavorite: (String, Boolean) -> Unit,
 ) {
-    val tabs by terminal.tabs.collectAsStateWithLifecycle()
-    val hostsById = remember(hosts) { hosts.associateBy(Host::id) }
     var input by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf(false) }
+    var closing by remember { mutableStateOf<Host?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
     val query = input.trim()
     val target = remember(query) { parseSshTarget(query) }
-    val sshCommand = query.startsWith("ssh", ignoreCase = true) && query.getOrNull(3)?.isWhitespace() == true
-    val endpointInput = sshCommand ||
-        query.startsWith("ssh://", ignoreCase = true) || '@' in query || ':' in query
-    val matches = remember(hosts, query, target, endpointInput) {
-        if (query.isEmpty()) return@remember emptyList()
-        val exact = hosts.filter { it.label.equals(query, ignoreCase = true) }
-        when {
-            exact.isNotEmpty() -> exact
-            endpointInput && target != null -> hosts.filter(target::matches)
-            else -> hosts.filter {
-                it.label.contains(query, true) || it.address.contains(query, true) || it.endpoint.contains(query, true)
-            }
-        }
+    val matches = remember(hosts, query) { matchingHosts(hosts, query, target) }
+    val byId = remember(hosts) { hosts.associateBy(Host::id) }
+    val available = remember(hosts, tabs) {
+        val open = tabs.mapTo(hashSetOf()) { it.id }
+        hosts.filterNot { it.id in open }
     }
-    val pinned = remember(hosts) { hosts.filter(Host::favorite).sortedBy { it.label.lowercase() } }
-    // Pinned hosts already have their own section, so recents skip them.
-    val recent = remember(hosts) {
-        hosts.filter { it.lastConnected != null && !it.favorite }.sortedByDescending(Host::lastConnectedAt).take(5)
-    }
-    val invalidTarget = submitted && matches.isEmpty() && target == null
-    val hint = when {
-        invalidTarget -> "Enter user@host, host:port, or ssh user@host -p 22."
-        submitted && matches.size > 1 -> "Choose a saved host from the results."
-        query.isEmpty() -> "For example, ssh user@host -p 22"
-        else -> null
+    val pinned = remember(available) { available.filter(Host::favorite).sortedBy { it.label.lowercase() } }
+    val recent = remember(available) {
+        available.filterNot(Host::favorite).sortedWith(
+            compareByDescending(Host::lastConnectedAt).thenBy { it.label.lowercase() },
+        ).take(5)
     }
 
     fun updateInput(value: String) {
@@ -85,133 +77,203 @@ fun ConnectionsScreen(
         submitted = false
     }
 
+    // Return to the session list when leaving a search for a shell or host setup.
+    fun openMatch(id: String) {
+        updateInput("")
+        focus.clearFocus()
+        onConnect(id)
+    }
+
+    fun configureTarget(target: SshTarget) {
+        updateInput("")
+        focus.clearFocus()
+        onConfigure(target)
+    }
+
     fun connect() {
         focus.clearFocus()
         submitted = true
         when {
-            matches.size == 1 -> onConnect(matches.first().id)
-            matches.isEmpty() && target != null -> onConfigure(target)
+            matches.size == 1 -> openMatch(matches.first().id)
+            matches.isEmpty() && target != null -> configureTarget(target)
+        }
+    }
+
+    BackHandler(input.isNotEmpty()) { updateInput(""); focus.clearFocus() }
+
+    fun LazyGridScope.hostRows(title: String, rows: List<Host>) {
+        if (rows.isEmpty()) return
+        item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel(title, topPadding = 10.dp, bottomPadding = 0.dp) }
+        items(rows, key = { "host-${it.id}" }) { host ->
+            ConnectionRow(host, { openMatch(host.id) }, { onFiles(host.id) }, { onEdit(host.id) }) {
+                runCatching { onFavorite(host.id, !host.favorite) }
+                    .onFailure { error = it.message ?: "Could not update the host." }
+            }
         }
     }
 
     ConstrainedContent(Modifier.statusBarsPadding().imePadding()) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 280.dp),
-            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 24.dp),
+            columns = GridCells.Adaptive(280.dp),
+            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = LocalDockInset.current + 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item(span = { GridItemSpan(maxLineSpan) }) { ConnectionHeading { onConfigure(null) } }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                WorkspaceTitle("Connections", mark = true, horizontalPadding = 0.dp)
+                QuickConnect(
+                    input, ::updateInput,
+                    action = if (matches.isEmpty() && target != null) "Set up host" else "Connect",
+                    error = when {
+                        !submitted -> null
+                        matches.isEmpty() && target == null -> "Enter user@host, host:port or ssh user@host -p 22."
+                        matches.size > 1 -> "Choose a saved host below."
+                        else -> null
+                    },
+                    connect = ::connect,
+                )
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                SurfaceCard {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Quick connect", style = MaterialTheme.typography.titleMedium)
-                        ShellTextField(
-                            input, ::updateInput, "Search or enter user@host",
-                            leadingIcon = ImageVector.vectorResource(R.drawable.ic_nav_connections),
-                            trailingIcon = {
-                                if (input.isNotEmpty()) IconButton({ updateInput("") }) {
-                                    Icon(Icons.Rounded.Close, "Clear connection input")
-                                }
-                            },
-                            isError = invalidTarget,
-                            supportingText = hint,
-                            monospace = true,
-                            keyboardOptions = KeyboardOptions(
-                                autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Go,
-                            ),
-                            keyboardActions = KeyboardActions(onGo = { if (query.isNotEmpty()) connect() }),
-                        )
-                        FlowRow(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            OutlinedButton(onClick = { onConfigure(null) }, shape = ControlShape) {
-                                Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("New host")
-                            }
-                            val action = if (target != null && matches.isEmpty()) "Set up host" else "Connect"
-                            PrimaryAction(action, Icons.Rounded.Link, ::connect, enabled = query.isNotEmpty())
-                        }
+            if (query.isNotEmpty()) {
+                hostRows("Saved matches", matches)
+                if (matches.isEmpty() && target != null) item(span = { GridItemSpan(maxLineSpan) }) {
+                    WorkspaceRow("Set up host", target.displayName(), Icons.Rounded.Add, onClick = { configureTarget(target) })
+                }
+            } else {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Shortcut("Hosts", Icons.Rounded.Dns, ShellColors.Sky, onHosts)
+                        Shortcut("Files", Icons.Rounded.FolderOpen, ShellColors.Amber) { onFiles(null) }
+                        Shortcut("Snippets", Icons.Rounded.DataObject, ShellColors.Lilac, onSnippets)
+                        Shortcut("History", Icons.Rounded.History, ShellColors.Online, onHistory)
                     }
                 }
+                if (tabs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    SectionLabel("Open sessions", topPadding = 10.dp, bottomPadding = 0.dp)
+                }
+                items(tabs, key = { "session-${it.id}" }) { tab ->
+                    val status by tab.status.collectAsStateWithLifecycle()
+                    byId[tab.id]?.let { host ->
+                        SessionCard(host, status, { onConnect(tab.id) }, { onFiles(tab.id) }, { closing = host })
+                    }
+                }
+                if (hosts.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    GetStarted { onConfigure(null) }
+                }
+                hostRows("Pinned", pinned)
+                hostRows(if (recent.all { it.lastConnected != null }) "Recent hosts" else "Saved hosts", recent)
+                if (available.size > pinned.size + recent.size) item(span = { GridItemSpan(maxLineSpan) }) {
+                    TextButton(onClick = onHosts) { Text("View all hosts (${hosts.size})") }
+                }
             }
+        }
+    }
+    closing?.let { host ->
+        AlertDialog(
+            onDismissRequest = { closing = null },
+            title = { Text("Close ${host.label}?") },
+            text = { Text("This will disconnect the shell. Running commands may stop.") },
+            confirmButton = { TextButton({ closing = null; onClose(host.id) }) { Text("Disconnect", color = ShellColors.Danger) } },
+            dismissButton = { TextButton({ closing = null }) { Text("Cancel") } },
+        )
+    }
+    error?.let { message ->
+        AlertDialog(onDismissRequest = { error = null }, text = { Text(message) },
+            confirmButton = { TextButton({ error = null }) { Text("OK") } })
+    }
+}
 
-            if (matches.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Saved matches", bottomPadding = 0.dp) }
-                items(matches, key = { "match-${it.id}" }) { host ->
-                    ConnectionRow(host) { onConnect(host.id) }
-                }
-            }
-            if (tabs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Open sessions", bottomPadding = 0.dp) }
-            items(tabs, key = { "session-${it.id}" }) { tab ->
-                val status by tab.status.collectAsStateWithLifecycle()
-                val host = hostsById[tab.id]
-                if (host != null) SessionCard(host, status, { onConnect(tab.id) }, { terminal.close(tab.id) })
-            }
+private fun SshTarget.displayName() = buildString {
+    if (username != null) append("$username@")
+    append(if (':' in address) "[$address]" else address)
+    append(":$port")
+}
 
-            if (query.isEmpty()) {
-                if (hosts.isEmpty() && tabs.isEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) { GetStarted { onConfigure(null) } }
-                }
-                if (pinned.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Pinned", bottomPadding = 0.dp) }
-                items(pinned, key = { "pinned-${it.id}" }) { host ->
-                    ConnectionRow(host) { onConnect(host.id) }
-                }
-                if (recent.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Recent hosts", bottomPadding = 0.dp) }
-                items(recent, key = { "recent-${it.id}" }) { host ->
-                    ConnectionRow(host) { onConnect(host.id) }
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Connection tools", bottomPadding = 0.dp) }
-                item {
-                    WorkspaceRow("SFTP file browser", "Browse, upload, and download files", Icons.Rounded.FolderOpen,
-                        tint = ShellColors.Amber, onClick = onFiles)
-                }
-                if (hosts.isNotEmpty()) item {
-                    WorkspaceRow("Saved hosts", "Browse your server list", Icons.Rounded.Dns,
-                        onClick = onHosts)
-                }
+internal fun matchingHosts(hosts: List<Host>, query: String, target: SshTarget?): List<Host> {
+    if (query.isEmpty()) return emptyList()
+    val exact = hosts.filter { it.label.equals(query, ignoreCase = true) }
+    if (exact.isNotEmpty()) return exact
+    if ('@' in query || ':' in query || query.startsWith("ssh ", true)) {
+        return if (target != null) hosts.filter(target::matches) else emptyList()
+    }
+    return hosts.filter { it.label.contains(query, true) || it.address.contains(query, true) || it.endpoint.contains(query, true) }
+}
+
+@Composable
+private fun ConnectionHeading(onNew: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp)) {
+        val compact = maxWidth < 330.dp * LocalDensity.current.fontScale
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Connections", Modifier.weight(1f).semantics { heading() },
+                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
+            if (compact) {
+                FilledIconButton(onNew) { Icon(Icons.Rounded.Add, "New host") }
+            } else {
+                PrimaryAction("New host", Icons.Rounded.Add, onNew)
             }
         }
     }
 }
 
 @Composable
-private fun ConnectionRow(host: Host, onOpen: () -> Unit) {
+private fun RowScope.Shortcut(label: String, icon: ImageVector, color: Color, action: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        Modifier.weight(1f).pressFeedback(interaction).clip(ControlShape)
+            .clickable(interactionSource = interaction, indication = ripple(), onClick = action).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Box(Modifier.size(46.dp).background(color.copy(alpha = .13f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(23.dp), tint = color)
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = ShellColors.TextHi)
+    }
+}
+
+@Composable
+private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, onEdit: () -> Unit, onPin: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     Surface(
         onOpen, Modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
         border = BorderStroke(1.dp, CardBorder),
     ) {
         Row(
-            Modifier.heightIn(min = 65.dp).padding(horizontal = 13.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.heightIn(min = 72.dp).padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            OsAvatar(host.os, 38.dp, host.online)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            OsAvatar(host.os, 42.dp, host.online)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(host.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(host.endpoint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
                     color = ShellColors.TextLo, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
+            Box {
+                IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem({ Text("Browse files") }, { menu = false; onFiles() },
+                        leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) })
+                    DropdownMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onPin() },
+                        leadingIcon = { Icon(if (host.favorite) Icons.Rounded.PushPin else Icons.Outlined.PushPin, null) })
+                    DropdownMenuItem({ Text("Edit host") }, { menu = false; onEdit() },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, null) })
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SessionCard(host: Host, status: TerminalStatus, onOpen: () -> Unit, onClose: () -> Unit) {
+private fun SessionCard(host: Host, status: TerminalStatus, onOpen: () -> Unit, onFiles: () -> Unit, onClose: () -> Unit) {
     Surface(
         onOpen, Modifier.fillMaxWidth(), shape = CardShape,
         color = ShellColors.Surface, border = BorderStroke(1.dp, CardBorder),
     ) {
         Row(
             Modifier.padding(start = 13.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             IconTile(ImageVector.vectorResource(R.drawable.ic_nav_connections), ShellColors.Accent, 40.dp)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(host.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                 Text(host.endpoint, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ShellColors.TextLo,
@@ -232,6 +294,7 @@ private fun SessionCard(host: Host, status: TerminalStatus, onOpen: () -> Unit, 
                         style = MaterialTheme.typography.labelMedium)
                 }
             }
+            IconButton(onFiles) { Icon(Icons.Rounded.FolderOpen, "Browse files on ${host.label}", tint = ShellColors.TextLo) }
             IconButton(onClose) { Icon(Icons.Rounded.Close, "Close session for ${host.label}") }
         }
     }
@@ -247,35 +310,28 @@ private fun uptime(millis: Long): String {
     }
 }
 
-/** First-run guide shown until the first host is saved. */
 @Composable
 private fun GetStarted(onNewHost: () -> Unit) {
-    SurfaceCard(Modifier.padding(top = 4.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Get started", style = MaterialTheme.typography.titleMedium)
-                Text("Three steps to your first shell.", color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
+    Column {
+        SectionLabel("Get started", topPadding = 10.dp, bottomPadding = 12.dp)
+        SurfaceCard {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Step(Icons.Rounded.Dns, "Add your first host", "Save a server address and sign in with a password or SSH key.")
+                Step(Icons.Rounded.Fingerprint, "Verify the server", "Check the fingerprint with your administrator before trusting it.")
+                Step(Icons.Rounded.Terminal, "Open a shell", "Run commands, switch tabs or browse files over SFTP.")
+                PrimaryAction("Add a host", Icons.Rounded.Add, onNewHost)
             }
-            GetStartedStep(1, "Add a host", "Enter its address and sign in with a password or an SSH key.")
-            GetStartedStep(2, "Verify the server", "Compare the fingerprint with one from your server administrator.")
-            GetStartedStep(3, "Work your way", "Open terminal tabs, run saved snippets, or transfer files over SFTP.")
-            PrimaryAction("Add your first host", Icons.Rounded.Add, onNewHost)
         }
     }
 }
 
 @Composable
-private fun GetStartedStep(number: Int, title: String, detail: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(
-            Modifier.size(28.dp).background(ShellColors.AccentSurface, androidx.compose.foundation.shape.CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(number.toString(), color = ShellColors.Accent, style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(detail, color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
+private fun Step(icon: ImageVector, title: String, detail: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Icon(icon, null, Modifier.padding(top = 2.dp).size(22.dp), tint = ShellColors.Accent)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(detail, color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

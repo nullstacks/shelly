@@ -85,7 +85,7 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
         snackbarHost = { SnackbarHost(snackbars) },
     ) {
         LazyColumn(
-            contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = 24.dp),
+            contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = LocalDockInset.current + 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (!settings.recordHistory) item {

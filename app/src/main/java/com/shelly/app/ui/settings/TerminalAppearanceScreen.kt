@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shelly.app.data.AppSettings
 import com.shelly.app.data.ShellRepository
+import com.shelly.app.ui.components.LocalDockInset
 import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.components.ScreenScaffold
 import com.shelly.app.ui.components.WorkspaceBack
@@ -65,7 +66,7 @@ internal fun TerminalAppearanceScreen(repo: ShellRepository, onBack: () -> Unit)
         LazyVerticalGrid(
             columns = GridCells.Adaptive(144.dp),
             modifier = Modifier.fillMaxSize().selectableGroup(),
-            contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = 24.dp),
+            contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = LocalDockInset.current + 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

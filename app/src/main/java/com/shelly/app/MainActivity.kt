@@ -73,7 +73,7 @@ class MainActivity : FragmentActivity() {
                 if (settings.biometric) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
-            ShellyTheme {
+            ShellyTheme(settings.accent) {
                 if (!settings.biometric || unlocked) {
                     AppNav(::enableBiometric)
                     HostTrustDialog(ServiceLocator.hostTrust)

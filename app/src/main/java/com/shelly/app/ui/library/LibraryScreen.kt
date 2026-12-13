@@ -1,5 +1,7 @@
 package com.shelly.app.ui.library
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -10,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -29,11 +32,12 @@ fun LibraryScreen(
     onKnown: () -> Unit,
     onHistory: () -> Unit,
     onCommands: () -> Unit,
+    onAssistant: (() -> Unit)?,
 ) {
     ConstrainedContent(Modifier.statusBarsPadding()) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(280.dp),
-            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 24.dp),
+            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = LocalDockInset.current + 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -42,22 +46,29 @@ fun LibraryScreen(
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LibraryTile("Hosts", hostCount, Icons.Rounded.Dns, ShellColors.Accent, Modifier.weight(1f), onHosts)
-                    LibraryTile("SSH keys", keyCount, Icons.Rounded.VpnKey, ShellColors.Lilac, Modifier.weight(1f), onKeys)
+                    LibraryTile("Hosts", hostCount, Icons.Rounded.Dns, ShellColors.Sky, Modifier.weight(1f), onHosts)
+                    LibraryTile("SSH keys", keyCount, Icons.Rounded.VpnKey, ShellColors.Amber, Modifier.weight(1f), onKeys)
                 }
             }
-            item {
-                WorkspaceRow("Snippets", countLabel(snippetCount, "saved command"), Icons.Rounded.DataObject, tint = ShellColors.Lilac, onClick = onSnippets)
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LibraryTile("Snippets", snippetCount, Icons.Rounded.DataObject, ShellColors.Lilac, Modifier.weight(1f), onSnippets)
+                    LibraryTile("Known hosts", knownCount, Icons.Rounded.Fingerprint, ShellColors.Online, Modifier.weight(1f), onKnown)
+                }
             }
-            item {
-                WorkspaceRow("Known hosts", countLabel(knownCount, "trusted fingerprint"), Icons.Rounded.Fingerprint, onClick = onKnown)
+            if (onAssistant != null) item(span = { GridItemSpan(maxLineSpan) }) {
+                WorkspaceRow("AI Assistant", "Ask a question or draft a command", Icons.Rounded.AutoAwesome,
+                    tint = ShellColors.Accent, onClick = onAssistant)
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SectionLabel("Activity", topPadding = 14.dp, bottomPadding = 0.dp)
             }
             item {
                 WorkspaceRow("Command history", if (historyCount == 0) "Commands you run in a terminal"
                     else countLabel(historyCount, "command"), Icons.Rounded.Terminal, tint = ShellColors.Online, onClick = onCommands)
             }
             item {
-                WorkspaceRow("Recent activity", "Review your last connection to each host", Icons.Rounded.History, onClick = onHistory)
+                WorkspaceRow("Recent connections", "Last connection to each host", Icons.Rounded.History, onClick = onHistory)
             }
         }
     }
@@ -69,12 +80,16 @@ private fun countLabel(count: Int, noun: String) = "$count $noun" + if (count ==
 private fun LibraryTile(title: String, count: Int, icon: ImageVector, tint: Color, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick, modifier.fillMaxHeight(), shape = CardShape, color = ShellColors.Surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder),
+        border = BorderStroke(1.dp, tint.copy(alpha = .16f)),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = .12f), Color.Transparent)))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 IconTile(icon, tint, 40.dp)
-                Text(count.toString(), style = MaterialTheme.typography.titleMedium.copy(fontFamily = Mono), color = ShellColors.TextLo)
+                Text(count.toString(), style = MaterialTheme.typography.headlineSmall, color = tint)
             }
             Text(title, style = MaterialTheme.typography.titleMedium)
         }

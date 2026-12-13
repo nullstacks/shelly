@@ -14,11 +14,54 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal class LocalShellStore(context: Context) {
+internal interface AiStore {
+    fun aiConfig(): AiConfig
+    fun hasAiKey(): Boolean
+    fun aiKey(endpoint: String): String
+    /** A null replacement keeps the current key for the same endpoint only. */
+    fun saveAi(config: AiConfig, replacement: String?)
+}
+
+internal class LocalShellStore(
+    context: Context,
+    private val encryptionKey: () -> SecretKey = ::androidKey,
+) : AiStore {
     private val prefs = context.getSharedPreferences("shelly", Context.MODE_PRIVATE)
 
     private val pins = MutableStateFlow(readKnownHosts())
     val knownHosts = pins.asStateFlow()
+
+    override fun aiConfig() = AiConfig(
+        enabled = prefs.getBoolean("ai.enabled", false),
+        endpoint = prefs.getString("ai.endpoint", null) ?: AiConfig().endpoint,
+        model = prefs.getString("ai.model", null).orEmpty(),
+        instructions = prefs.getString("ai.instructions", null).orEmpty(),
+        stream = prefs.getBoolean("ai.stream", true),
+    )
+
+    override fun hasAiKey() = prefs.contains("ai.key")
+
+    @Synchronized
+    override fun aiKey(endpoint: String): String {
+        val saved = aiConfig()
+        if (!saved.enabled || saved.endpoint != endpoint) return ""
+        val bytes = decrypt("ai.key") ?: return ""
+        return try { bytes.decodeToString() } finally { bytes.fill(0) }
+    }
+
+    @Synchronized
+    override fun saveAi(config: AiConfig, replacement: String?) {
+        val edit = prefs.edit().putBoolean("ai.enabled", config.enabled)
+            .putString("ai.endpoint", config.endpoint).putString("ai.model", config.model)
+            .putString("ai.instructions", config.instructions).putBoolean("ai.stream", config.stream)
+        if (!replacement.isNullOrBlank()) {
+            val bytes = replacement.encodeToByteArray()
+            try { edit.putString("ai.key", encrypt("ai.key", bytes)) } finally { bytes.fill(0) }
+        } else if (replacement != null || config.endpoint != aiConfig().endpoint) {
+            edit.remove("ai.key")
+        }
+        save(edit)
+    }
 
     fun hosts(): List<Host> = readList("hosts") { json ->
         Host(
@@ -69,6 +112,7 @@ internal class LocalShellStore(context: Context) {
             fontId = json.optString("fontId", "system"),
             backgroundSessions = json.optBoolean("backgroundSessions", true),
             recordHistory = json.optBoolean("recordHistory", true),
+            accent = json.optString("accent", "Violet"),
         )
     }
 
@@ -77,7 +121,7 @@ internal class LocalShellStore(context: Context) {
         .put("keepAwake", settings.keepAwake).put("haptics", settings.haptics)
         .put("fontSize", settings.fontSize.toDouble()).put("scheme", settings.scheme)
         .put("fontId", settings.fontId).put("backgroundSessions", settings.backgroundSessions)
-        .put("recordHistory", settings.recordHistory).toString()))
+        .put("recordHistory", settings.recordHistory).put("accent", settings.accent).toString()))
 
     fun saveHosts(hosts: List<Host>, credentialId: String? = null, password: String? = null, removePassword: Boolean = false) {
         val json = JSONArray(hosts.map { h ->
@@ -203,18 +247,6 @@ internal class LocalShellStore(context: Context) {
         check(editor.commit()) { "Could not save Shelly data on this device." }
     }
 
-    @Synchronized
-    private fun encryptionKey(): SecretKey {
-        val keystore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val alias = "shelly-credentials"
-        (keystore.getKey(alias, null) as? SecretKey)?.let { return it }
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-            .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
-        return generator.generateKey()
-    }
-
     private fun encrypt(entry: String, plaintext: ByteArray): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, encryptionKey())
@@ -232,3 +264,15 @@ internal class LocalShellStore(context: Context) {
     }
 }
 
+
+@Synchronized
+private fun androidKey(): SecretKey {
+    val keystore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    val alias = "shelly-credentials"
+    (keystore.getKey(alias, null) as? SecretKey)?.let { return it }
+    val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+    generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+        .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+    return generator.generateKey()
+}

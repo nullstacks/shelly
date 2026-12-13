@@ -10,6 +10,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import com.shelly.app.ui.ai.AssistantViewModel
+import com.shelly.app.ui.ai.TerminalAssistant
+import com.shelly.app.ui.ai.canInsert
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,7 +44,10 @@ import com.shelly.app.ui.theme.*
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
+internal fun TerminalScreen(
+    vm: TerminalViewModel, assistant: AssistantViewModel, onAssistantSettings: () -> Unit,
+    onFiles: (String) -> Unit, onBack: () -> Unit,
+) {
     val repo = ServiceLocator.repo
     val hosts by repo.hosts.collectAsStateWithLifecycle()
     val settings by repo.settings.collectAsStateWithLifecycle()
@@ -86,6 +93,7 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
     var historyPicker by remember(activeTab) { mutableStateOf(false) }
     var chosenCommand by remember(activeTab) { mutableStateOf<String?>(null) }
     var pendingPaste by remember(activeTab) { mutableStateOf<String?>(null) }
+    var showAssistant by remember(activeTab) { mutableStateOf(false) }
     var confirmClose by remember(activeTab) { mutableStateOf(false) }
     val availableHosts = remember(hosts, tabs) {
         val openIds = tabs.mapTo(hashSetOf(), TerminalTab::id)
@@ -151,6 +159,15 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
                     }
                 }
             }
+            if (activeTab != null && assistant.config.enabled) {
+                IconButton({
+                    if (assistant.config.model.isBlank()) onAssistantSettings()
+                    else {
+                        activeBridge?.hideKeyboard()
+                        showAssistant = true
+                    }
+                }) { Icon(Icons.Rounded.AutoAwesome, "AI Assistant", tint = ShellColors.Accent) }
+            }
             if (availableHosts.isNotEmpty()) {
                 IconButton({ hostPicker = true }) { Icon(Icons.Rounded.Add, "New terminal tab") }
             }
@@ -164,6 +181,7 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
                         fontSize = settings.fontSize,
                         onFontSize = { size -> runCatching { repo.updateSettings(repo.settings.value.copy(fontSize = size)) } },
                         onPaste = ::readClipboard,
+                        onFiles = { onFiles(activeTab.id) },
                         onSnippets = { snippetPicker = true },
                         hasHistory = history.any { it.hostId == active },
                         onHistory = { historyPicker = true },
@@ -201,6 +219,20 @@ fun TerminalScreen(vm: TerminalViewModel, onBack: () -> Unit) {
                     activeBridge.key(it)
                 }
             }
+        }
+    }
+    if (showAssistant && assistant.config.enabled && activeTab != null && activeBridge != null) {
+        key(activeTab) {
+            TerminalAssistant(
+                assistant.conversation(activeTab), assistant.config.model, activeLabel, activeBridge::readOutput,
+                insert = if (!connected) null else ({ code ->
+                    val inserted = canInsert(code) && vm.active.value == activeTab.id &&
+                        vm.tabs.value.any { it === activeTab } && activeTab.status.value.connected && activeBridge.paste(code)
+                    if (inserted) showAssistant = false
+                    inserted
+                }),
+                onClose = { showAssistant = false },
+            )
         }
     }
     if (hostPicker) {

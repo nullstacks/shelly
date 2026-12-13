@@ -113,7 +113,7 @@ fun KeysScreen(onBack: () -> Unit) {
         },
     ) {
         LazyColumn(
-            state = listState, contentPadding = PaddingValues(top = DetailTopInset, bottom = 96.dp),
+            state = listState, contentPadding = PaddingValues(top = DetailTopInset, bottom = LocalDockInset.current + 96.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             installBusy?.let { label ->

@@ -29,7 +29,7 @@ import com.shelly.app.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun HostEditScreen(hostId: String?, target: SshTarget?, onSaved: (String) -> Unit, onBack: () -> Unit) {
+fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSaved: (String) -> Unit, onBack: () -> Unit) {
     val repo = ServiceLocator.repo
     val keys by repo.keys.collectAsStateWithLifecycle()
     val allHosts by repo.hosts.collectAsStateWithLifecycle()
@@ -110,7 +110,7 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onSaved: (String) -> Uni
                             shape = SegmentedButtonDefaults.itemShape(index, AuthType.entries.size),
                             colors = SegmentedButtonDefaults.colors(
                                 activeContainerColor = ShellColors.AccentSurface, activeContentColor = ShellColors.Accent,
-                                activeBorderColor = ShellColors.Online,
+                                activeBorderColor = ShellColors.Accent,
                                 inactiveContainerColor = ShellColors.Ink, inactiveContentColor = ShellColors.TextLo,
                                 inactiveBorderColor = ShellColors.FieldOutline,
                             ),
@@ -131,12 +131,13 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onSaved: (String) -> Uni
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
                     )
                 } else if (keys.isEmpty()) {
-                    SurfaceCard {
-                        Text("Generate or import an SSH key on the Keys tab.", Modifier.padding(16.dp),
-                            color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
-                    }
+                    WorkspaceRow("Add an SSH key", "Generate or import a key, then return to this host.",
+                        Icons.Rounded.VpnKey, onClick = onKeys)
                 } else {
-                    FieldLabel("Key")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FieldLabel("Key", Modifier.weight(1f))
+                        TextButton(onClick = onKeys) { Text("Manage keys") }
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         keys.forEach { k -> FilterChip(h.keyId == k.id, { h = h.copy(keyId = k.id) }, { Text(k.name) }) }
                     }

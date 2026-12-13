@@ -22,6 +22,7 @@ private const val HistoryLimit = 1_000
 
 class DeviceShellRepository(context: Context) : ShellRepository {
     private val store = LocalShellStore(context)
+    internal val aiStore: AiStore get() = store
     private val savedHosts = MutableStateFlow(store.hosts())
     private val savedKeys = MutableStateFlow(store.keys())
     private val preferences = MutableStateFlow(store.settings())
