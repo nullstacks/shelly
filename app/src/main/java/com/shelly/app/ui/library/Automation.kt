@@ -1,7 +1,5 @@
 package com.shelly.app.ui.library
 
-import com.shelly.app.ui.components.LocalWorkspace
-import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -13,6 +11,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shelly.app.data.*
 import com.shelly.app.ui.components.CardBorder
+import com.shelly.app.ui.components.LocalWorkspace
+import com.shelly.app.ui.components.SearchField
+import com.shelly.app.ui.components.ShellIcons
+import com.shelly.app.ui.components.WorkspaceStart
 import com.shelly.app.ui.navigation.*
 import com.shelly.app.ui.theme.*
 import java.util.UUID
@@ -82,7 +84,7 @@ internal suspend fun batch(
 }
 
 @Composable
-internal fun Automation(back: () -> Unit) {
+internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
     val hosts by device.hosts.collectAsState()
     val snippets by device.snippets.collectAsState()
     val scope = rememberCoroutineScope()
@@ -121,6 +123,14 @@ internal fun Automation(back: () -> Unit) {
     var pendingRemove by remember { mutableIntStateOf(-1) }
     var saveError by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
+    var section by remember { mutableStateOf("Build") }
+    var total by remember { mutableIntStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    var stopPrompt by remember { mutableStateOf(false) }
+    var canceled by remember { mutableStateOf(false) }
+    var runStatus by remember { mutableStateOf("") }
+    var completedRecovery by remember { mutableStateOf("") }
+    var reviewedRecovery by remember { mutableStateOf("") }
     var completed by remember { mutableStateOf("") }
     val commands = code.lines().filter { it.isNotBlank() }
     val template = commands.getOrNull(step).orEmpty()
@@ -133,17 +143,22 @@ internal fun Automation(back: () -> Unit) {
             }
             .onFailure { saveError = "Could not save runbooks on this device." }
     }
-    fun request(targets: List<Host>, cmd: String) {
+    fun request(targets: List<Host>, cmd: String, howToRecover: String = recovery) {
+        reviewedRecovery = howToRecover
         pending = targets.toList()
         reviewed = cmd
     }
     fun executeNow(targets: List<Host>, cmd: String) {
         val timeout = seconds.toIntOrNull()?.coerceIn(1, 300) ?: 30
         reports.clear()
+        completedRecovery = reviewedRecovery
         completed = cmd
-        status = "Running on ${targets.size} hosts"
-        running =
-            scope.launch {
+        total = targets.size
+        section = "Results"
+        canceled = false
+        runStatus = "Running on ${targets.size} hosts"
+        val job =
+            scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     batch(
                         targets,
@@ -173,7 +188,7 @@ internal fun Automation(back: () -> Unit) {
                         },
                         { reports.add(it) },
                     )
-                    status =
+                    runStatus =
                         if (reports.all { it.code == 0 })
                             "Step finished. Verify the results before continuing."
                         else "Paused after a failure. Review recovery instructions."
@@ -181,9 +196,22 @@ internal fun Automation(back: () -> Unit) {
                     running = null
                 }
             }
+        running = job
+        job.start()
     }
-    Page("Automation", back) {
-        if (running == null) {
+    androidx.activity.compose.BackHandler(running != null) { stopPrompt = true }
+    ToolPage(
+        "Automation",
+        { if (running != null) stopPrompt = true else back() },
+        listOf("Build", "Targets", "Results"),
+        section,
+        { section = it },
+        automationGuide,
+        running != null,
+    ) {
+        if (section == "Build") {
+            if (status.isNotBlank()) Text(status, color = ShellColors.Accent)
+
             Panel("Command library", symbol = ShellIcons.DataObject) {
                 val starters = starter.entries.toList()
                 for ((i, pair) in starters.chunked(2).withIndex()) {
@@ -250,7 +278,11 @@ internal fun Automation(back: () -> Unit) {
                     }
                 }
             }
-            Panel("Runbook", "One command per line. Review each step before it runs.", ShellIcons.PlayCircle) {
+            Panel(
+                "Runbook",
+                "One command per line. Review each step before it runs.",
+                ShellIcons.PlayCircle,
+            ) {
                 OutlinedTextField(
                     code,
                     {
@@ -360,13 +392,45 @@ internal fun Automation(back: () -> Unit) {
                     }
                 }
             }
-            Panel(
-                "Targets · ${picked.size}",
-                if (hosts.isEmpty()) "Add a host on Home to run commands."
-                else
-                    "Select hosts individually or choose a group. Production hosts require separate approval.",
-            ) {
-                if (hosts.isNotEmpty()) {
+            Button({ section = "Targets" }, Modifier.fillMaxWidth(), enabled = resolved.isSuccess) {
+                Text(
+                    if (commands.size > 1) "Choose targets for step ${step+1}" else "Choose targets"
+                )
+            }
+        } else if (section == "Targets") {
+            if (hosts.isEmpty())
+                WorkspaceStart(
+                    ShellIcons.Dns,
+                    "Add your first host",
+                    "Save a server before choosing targets.",
+                    "Add a host",
+                    addHost,
+                )
+            else {
+                Panel(
+                    if (commands.isEmpty()) "No command selected"
+                    else "Step ${step+1} of ${commands.size}",
+                    symbol = ShellIcons.Terminal,
+                ) {
+                    Text(
+                        resolved.getOrNull() ?: "Open Build to complete your command.",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono),
+                        color = ShellColors.TextLo,
+                    )
+                }
+                Panel(
+                    "Targets · ${picked.size}",
+                    "Groups skip production hosts. Select those individually for extra review.",
+                    ShellIcons.Dns,
+                    ShellColors.Sky,
+                ) {
+                    SearchField(
+                        query,
+                        { query = it },
+                        "Search hosts",
+                        Modifier.fillMaxWidth(),
+                        compact = true,
+                    )
                     Actions {
                         hosts
                             .flatMap { it.tags + it.group }
@@ -385,7 +449,12 @@ internal fun Automation(back: () -> Unit) {
                                 }
                             }
                     }
-                    for (h in hosts) key(h.id) {
+                    val matches =
+                        hosts.filter {
+                            it.label.contains(query, true) || it.endpoint.contains(query, true)
+                        }
+                    if (matches.isEmpty()) Text("No matching hosts", color = ShellColors.TextLo)
+                    for (h in matches) key(h.id) {
                         var protected by remember { mutableStateOf(production(h.id)) }
                         HorizontalDivider(color = CardBorder)
                         Row(
@@ -430,6 +499,8 @@ internal fun Automation(back: () -> Unit) {
                             )
                         }
                     }
+                }
+                Panel("Execution", symbol = ShellIcons.Tune) {
                     TextButton({ options = !options }) {
                         Icon(ShellIcons.Tune, null)
                         Spacer(Modifier.width(8.dp))
@@ -449,6 +520,8 @@ internal fun Automation(back: () -> Unit) {
                         OutlinedTextField(
                             seconds,
                             { seconds = it },
+                            singleLine = true,
+                            isError = (seconds.toIntOrNull() ?: 0) !in 1..300,
                             label = { Text("Timeout · 1–300 seconds") },
                         )
                     }
@@ -464,21 +537,80 @@ internal fun Automation(back: () -> Unit) {
                     }
                 }
             }
-        } else
-            Button({
-                running?.cancel()
-                status = "Canceled locally. Check remote state."
-            }) {
-                Text("Stop batch")
+        } else if (total == 0) {
+            WorkspaceStart(
+                ShellIcons.PlayCircle,
+                "No runs yet",
+                "Build a command, then review the selected hosts before running it.",
+                "Open Build",
+            ) {
+                section = "Build"
             }
-        Text(status)
-        if (reports.isNotEmpty()) Text(completed)
-        for (r in reports) Panel(r.host.label, "Exit ${r.code} · ${r.elapsed} ms") {
-            SelectionContainer { Text(r.output) }
-            if (r.code != 0 && running == null)
-                TextButton({ request(listOf(r.host), completed) }) { Text("Review retry") }
+        } else {
+            RunSummary(completed, runStatus, reports, total, canceled)
+            if (running != null)
+                OutlinedButton({ stopPrompt = true }, Modifier.fillMaxWidth()) {
+                    Text("Stop batch", color = ShellColors.Danger)
+                }
+            if (reports.any { it.code != 0 } && completedRecovery.isNotBlank())
+                Panel("Recovery", completedRecovery, ShellIcons.Restart)
+            for (r in reports) key(r.host.id) {
+                val color =
+                    when (r.code) {
+                        0 -> ShellColors.Online
+                        -2 -> ShellColors.Amber
+                        else -> ShellColors.Danger
+                    }
+                Panel(
+                    r.host.label,
+                    r.host.endpoint,
+                    if (r.code == 0) ShellIcons.CheckCircle else ShellIcons.Info,
+                    color,
+                ) {
+                    Text(
+                        when (r.code) {
+                            -2 -> "Skipped"
+                            -1 -> "Failed"
+                            else -> "Exit ${r.code}"
+                        } + " · ${r.elapsed} ms",
+                        color = color,
+                    )
+                    if (r.output.isNotBlank())
+                        SelectionContainer {
+                            Text(
+                                r.output,
+                                Modifier.fillMaxWidth()
+                                    .heightIn(max = 240.dp)
+                                    .verticalScroll(rememberScrollState())
+                                    .background(ShellColors.Ink, ControlShape)
+                                    .padding(12.dp),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
+                            )
+                        }
+                    if (r.code != 0 && running == null)
+                        TextButton({ request(listOf(r.host), completed, completedRecovery) }) {
+                            Text("Review retry")
+                        }
+                }
+            }
+            if (running == null)
+                FilledTonalButton({ section = "Build" }, Modifier.fillMaxWidth()) {
+                    Text("Return to runbook")
+                }
         }
     }
+    if (stopPrompt)
+        Ask(
+            "Stop batch?",
+            "This stops local work. Commands already sent may keep running on the server.",
+            { stopPrompt = false },
+        ) {
+            if (running != null) {
+                canceled = true
+                running?.cancel()
+                runStatus = "Stopped locally. Check the remote state."
+            }
+        }
     if (pendingRemove >= 0) {
         val i = pendingRemove
         Ask(
@@ -508,7 +640,11 @@ internal fun Automation(back: () -> Unit) {
                 extra = false
             },
             title = {
-                Text(if (extra) "Confirm production action" else "Run on ${targets.size} hosts?")
+                Text(
+                    if (extra) "Confirm production action"
+                    else if (targets.size == 1) "Run on 1 host?"
+                    else "Run on ${targets.size} hosts?"
+                )
             },
             text = { Text(detail, Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
@@ -535,5 +671,50 @@ internal fun Automation(back: () -> Unit) {
                 }
             },
         )
+    }
+}
+
+@Composable
+internal fun RunSummary(
+    command: String,
+    status: String,
+    reports: List<Report>,
+    total: Int,
+    canceled: Boolean,
+) {
+    val passed = reports.count { it.code == 0 }
+    val skipped = reports.count { it.code == -2 }
+    Panel(
+        "${reports.size} of $total " + if (total == 1) "host" else "hosts",
+        status,
+        ShellIcons.Activity,
+        if (canceled || reports.any { it.code != 0 }) ShellColors.Amber else ShellColors.Online,
+    ) {
+        LinearProgressIndicator(
+            progress = { reports.size.toFloat() / total.coerceAtLeast(1) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((label, tint) in
+                listOf(
+                    "$passed passed" to ShellColors.Online,
+                    "${reports.size-passed-skipped} failed" to ShellColors.Danger,
+                    "$skipped skipped" to ShellColors.Amber,
+                )) {
+                Text(
+                    label,
+                    Modifier.weight(1f)
+                        .background(tint.copy(alpha = .11f), ControlShape)
+                        .padding(8.dp),
+                    color = tint,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+        if (canceled && total > reports.size)
+            Text("${total-reports.size} without a result", color = ShellColors.Amber)
+        SelectionContainer {
+            Text(command, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
+        }
     }
 }

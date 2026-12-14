@@ -4,11 +4,27 @@
 
 Shelly is an Android SSH client for managing servers from a phone or tablet. Keep multiple shells and files open, inspect Linux servers, and run reviewed commands across selected hosts.
 
-**[What changed in 0.14.0](CHANGELOG.md)** · Android 8.0+ · The downloads below are earlier published builds.
+**[What changed in 0.15.0](CHANGELOG.md)** · Android 8.0+ · The downloads below are earlier published builds.
 
 [Download stable 0.5.2](https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk) · [Try 0.5.3 preview 3](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.3)
 
 The optimized preview installs alongside the stable app. Each has its own hosts, keys, and settings. Keep the stable app installed to retain its data.
+
+## Arrange terminal shortcuts
+
+Open **More keys (•••) → Customize shortcut keys** in the terminal. You can also open the editor in **Sessions** or **Settings → Features & navigation → Shortcuts**. Hold a key and drag it to its new position, or use its menu to move it. The first keys appear first on narrow screens. Drop a key in **Available** to hide it.
+
+**New shortcut** lets you add a Ctrl or Alt combination, a special key, single-line text or a saved snippet. Text inserts without Enter. Snippets open for review, including any variables. Key combinations take effect immediately. Tap **Save** to apply the layout to all hosts. Reset keeps custom shortcuts in Available.
+
+| Shortcut order | Create a shortcut | Tunnel profiles |
+| --- | --- | --- |
+| <img src="docs/workspace/shortcut-editor.png" width="240" alt="Drag handles and terminal bar preview"> | <img src="docs/workspace/new-shortcut.png" width="240" alt="An Interrupt key for Ctrl+C"> | <img src="docs/workspace/tunnels.png" width="240" alt="Saved tunnel with port direction, state and Start button"> |
+
+## Guided tools
+
+In **Library → Automation**, try **Disk usage**, then **Choose targets**. Check the command and hosts before running a step. Results show each host’s output. Production hosts require an extra review. Stopping a batch may leave remote work running.
+
+In **Library → Access & tunnels**, choose a host and save the connection options before testing SSH. Open **Tunnels** to create or start a profile. Local and SOCKS profiles listen on the phone. Remote profiles ask the SSH host to listen. Check the server policy and who can reach the service before starting. Tap the info icon on either tool for its walkthrough.
 
 ## App backgrounds
 
@@ -46,7 +62,7 @@ In a terminal, choose **Find output** or search the selected text. The counter s
 
 | Automation | Access and tunnels | Backup and restore |
 | --- | --- | --- |
-| <img src="docs/workspace/automation.png" width="240" alt="Runbook editor and disk usage starter"> | <img src="docs/workspace/access.png" width="240" alt="OpenSSH config preview"> | <img src="docs/workspace/backup.png" width="240" alt="Passphrase and separate credential options"> |
+| <img src="docs/workspace/automation.png" width="240" alt="Runbook editor and disk usage starter"> | <img src="docs/workspace/access.png" width="240" alt="Mosh, interactive authentication and SSH proxy options"> | <img src="docs/workspace/backup.png" width="240" alt="Passphrase and separate credential options"> |
 
 [Tablet layout](docs/workspace/tablet.png) · Screens captured with sample data in Android UI tests.
 

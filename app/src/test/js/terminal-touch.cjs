@@ -110,6 +110,10 @@ const assert = require('node:assert/strict')
     assert.deepEqual(await inputs(),[['input','pwd']])
     await page.evaluate(()=>{shellyKey('F1');shellyKey('F12')})
     assert.deepEqual((await inputs()).slice(-2),[['input','\x1bOP'],['input','\x1b[24~']])
+    const prior = (await inputs()).length
+    await page.evaluate(()=>{shellyKey('Alt'); shellyChord('Ctrl+C'); shellyChord('Alt+B'); shellyChord('invalid'); shellyKey('z')})
+    assert.deepEqual((await inputs()).slice(prior),[['input','\x03'],['input','\x1bb'],['input','z']])
+    console.log('PASS atomic Ctrl and Alt shortcuts clear pending modifiers')
     const zoom = await page.evaluate(()=>term.options.fontSize)
     for (const [type,x] of [['touchStart',190],['touchMove',260]]) {
       await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:[{id:0,x:100,y:120},{id:1,x,y:120}]})

@@ -5,14 +5,18 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jcraft.jsch.*
 import com.shelly.app.di.ServiceLocator
-import com.shelly.app.ui.components.LocalWorkspace
+import com.shelly.app.ui.components.*
 import com.shelly.app.ui.navigation.*
+import com.shelly.app.ui.theme.*
 import java.io.*
 import java.net.*
 import java.time.Instant
@@ -327,17 +331,24 @@ internal fun importConfig(raw: String): List<Host> {
 }
 
 @Composable
-internal fun AccessPage(back: () -> Unit) {
+internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Unit) {
     val hosts by device.hosts.collectAsState()
     val keys by device.keys.collectAsState()
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(hosts.firstOrNull()?.id) }
-    val h = hosts.find { it.id == selected }
+    val h = hosts.find { it.id == selected } ?: hosts.firstOrNull()
+    var section by rememberSaveable { mutableStateOf("Access") }
+    var removing by remember { mutableStateOf<Forward?>(null) }
+    var filter by remember { mutableStateOf("All") }
+    var query by remember { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     val defaults = LocalWorkspace.current
     val showTunnels = defaults.shows(Feature.Tunnels)
+    LaunchedEffect(showTunnels) { if (!showTunnels && section == "Tunnels") section = "Access" }
     var pendingStart by remember { mutableStateOf<Forward?>(null) }
-    val savedTunnels = remember(showTunnels) { runCatching { if (showTunnels) forwards() else emptyList() } }
+    val savedTunnels =
+        remember(showTunnels) { runCatching { if (showTunnels) forwards() else emptyList() } }
     var tunnels by remember(showTunnels) { mutableStateOf(savedTunnels.getOrDefault(emptyList())) }
     var editing by remember { mutableStateOf<Forward?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -357,118 +368,170 @@ internal fun AccessPage(back: () -> Unit) {
         val old = editing
         val owner = if (old == null) h else hosts.find { it.id == old.host }
         if (owner != null) {
-            TunnelEditor(owner, old, tunnels, defaults.tunnelType, { creating = false }) { profile ->
-                save(tunnels.filterNot { it == old } + profile)
+            TunnelEditor(owner, old, tunnels, defaults.tunnelType, { creating = false }) { profile
+                ->
+                save(tunnels.filterNot { it == old } + profile).also { ok ->
+                    if (ok) {
+                        query = ""
+                        filter = "All"
+                        Tunnels.state.remove(profile.name)
+                    }
+                }
             }
             return
         }
         LaunchedEffect(Unit) { creating = false }
     }
-    Page(if (showTunnels) "Access & tunnels" else "SSH access", back) {
-        HostSelector(hosts, h) {
-            selected = it.id
-            status = ""
-        }
-        if (savedTunnels.isFailure) Text("Saved tunnels could not be read.")
-        if (status.isNotEmpty()) Text(status)
-        if (h != null)
-            key(h.id) {
-                val profile =
-                    remember(h.id) {
-                        runCatching {
-                                listOf("proxy", "env", "auth", "mosh").map {
-                                    storage.note("$it.${h.id}")
-                                }
-                            }
-                            .getOrNull()
-                    }
-                if (profile == null) {
-                    Panel(
-                        "Unable to read connection settings",
-                        "Unlock your device and reopen this page.",
-                    )
-                } else {
-                    var proxy by remember { mutableStateOf(profile[0]) }
-                    var env by remember { mutableStateOf(profile[1]) }
-                    var mfa by remember { mutableStateOf(profile[2]) }
-                    var mobile by remember { mutableStateOf(profile[3] == "yes") }
-                    Panel("Connection options") {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Mosh")
-                                Text(
-                                    "Requires direct UDP access and mosh-server.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = com.shelly.app.ui.theme.ShellColors.TextLo,
-                                )
-                            }
-                            Switch(mobile, { mobile = it })
+    val profile =
+        remember(h?.id) {
+            h?.let { host ->
+                runCatching {
+                        listOf("proxy", "env", "auth", "mosh").map {
+                            storage.note("$it.${host.id}")
                         }
-                        HorizontalDivider(color = com.shelly.app.ui.components.CardBorder)
-                        Text("Interactive authentication")
-                        Actions {
-                            for (a in listOf("", "MFA", "Interactive")) FilterChip(
-                                mfa == a,
-                                { mfa = a },
-                                { Text(a.ifBlank { "Default" }) },
+                    }
+                    .getOrNull()
+            }
+        }
+    var proxy by remember(h?.id) { mutableStateOf(profile?.get(0).orEmpty()) }
+    var env by remember(h?.id) { mutableStateOf(profile?.get(1).orEmpty()) }
+    var mfa by remember(h?.id) { mutableStateOf(profile?.get(2).orEmpty()) }
+    var mobile by remember(h?.id) { mutableStateOf(profile?.get(3) == "yes") }
+    val sections = listOfNotNull("Access", "Tunnels".takeIf { showTunnels }, "Import & keys")
+    ToolPage(
+        if (showTunnels) "Access & tunnels" else "SSH access",
+        back,
+        sections,
+        section,
+        {
+            section = it
+            status = ""
+        },
+        accessGuide(showTunnels),
+    ) {
+        if (section != "Import & keys") {
+            if (h == null)
+                WorkspaceStart(
+                    ShellIcons.Dns,
+                    "Add your first host",
+                    "Save a server to set up SSH access.",
+                    "Add a host",
+                    addHost,
+                )
+            else
+                HostSelector(hosts, h) {
+                    selected = it.id
+                    status = ""
+                }
+        }
+        if (section == "Access" && h != null) {
+            if (profile == null)
+                Panel(
+                    "Unable to read connection settings",
+                    "Unlock your device and reopen this page.",
+                )
+            else {
+                Panel("Connection options", "Applies to new sessions", ShellIcons.Lock) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Mosh")
+                            Text(
+                                "Requires direct UDP access and mosh-server.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = com.shelly.app.ui.theme.ShellColors.TextLo,
                             )
                         }
-                        OutlinedTextField(
-                            proxy,
-                            { proxy = it },
-                            Modifier.fillMaxWidth(),
-                            label = { Text("Proxy URL · http or socks5") },
-                            singleLine = true,
+                        Switch(mobile, { mobile = it })
+                    }
+                    HorizontalDivider(color = com.shelly.app.ui.components.CardBorder)
+                    Text("Authentication", style = MaterialTheme.typography.titleMedium)
+                    Actions {
+                        for (a in listOf("", "MFA", "Interactive")) FilterChip(
+                            mfa == a,
+                            { mfa = a },
+                            { Text(a.ifBlank { "Default" }) },
                         )
-                        OutlinedTextField(
-                            env,
-                            { env = it },
-                            Modifier.fillMaxWidth(),
-                            label = { Text("Nonsecret SSH variables · NAME=value") },
-                        )
-                        Actions {
-                            Button({
-                                runCatching {
-                                        if (proxy.isNotBlank()) {
-                                            val uri = URI(proxy)
-                                            require(
-                                                uri.scheme in listOf("http", "socks5") &&
-                                                    uri.port in 1..65535 &&
-                                                    uri.host != null &&
-                                                    uri.userInfo == null
-                                            ) {
-                                                "Use http://host:port or socks5://host:port"
-                                            }
-                                            require(h.jumpHostId == null) {
-                                                "Set the proxy on the first hop"
-                                            }
-                                        }
+                    }
+                    Text(
+                        when (mfa) {
+                            "Interactive" -> "Sign in using prompts from the server."
+                            "MFA" -> "Allow extra prompts after password or key authentication."
+                            else -> "Use the password or key saved with this host."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ShellColors.TextLo,
+                    )
+                }
+                Panel(
+                    "Network & environment",
+                    "Optional settings for this host",
+                    ShellIcons.Route,
+                    ShellColors.Sky,
+                ) {
+                    OutlinedTextField(
+                        proxy,
+                        { proxy = it },
+                        Modifier.fillMaxWidth(),
+                        label = { Text("Proxy URL · http or socks5") },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        env,
+                        { env = it },
+                        Modifier.fillMaxWidth(),
+                        label = { Text("Nonsecret SSH variables · NAME=value") },
+                    )
+                    Text(
+                        "Test SSH uses your saved settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ShellColors.TextLo,
+                    )
+                    Actions {
+                        Button({
+                            runCatching {
+                                    if (proxy.isNotBlank()) {
+                                        val uri = URI(proxy)
                                         require(
-                                            env.lines().all {
-                                                it.isBlank() ||
-                                                    it.matches(Regex("[A-Za-z_][a-zA-Z_0-9]*=.*"))
-                                            }
+                                            uri.scheme in listOf("http", "socks5") &&
+                                                uri.port in 1..65535 &&
+                                                uri.host != null &&
+                                                uri.userInfo == null
                                         ) {
-                                            "Check environment variables"
+                                            "Use http://host:port or socks5://host:port"
                                         }
-                                        storage.note("proxy." + h.id, proxy.trim())
-                                        storage.note("env." + h.id, env)
-                                        storage.note("auth." + h.id, mfa)
-                                        storage.note("mosh." + h.id, if (mobile) "yes" else "")
-                                        status = "Saved for new sessions"
+                                        require(h.jumpHostId == null) {
+                                            "Set the proxy on the first hop"
+                                        }
                                     }
-                                    .onFailure { status = it.message.orEmpty() }
-                            }) {
-                                Text("Save")
-                            }
-                            TextButton({
+                                    require(
+                                        env.lines().all {
+                                            it.isBlank() ||
+                                                it.matches(Regex("[A-Za-z_][a-zA-Z_0-9]*=.*"))
+                                        }
+                                    ) {
+                                        "Check environment variables"
+                                    }
+                                    storage.note("proxy." + h.id, proxy.trim())
+                                    storage.note("env." + h.id, env)
+                                    storage.note("auth." + h.id, mfa)
+                                    storage.note("mosh." + h.id, if (mobile) "yes" else "")
+                                    status = "Saved for new sessions"
+                                }
+                                .onFailure { status = it.message.orEmpty() }
+                        }) {
+                            Text("Save")
+                        }
+                        FilledTonalButton(
+                            enabled = !testing,
+                            onClick = {
+                                testing = true
                                 scope.launch {
                                     status = "Testing SSH…"
                                     val start = android.os.SystemClock.elapsedRealtime()
-                                    status =
+                                    val result =
                                         runCatching {
                                                 device.ssh
                                                     .connect(
@@ -480,119 +543,179 @@ internal fun AccessPage(back: () -> Unit) {
                                                     }
                                             }
                                             .getOrElse { it.message ?: "Connection failed" }
+                                    testing = false
+                                    if (
+                                        section == "Access" &&
+                                            (selected == null || selected == h.id)
+                                    )
+                                        status = result
                                 }
-                            }) {
-                                Text("Test SSH")
-                            }
+                            },
+                        ) {
+                            Text("Test SSH")
                         }
                     }
-                    if (showTunnels) Button({
+                }
+                if (status.isNotBlank()) Text(status, color = ShellColors.Accent)
+            }
+        }
+        if (section == "Tunnels" && showTunnels) {
+            if (savedTunnels.isFailure) Text("Saved tunnels could not be read.")
+            if (status.isNotBlank()) Text(status, color = ShellColors.Danger)
+            if (h != null && savedTunnels.isSuccess) {
+                Button(
+                    {
                         editing = null
                         creating = true
-                    }) {
-                        Text("New tunnel")
+                    },
+                    Modifier.fillMaxWidth(),
+                ) {
+                    Icon(ShellIcons.Add, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("New tunnel")
+                }
+                Text(
+                    "New profiles use ${h.label}. Saved profiles below include all hosts.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ShellColors.TextLo,
+                )
+            }
+            if (tunnels.isEmpty() && h != null)
+                Panel(
+                    "No tunnels yet",
+                    "Create a local or remote port forward, or a SOCKS proxy. Tap the info icon for examples.",
+                    ShellIcons.Route,
+                )
+            if (tunnels.isNotEmpty()) {
+                val count = tunnels.count { Tunnels.state[it.name] == "Active" }
+                Text("Saved tunnels · $count active", style = MaterialTheme.typography.titleMedium)
+                SearchField(
+                    query,
+                    { query = it },
+                    "Search tunnels or hosts",
+                    Modifier.fillMaxWidth(),
+                    compact = true,
+                )
+                Actions {
+                    for (option in listOf("All", "Active", "Stopped", "Issues")) FilterChip(
+                        filter == option,
+                        { filter = option },
+                        { Text(option) },
+                    )
+                }
+                val visible =
+                    tunnels.filter { t ->
+                        val owner = hosts.find { it.id == t.host }
+                        val state = Tunnels.state[t.name] ?: "Stopped"
+                        val matches =
+                            when (filter) {
+                                "Active" -> state == "Active"
+                                "Stopped" -> state == "Stopped"
+                                "Issues" ->
+                                    owner == null ||
+                                        state !in listOf("Active", "Connecting…", "Stopped")
+                                else -> true
+                            }
+                        matches &&
+                            listOfNotNull(t.name, owner?.label, owner?.endpoint, t.description)
+                                .any { it.contains(query.trim(), true) }
                     }
+                if (visible.isEmpty()) Text("No matching tunnels")
+                for (t in visible) key(t.name) {
+                    val owner = hosts.find { it.id == t.host }
+                    TunnelCard(
+                        t,
+                        owner,
+                        start = {
+                            if (defaults.confirmTunnel) pendingStart = t else Tunnels.start(t)
+                        },
+                        edit = { duplicate ->
+                            val copyName =
+                                generateSequence(1) { it + 1 }
+                                    .map { n -> t.name + " copy" + if (n == 1) "" else " $n" }
+                                    .first { name -> tunnels.none { it.name == name } }
+                            editing = if (duplicate) t.copy(name = copyName) else t
+                            creating = true
+                        },
+                        remove = { removing = t },
+                    )
                 }
             }
-        for (t in tunnels) {
-            val active = t.name in Tunnels.jobs
-            val owner = hosts.find { it.id == t.host }
+        }
+        if (section == "Import & keys") {
+            if (status.isNotBlank()) Text(status)
+
             Panel(
-                t.name + " · " + (owner?.label ?: "Host removed"),
-                t.description + " · " + (Tunnels.state[t.name] ?: "Stopped"),
+                "OpenSSH config",
+                "Paste simple Host blocks. Supports HostName, User, Port and earlier ProxyJump aliases. Skips wildcards, commands and other directives. Choose a shared identity.",
             ) {
                 Actions {
-                    if (active) Button({ Tunnels.jobs[t.name]?.cancel() }) { Text("Stop") }
-                    else {
-                        if (owner != null) Button({
-                            if (defaults.confirmTunnel) pendingStart = t else Tunnels.start(t)
-                        }) { Text("Start") }
-                        if (owner != null) TextButton({
-                            editing = t
-                            creating = true
-                        }) {
-                            Text("Edit")
-                        }
-                        if (owner != null) TextButton({
-                            editing = t.copy(name = t.name + " copy")
-                            creating = true
-                        }) {
-                            Text("Duplicate")
-                        }
-                        TextButton({ save(tunnels - t) }) { Text("Delete") }
+                    keys.forEach { k ->
+                        FilterChip(identity == k.id, { identity = k.id }, { Text(k.name) })
                     }
                 }
-            }
-        }
-        Panel(
-            "OpenSSH config",
-            "Paste simple Host blocks. Supports HostName, User, Port and earlier ProxyJump aliases. Skips wildcards, commands and other directives. Choose a shared identity.",
-        ) {
-            Actions {
-                keys.forEach { k ->
-                    FilterChip(identity == k.id, { identity = k.id }, { Text(k.name) })
-                }
-            }
-            if (keys.isEmpty())
-                Text(
-                    "Add an SSH key in Library to enable import.",
-                    style = MaterialTheme.typography.bodySmall,
+                if (keys.isEmpty()) FilledTonalButton(addKey) { Text("Add an SSH key") }
+                OutlinedTextField(
+                    raw,
+                    { raw = it },
+                    Modifier.fillMaxWidth(),
+                    minLines = 3,
+                    maxLines = 6,
+                    label = { Text("Config text") },
                 )
-            OutlinedTextField(
-                raw,
-                { raw = it },
-                Modifier.fillMaxWidth(),
-                minLines = 3,
-                maxLines = 6,
-                label = { Text("Config text") },
-            )
-            TextButton(
-                {
-                    runCatching {
-                            imported = importConfig(raw)
-                            require(imported.isNotEmpty()) { "No supported aliases" }
-                        }
-                        .onFailure { status = it.message.orEmpty() }
-                },
-                enabled = identity != null,
-            ) {
-                Text("Preview hosts")
-            }
-        }
-        for (k in keys) key(k.id) {
-            val current =
-                remember(k.id) { runCatching { storage.note("cert." + k.id) }.getOrNull() }
-            if (current == null) {
-                Panel(k.name, "Certificate unavailable. Unlock your device and try again.")
-            } else {
-                var cert by remember { mutableStateOf(current) }
-                Panel(k.name, "OpenSSH user certificate") {
-                    OutlinedTextField(
-                        cert,
-                        { cert = it },
-                        maxLines = 3,
-                        label = { Text("Paste certificate or clear") },
-                    )
-                    TextButton({
-                        status =
-                            runCatching {
-                                    val info =
-                                        if (cert.isBlank()) "Certificate removed"
-                                        else certificateInfo(cert, k.publicKey)
-                                    storage.note("cert." + k.id, cert.trim())
-                                    info
-                                }
-                                .getOrElse { it.message ?: "Invalid certificate" }
-                    }) {
-                        Text("Validate & save")
-                    }
-                    if (cert.isNotBlank())
-                        Text(
-                            runCatching { certificateInfo(cert, k.publicKey) }
-                                .getOrElse { "Invalid or expired certificate" }
-                        )
+                FilledTonalButton(
+                    {
+                        runCatching {
+                                imported = importConfig(raw)
+                                require(imported.isNotEmpty()) { "No supported aliases" }
+                            }
+                            .onFailure { status = it.message.orEmpty() }
+                    },
+                    enabled = keys.any { it.id == identity } && raw.isNotBlank(),
+                ) {
+                    Text("Preview hosts")
                 }
             }
+            for (k in keys) key(k.id) {
+                val current =
+                    remember(k.id) { runCatching { storage.note("cert." + k.id) }.getOrNull() }
+                if (current == null) {
+                    Panel(k.name, "Certificate unavailable. Unlock your device and try again.")
+                } else {
+                    var cert by remember { mutableStateOf(current) }
+                    Panel(k.name, "OpenSSH user certificate") {
+                        OutlinedTextField(
+                            cert,
+                            { cert = it },
+                            maxLines = 3,
+                            label = { Text("Paste certificate or clear") },
+                        )
+                        TextButton({
+                            status =
+                                runCatching {
+                                        val info =
+                                            if (cert.isBlank()) "Certificate removed"
+                                            else certificateInfo(cert, k.publicKey)
+                                        storage.note("cert." + k.id, cert.trim())
+                                        info
+                                    }
+                                    .getOrElse { it.message ?: "Invalid certificate" }
+                        }) {
+                            Text("Validate & save")
+                        }
+                        if (cert.isNotBlank())
+                            Text(
+                                runCatching { certificateInfo(cert, k.publicKey) }
+                                    .getOrElse { "Invalid or expired certificate" }
+                            )
+                    }
+                }
+            }
+        }
+    }
+    removing?.let { t ->
+        Ask("Delete ${t.name}?", t.description, { removing = null }) {
+            if (t.name !in Tunnels.jobs && save(tunnels - t)) Tunnels.state.remove(t.name)
         }
     }
     if (imported.isNotEmpty()) {
@@ -609,11 +732,17 @@ internal fun AccessPage(back: () -> Unit) {
                 .onFailure { status = it.message.orEmpty() }
         }
     }
-    if (showTunnels) pendingStart?.let { tunnel ->
-        val host = hosts.find { it.id == tunnel.host } ?: return@let
-        Ask("Start ${tunnel.name}?", "${host.label} · ${host.endpoint}\n${tunnel.description}",
-            { pendingStart = null }) { Tunnels.start(tunnel) }
-    }
+    if (showTunnels)
+        pendingStart?.let { tunnel ->
+            val host = hosts.find { it.id == tunnel.host } ?: return@let
+            Ask(
+                "Start ${tunnel.name}?",
+                "${host.label} · ${host.endpoint}\n${tunnel.description}",
+                { pendingStart = null },
+            ) {
+                Tunnels.start(tunnel)
+            }
+        }
 }
 
 @Composable
@@ -638,33 +767,181 @@ private fun TunnelEditor(
     val socks = type == "SOCKS"
     Page(if (old in tunnels) "Edit tunnel" else "New tunnel", close) {
         Panel(host.label, host.endpoint, com.shelly.app.ui.components.ShellIcons.Route) {
-            Text("Requests a loopback binding on 127.0.0.1. Remote server policies may override it. Verify exposure before use.",
-                style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Requests a loopback binding on 127.0.0.1. Remote server policies may override it. Verify exposure before use.",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, isError = taken,
-            label = { Text("Unique name") })
+        OutlinedTextField(
+            name,
+            { name = it },
+            Modifier.fillMaxWidth(),
+            singleLine = true,
+            isError = taken,
+            label = { Text("Unique name") },
+        )
         if (taken) Text("This name is already in use.", color = MaterialTheme.colorScheme.error)
         Actions {
-            for (v in WorkspaceSettings.tunnelTypes) FilterChip(type == v, { type = v }, { Text(v) })
+            for (v in WorkspaceSettings.tunnelTypes) FilterChip(
+                type == v,
+                { type = v },
+                { Text(v) },
+            )
         }
-        OutlinedTextField(port, { port = it }, Modifier.fillMaxWidth(), singleLine = true,
-            isError = port.isNotEmpty() && listenPort == null, label = { Text("Listen port") })
+        Text(
+            direction(type, port, host.label, dest, target),
+            style = MaterialTheme.typography.bodyMedium,
+            color = ShellColors.Sky,
+        )
+        OutlinedTextField(
+            port,
+            { port = it },
+            Modifier.fillMaxWidth(),
+            singleLine = true,
+            isError = port.isNotEmpty() && listenPort == null,
+            label = { Text("Listen port") },
+        )
         if (!socks) {
-            OutlinedTextField(dest, { dest = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Destination") })
-            OutlinedTextField(target, { target = it }, Modifier.fillMaxWidth(), singleLine = true,
-                isError = target.isNotEmpty() && destinationPort == null, label = { Text("Destination port") })
+            if (dest.trim().any { it.isWhitespace() || it.isISOControl() })
+                Text("Enter a destination without spaces.", color = ShellColors.Danger)
+            OutlinedTextField(
+                dest,
+                { dest = it },
+                Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Destination") },
+            )
+            OutlinedTextField(
+                target,
+                { target = it },
+                Modifier.fillMaxWidth(),
+                singleLine = true,
+                isError = target.isNotEmpty() && destinationPort == null,
+                label = { Text("Destination port") },
+            )
         }
+        if (listenPort == null || (!socks && destinationPort == null))
+            Text("Enter a port from 1 to 65535.", color = ShellColors.Danger)
         if (failed) Text("Could not save this tunnel.", color = MaterialTheme.colorScheme.error)
         Button(
             {
-                val profile = Forward(name.trim(), host.id, type, listenPort ?: return@Button,
-                    dest.trim(), destinationPort ?: 0)
+                val profile =
+                    Forward(
+                        name.trim(),
+                        host.id,
+                        type,
+                        listenPort ?: return@Button,
+                        dest.trim(),
+                        destinationPort ?: 0,
+                    )
                 if (save(profile)) close() else failed = true
             },
             Modifier.fillMaxWidth(),
-            enabled = name.isNotBlank() && !taken && listenPort != null &&
-                (socks || (dest.isNotBlank() && destinationPort != null)),
-        ) { Text("Save tunnel") }
+            enabled =
+                name.isNotBlank() &&
+                    !taken &&
+                    listenPort != null &&
+                    (socks ||
+                        (dest.trim().isNotEmpty() &&
+                            dest.trim().none { it.isWhitespace() || it.isISOControl() } &&
+                            destinationPort != null)),
+        ) {
+            Text("Save tunnel")
+        }
+    }
+}
+
+private fun direction(type: String, port: String, host: String, dest: String, target: String) =
+    when (type) {
+        "Local" -> "Phone :$port → $host → $dest:$target"
+        "Remote" -> "$host :$port → phone → $dest:$target"
+        else -> "App → phone :$port → $host → destination"
+    }
+
+@Composable
+private fun TunnelCard(
+    t: Forward,
+    owner: Host?,
+    start: () -> Unit,
+    edit: (Boolean) -> Unit,
+    remove: () -> Unit,
+) {
+    val running = t.name in Tunnels.jobs
+    val state = Tunnels.state[t.name] ?: "Stopped"
+    val tone =
+        when (state) {
+            "Active" -> ShellColors.Online
+            "Connecting…" -> ShellColors.Amber
+            "Stopped" -> ShellColors.TextLo
+            else -> ShellColors.Danger
+        }
+    var menu by remember { mutableStateOf(false) }
+    Panel(t.name, "${t.type} · ${owner?.label ?: "Host removed"}", ShellIcons.Route, tone) {
+        Text(
+            direction(
+                t.type,
+                t.port.toString(),
+                owner?.label ?: "Host",
+                t.dest,
+                t.target.toString(),
+            ),
+            Modifier.fillMaxWidth().background(ShellColors.Ink, ControlShape).padding(12.dp),
+            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono),
+            color = ShellColors.Sky,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                if (state == "Active") ShellIcons.CheckCircle
+                else if (tone == ShellColors.Danger) ShellIcons.ErrorOutline
+                else ShellIcons.PauseCircle,
+                null,
+                tint = tone,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                state,
+                Modifier.weight(1f),
+                color = tone,
+                style = MaterialTheme.typography.labelLarge,
+            )
+            if (running) OutlinedButton({ Tunnels.jobs[t.name]?.cancel() }) { Text("Stop") }
+            else {
+                if (owner != null) FilledTonalButton(start) { Text("Start") }
+                Box {
+                    IconButton({ menu = true }) { Icon(ShellIcons.MoreVert, "Manage ${t.name}") }
+                    ShellMenu(menu, { menu = false }) {
+                        if (owner != null) {
+                            ShellMenuItem(
+                                { Text("Edit") },
+                                {
+                                    menu = false
+                                    edit(false)
+                                },
+                                leadingIcon = { Icon(ShellIcons.Edit, null) },
+                            )
+                            ShellMenuItem(
+                                { Text("Duplicate") },
+                                {
+                                    menu = false
+                                    edit(true)
+                                },
+                                leadingIcon = { Icon(ShellIcons.ContentCopy, null) },
+                            )
+                        }
+                        ShellMenuItem(
+                            { Text("Delete", color = ShellColors.Danger) },
+                            {
+                                menu = false
+                                remove()
+                            },
+                            leadingIcon = { Icon(ShellIcons.DeleteOutline, null) },
+                        )
+                    }
+                }
+            }
+        }
     }
 }

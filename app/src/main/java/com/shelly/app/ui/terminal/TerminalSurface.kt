@@ -261,6 +261,10 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         }
     }
 
+    fun chord(value: String) {
+        if (active && configured.isCompleted) view?.evaluateJavascript("shellyChord(${JSONObject.quote(value)})", null)
+    }
+
     fun key(label: String) {
         if (ready.isCompleted) view?.evaluateJavascript("shellyKey(${JSONObject.quote(label)})", null)
     }

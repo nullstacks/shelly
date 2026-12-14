@@ -124,13 +124,16 @@ class WorkspaceTest {
         compose.onNodeWithText("Automation").assertDoesNotExist()
         compose.onNodeWithText("Recent connections").assertDoesNotExist()
         compose.onNodeWithText("SSH access").performScrollTo().performClick()
+        compose.onNodeWithText("Tunnels").assertDoesNotExist()
         compose.onNodeWithText("New tunnel").assertDoesNotExist()
+        compose.onNodeWithText("Import & keys").performClick()
         compose.onNodeWithText("OpenSSH config").assertExists()
         compose.onNodeWithContentDescription("Back").performClick()
         features()
         compose.onNodeWithText("SSH tunnels").performScrollTo().performClick()
         compose.onNodeWithText("Library").performClick()
         compose.onNodeWithText("Access & tunnels").performScrollTo().performClick()
+        compose.onNodeWithText("Tunnels").performClick()
         compose.onNodeWithText("New tunnel").assertExists()
     }
 
@@ -178,9 +181,11 @@ class WorkspaceTest {
         compose.onNodeWithText("Podman").assertDoesNotExist()
         compose.onNodeWithText("Library").performClick()
         compose.onNodeWithText("Automation").performClick()
+        compose.onNodeWithText("Targets").performClick()
         compose.onNodeWithText("Sequential · 60s timeout").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Access & tunnels").performScrollTo().performClick()
+        compose.onNodeWithText("Tunnels").performClick()
         compose.onNodeWithText("New tunnel").performScrollTo().performClick()
         compose.onNodeWithText("SOCKS").assertIsSelected()
         compose.onNodeWithText("Destination").assertDoesNotExist()
@@ -247,6 +252,13 @@ class WorkspaceTest {
         compose.onNodeWithText("SSH tunnels").performClick()
         compose.onNodeWithText("Library").performClick()
         compose.onNodeWithText("Access & tunnels").performScrollTo().performClick()
+        capture("access")
+        compose.onNodeWithText("Tunnels").performClick()
+        capture("tunnels")
+        compose.onNodeWithContentDescription("Manage Web").performScrollTo().performClick()
+        compose.onNodeWithText("Duplicate").performClick()
+        compose.onNodeWithText("Web copy").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Start").performScrollTo().performClick()
         compose.onNodeWithText("Start Web?").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
@@ -336,6 +348,123 @@ class WorkspaceTest {
         compose.onNodeWithContentDescription("Preview background").performClick()
         compose.onNodeWithText("Close preview").performClick()
         assertEquals(AppBackground.AuroraGlow, store.settings().background)
+    }
+
+    @Test fun revisionShortcutValidationMigrationAndReset(){
+        val migrated=ShortcutLayout.defaults("Esc bad F3 Esc Tab")
+        assertEquals(listOf("Esc","F3","Tab"),migrated.inArea(KeyArea.Bar).map{it.label})
+        val custom=Shortcut("custom:demo","Logs",KeyKind.Insert,"tail -f ",KeyArea.Menu,KeySymbol.Bolt,KeyAccent.Mint)
+        for(value in listOf("a\nb","a\rb","x\u001b","x\u0000","a\u2028b","a\u007f"))assertFalse(custom.copy(value=value).valid())
+        assertFalse(custom.copy(kind=KeyKind.Combo,value="Shift+F3").valid())
+        assertFalse(custom.copy(kind=KeyKind.Special,value="Enter").valid())
+        assertTrue(custom.copy(kind=KeyKind.Special,value="F12").valid())
+        assertTrue(custom.copy(kind=KeyKind.Snippet,value="snippet-id").valid())
+        val edited=migrated.place(custom,KeyArea.Menu,0).place(custom,KeyArea.Bar,1)
+        assertEquals(custom.id,edited.inArea(KeyArea.Bar)[1].id)
+        assertEquals(edited,ShortcutLayout.decode(edited.encode()))
+        assertEquals(custom.id,edited.reset().inArea(KeyArea.Available).single().id)
+        assertTrue(runCatching{ShortcutLayout.decode(edited.encode().replace("tail -f ","\\n"))}.isFailure)
+        assertTrue(runCatching{ShortcutLayout(edited.items+custom)}.isFailure)
+    }
+
+    private fun initializeEncryptedKeys(){
+        ServiceLocator.initialize(compose.activity)
+        val aes=javax.crypto.KeyGenerator.getInstance("AES").apply{init(256)}.generateKey()
+        LocalShellStore::class.java.getDeclaredField("encryptionKey").apply{isAccessible=true;set(storage,{aes})}
+    }
+
+    @Test fun revisionShortcutDragAndCreate(){
+        LocalShellStore(compose.activity).saveSettings(AppSettings(appearance="Dark",accent="Peach"))
+        initializeEncryptedKeys()
+        launchApp()
+        features()
+        compose.onNodeWithText("Shortcuts").performClick()
+        compose.onNodeWithText("Customize shortcut keys").performClick()
+        capture("shortcut-editor")
+        compose.onNodeWithTag("shortcut-key:Tab").performTouchInput{
+            down(center)
+            moveTo(center,800)
+            repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f,height*.145f),20) }
+            up()
+        }
+        compose.onNodeWithText("Save").performClick()
+        compose.waitForIdle()
+        assertEquals("Ctrl",storage.shortcuts().inArea(KeyArea.Bar).first().label)
+        compose.onNodeWithText("Customize shortcut keys").performClick()
+        compose.onNodeWithContentDescription("Manage Tab").performClick()
+        compose.onNodeWithText("Move to More keys").performClick()
+        compose.onNodeWithText("New shortcut").performClick()
+        compose.onNodeWithText("Label").performTextInput("Interrupt")
+        compose.onNodeWithText("Snippet").assertExists()
+        capture("new-shortcut")
+        compose.onNodeWithText("Add shortcut").performScrollTo().performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitForIdle()
+        val menu=storage.shortcuts().inArea(KeyArea.Menu)
+        assertTrue(menu.any{it.label=="Tab"})
+        assertEquals("Ctrl+C",menu.last().value)
+        assertEquals("Interrupt",menu.last().label)
+    }
+
+    @Test fun revisionDragBetweenSectionsAndReset(){
+        initializeEncryptedKeys()
+        launchApp()
+        compose.onNodeWithText("Sessions").performClick()
+        compose.onNodeWithText("Customize shortcut keys").performScrollTo().performClick()
+        compose.onNodeWithTag("shortcut-key:→").performTouchInput {
+            down(center)
+            moveTo(center,800)
+            repeat(10){moveBy(androidx.compose.ui.geometry.Offset(0f,height*.11f),20)}
+            up()
+        }
+        compose.onNodeWithText("Save").performClick()
+        compose.waitForIdle()
+        assertEquals("→",storage.shortcuts().inArea(KeyArea.Menu).first().label)
+        compose.onNodeWithText("Customize shortcut keys").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Reset shortcut keys").performClick()
+        compose.onNodeWithText("Confirm").performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitForIdle()
+        assertEquals(ShortcutLayout.defaults(),storage.shortcuts())
+    }
+
+    @Test fun revisionProductionReviewRequiresSecondTap(){
+        LocalShellStore(compose.activity).saveHosts(listOf(Host("prod","Production host","edge.example.org",username="ops")))
+        initializeEncryptedKeys()
+        storage.note("prod.prod","yes")
+        launchApp()
+        compose.onNodeWithText("Library").performClick()
+        compose.onNodeWithText("Automation").performScrollTo().performClick()
+        compose.onNodeWithText("Disk usage").performClick()
+        compose.onNodeWithText("Targets").performClick()
+        compose.onNodeWithText("Ungrouped").performScrollTo().performClick()
+        compose.onNodeWithText("Targets · 0").assertExists()
+        compose.onNode(isToggleable()).performScrollTo().performClick()
+        compose.onNodeWithText("Review step").performScrollTo().performClick()
+        compose.onNodeWithText("Review production").performClick()
+        compose.onNodeWithText("Confirm production action").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Results").performClick()
+        compose.onNodeWithText("No runs yet").assertExists()
+    }
+
+    @Test fun revisionTerminalMenu(){
+        val extra=Shortcut("custom:demo","Inspect",KeyKind.Snippet,"id",KeyArea.Menu)
+        val keys=ShortcutLayout.defaults()
+        val layout=keys.place(extra,KeyArea.Menu,0)
+        var hit:Shortcut?=null
+        var opened=false
+        compose.setContent {
+            ShellyTheme {
+                com.shelly.app.ui.terminal.TerminalKeyBar("",false,{},layout,{opened=true},{true}){hit=it}
+            }
+        }
+        compose.onNodeWithContentDescription("More keys").performClick()
+        compose.onNodeWithText("Inspect").performClick()
+        assertEquals(extra,hit)
+        compose.onNodeWithContentDescription("More keys").performClick()
+        compose.onNodeWithText("Customize shortcut keys").performClick()
+        assertTrue(opened)
     }
 
     @Test fun previousSettingsKeepTheirAppearance() {
@@ -553,10 +682,21 @@ class WorkspaceTest {
         compose.onNodeWithText("Disk usage").performClick()
         compose.onNodeWithText("Command library").assertExists()
         capture("automation")
+        compose.onNodeWithContentDescription("How Automation works").performClick()
+        compose.onNodeWithText("Read the results").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Got it").performScrollTo().performClick()
+        compose.onNodeWithText("Results").performClick()
+        compose.onNodeWithText("No runs yet").assertExists()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Access & tunnels").performScrollTo().performClick()
+        compose.onNodeWithText("Import & keys").performClick()
         compose.onNodeWithText("OpenSSH config").assertExists()
-        capture("access")
+        capture("import-keys")
+        compose.onNodeWithText("Access").performClick()
+        capture("access-empty")
+        compose.onNodeWithContentDescription("How Access & tunnels works").performClick()
+        compose.onNodeWithText("Local forwarding").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Got it").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("Backup & restore").performScrollTo().performClick()
@@ -574,8 +714,10 @@ class WorkspaceTest {
         compose.onNodeWithText("folder path").performScrollTo().performTextInput("/tmp/app logs")
         compose.onNodeWithText("$ du -sh -- '/tmp/app logs'").assertExists()
         compose.onNodeWithText("Step 1").performScrollTo().performClick()
+        compose.onNodeWithText("Targets").performClick()
         compose.onNodeWithText("Ungrouped").performScrollTo().performClick()
         compose.onNodeWithText("Targets · 1").assertExists()
+        capture("automation-targets")
         compose.onNodeWithText("Review step 1").performScrollTo().performClick()
         compose.onNodeWithText("dev@build.test:22\n\ndf -h").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()

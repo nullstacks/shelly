@@ -33,7 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shelly.app.di.ServiceLocator
-import com.shelly.app.data.Feature
+import com.shelly.app.data.*
 import com.shelly.app.data.CommandSource
 import com.shelly.app.data.Snippet
 import com.shelly.app.ui.components.historyTime
@@ -121,6 +121,14 @@ internal fun TerminalScreen(
     var shortcutsVisible by rememberSaveable { mutableStateOf(true) }
     var hostPicker by rememberSaveable { mutableStateOf(false) }
     var snippetPicker by remember(activeTab) { mutableStateOf(false) }
+    var shortcuts by remember { mutableStateOf(runCatching {storage.shortcuts()}.getOrElse{ShortcutLayout.defaults()}) }
+    var editKeys by remember { mutableStateOf(false) }
+    if(editKeys) androidx.compose.ui.window.Dialog(onDismissRequest={editKeys=false},
+        properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=false)){
+        Surface(Modifier.fillMaxSize(),color=ShellColors.Ink){
+            ShortcutEditor(onSaved={shortcuts=it}) {editKeys=false}
+        }
+    }
     var chosenSnippet by remember(activeTab) { mutableStateOf<Snippet?>(null) }
     var historyPicker by remember(activeTab) { mutableStateOf(false) }
     var chosenCommand by remember(activeTab) { mutableStateOf<String?>(null) }
@@ -300,9 +308,16 @@ internal fun TerminalScreen(
         if (activeBridge != null && shortcutsVisible) {
             val haptic = LocalHapticFeedback.current
             key(activeTab) {
-                TerminalKeyBar(activeBridge.modifier, imeVisible, ::toggleKeyboard) {
+                TerminalKeyBar(activeBridge.modifier,imeVisible,::toggleKeyboard,shortcuts,{editKeys=true},
+                        {k -> k.kind!=KeyKind.Snippet || snippets.any{it.id==k.value}}) { k ->
+                    if (!connected || activeTab !== currentTab()) return@TerminalKeyBar
                     if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    activeBridge.key(it)
+                    when(k.kind){
+                        KeyKind.BuiltIn,KeyKind.Special -> activeBridge.key(k.value)
+                        KeyKind.Combo -> activeBridge.chord(k.value)
+                        KeyKind.Insert -> activeBridge.paste(k.value)
+                        KeyKind.Snippet -> chosenSnippet=snippets.find{it.id==k.value}
+                    }
                 }
             }
         }

@@ -45,6 +45,9 @@ class LoopbackTest {
             store.saveHosts(listOf(h), h.id, "test-password")
             val workspace = WorkspaceSettings(hidden = setOf(Feature.Monitor), parallel = false)
             store.saveSettings(AppSettings(workspace = workspace, background = AppBackground.CircuitPattern, backgroundIntensity = 66))
+            val layout = ShortcutLayout.defaults("F4 Ctrl").place(
+                Shortcut("custom:logs","Logs",KeyKind.Insert,"tail ",KeyArea.Menu),KeyArea.Menu,0)
+            store.note(ShortcutNote,layout.encode())
             val basic = store.prepareBackup(store.export(false, false, false))
             assertFalse(
                 basic.keys.any {
@@ -56,7 +59,9 @@ class LoopbackTest {
             )
             val full = store.prepareBackup(store.export(true, true, true))
             store.saveSettings(AppSettings())
+            store.note(ShortcutNote,"")
             store.applyBackup(basic)
+            assertEquals(layout,store.shortcuts())
             assertEquals(workspace, store.settings().workspace)
             assertEquals(AppBackground.CircuitPattern, store.settings().background)
             assertEquals(66, store.settings().backgroundIntensity)

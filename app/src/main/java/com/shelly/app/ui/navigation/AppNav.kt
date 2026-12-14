@@ -281,13 +281,13 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                     openFiles(id)
                     files.active.open(folder)
                     files.active.openPreview(com.shelly.app.ui.sftp.SftpLocation(id,folder),com.shelly.app.data.RemoteFile(name,false))
-                },::openHost,::openFiles,{editHost()})
+                },::openHost,::openFiles,{editHost()},{nav.navigate("shortcut_editor")})
             }
             composable("automation") {
                 if (workspace.visible(Tab.Library) && workspace.shows(Feature.Automation))
-                    Automation { nav.popBackStack() }
+                    Automation({ editHost() }) { nav.popBackStack() }
             }
-            composable("access"){com.shelly.app.data.AccessPage{nav.popBackStack()}}
+            composable("access"){com.shelly.app.data.AccessPage({ editHost() }, { nav.navigate("keys") }){nav.popBackStack()}}
             composable(Tab.Library.route) {
                 LibraryScreen(hosts.size, keys.size, snippets.size, knownHosts.size, history.size,
                     { nav.navigate("hosts") }, { nav.navigate("keys") }, { nav.navigate("snippets") },
@@ -323,7 +323,8 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
             composable("background") {
                 BackgroundScreen(repo, draftIntensity) { nav.popBackStack() }
             }
-            composable("features") { FeaturesScreen { nav.popBackStack() } }
+            composable("shortcut_editor") { com.shelly.app.ui.terminal.ShortcutEditor { nav.popBackStack() } }
+            composable("features") { FeaturesScreen({nav.navigate("shortcut_editor")}) { nav.popBackStack() } }
             composable("backup"){com.shelly.app.ui.settings.BackupPage(tabs.isNotEmpty()||files.open.isNotEmpty()||Transfers.running||tunnelNames.isNotEmpty()){nav.popBackStack()}}
             composable("ai_settings") { AiSettingsScreen(assistant) { nav.popBackStack() } }
             composable("assistant") {

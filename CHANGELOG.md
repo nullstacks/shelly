@@ -1,3 +1,11 @@
+# Shelly 0.15.0 · Guided tools and custom terminal keys
+
+- **Automation** now has Build, Targets and Results tabs. Tap the info icon for a Disk usage walkthrough. Search saved hosts, review one step at a time and see passed, failed and skipped hosts with their output. Production hosts still require individual selection and extra review. Review retries before running them.
+- **Access & tunnels** separates SSH options, saved tunnels and OpenSSH imports. Tap the info icon for guidance on MFA, Mosh, proxies, certificates and port forwarding. The Tunnels tab shows the direction of each connection and the active count. Search profiles, filter by status and use the profile menu to edit, duplicate or delete a stopped tunnel.
+- **Customize shortcut keys** opens from Sessions, the terminal’s three-dot **More keys** menu or **Settings → Features & navigation → Shortcuts**. Hold and drag a key to change its priority or move it to another section. The row menu offers the same moves. **Available** keeps unused keys out of the terminal.
+- **New shortcut** creates a Ctrl or Alt combination, special key, single-line text insert or link to a saved snippet. Pick a label, icon, color and placement. Insert leaves Enter to you. Snippets open for review. Key combinations send immediately and some can submit input.
+- Tap **Save** to apply one layout across all sessions. Existing key orders carry over. Reset restores the original bar and menu and keeps custom keys in Available. The encrypted backup includes your layout and inserted text. Avoid storing secrets in shortcuts.
+
 # Shelly 0.14.0 · App backgrounds
 
 Open **Settings → Appearance → App background**. Select **Default**, **Ambient mesh**, **Aurora glow**, **Dotted grid**, **Topographic lines** or **Circuit pattern**. Shelly draws each style in Compose. No wallpaper downloads, photo permissions or new libraries are needed.

@@ -294,6 +294,15 @@
     if(e.ctrlKey&&e.shiftKey&&e.code==='KeyC'&&terminal.hasSelection()){if(e.type==='keydown')Shelly.copyShortcut();return false}
     return true;
   });
+  window.shellyChord = value => {
+    const match = /^(Ctrl|Alt)\+([A-Z])$/.exec(value);
+    if (!match) return;
+    takeModifier();
+    noteTyping('');
+    const [, modifierName, letter] = match;
+    Shelly.input(modifierName === 'Ctrl' ? String.fromCharCode(letter.charCodeAt(0) & 31) : '\x1b' + letter.toLowerCase());
+  };
+
   window.shellyKey = key => {
     if(/^F([1-9]|1[0-2])$/.test(key)){
       const n=Number(key.slice(1));handleInput(n<5?'\x1bO'+'PQRS'[n-1]:'\x1b['+[15,17,18,19,20,21,23,24][n-5]+'~');return;

@@ -149,13 +149,13 @@ internal fun Sessions(
     open: (String) -> Unit,
     showFile: (String) -> Unit,
     newHost: () -> Unit,
+    customizeKeys:()->Unit,
 ) {
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf("") }
     var retry by remember {
         mutableStateOf(runCatching { storage.note("retry") != "off" }.getOrDefault(false))
     }
-    var keys by remember { mutableStateOf(runCatching { storage.note("keys") }.getOrDefault("")) }
     var close by remember { mutableStateOf<TerminalTab?>(null) }
     var saved by remember {
         mutableStateOf(
@@ -410,32 +410,11 @@ internal fun Sessions(
                     },
                 )
             }
-            var customize by remember { mutableStateOf(false) }
             HorizontalDivider(color = CardBorder)
-            TextButton({ customize = !customize }) {
+            TextButton(customizeKeys) {
                 Icon(ShellIcons.Keyboard, null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (customize) "Hide shortcut keys" else "Customize shortcut keys")
-            }
-            if (customize) {
-                OutlinedTextField(
-                    keys,
-                    { keys = it.take(240) },
-                    Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("Keys separated by spaces") },
-                    placeholder = { Text("Tab Ctrl ← ↑ ↓ → Esc F1") },
-                )
-                FilledTonalButton({
-                    runCatching { storage.note("keys", keys.trim()) }
-                        .onSuccess {
-                            message = "Shortcut keys saved"
-                            customize = false
-                        }
-                        .onFailure { message = "Could not save shortcuts." }
-                }) {
-                    Text("Save shortcuts")
-                }
+                Text("Customize shortcut keys")
             }
             if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodyMedium)
         }

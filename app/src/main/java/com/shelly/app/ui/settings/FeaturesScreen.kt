@@ -28,7 +28,7 @@ import com.shelly.app.ui.theme.*
 private typealias EditWorkspace = ((WorkspaceSettings) -> WorkspaceSettings) -> Unit
 
 @Composable
-internal fun FeaturesScreen(back: () -> Unit) {
+internal fun FeaturesScreen(onKeys:()->Unit,back: () -> Unit) {
     val repo = ServiceLocator.repo
     val prefs = LocalWorkspace.current
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -72,7 +72,7 @@ internal fun FeaturesScreen(back: () -> Unit) {
                         .padding(top = 14.dp, bottom = 24.dp)) {
                         when (page) {
                             0 -> FeatureVisibility(edit)
-                            1 -> Shortcuts(edit)
+                            1 -> Shortcuts(edit,onKeys)
                             else -> ToolDefaults(prefs, edit)
                         }
                     }
@@ -135,8 +135,9 @@ private fun FeatureVisibility(edit: EditWorkspace) {
 }
 
 @Composable
-private fun Shortcuts(edit: EditWorkspace) {
-    Hint("Choose the buttons you use most. These switches only change shortcuts.")
+private fun Shortcuts(edit: EditWorkspace,onKeys:()->Unit) {
+    WorkspaceRow("Customize shortcut keys","Reorder the terminal bar and More keys, or create a shortcut",ShellIcons.Keyboard,onClick=onKeys)
+    Spacer(Modifier.height(12.dp))
     Group("Home shortcuts") {
         Visibility(edit, Feature.HomeHosts, "Hosts", null, ShellIcons.Dns)
         SettingDivider()
