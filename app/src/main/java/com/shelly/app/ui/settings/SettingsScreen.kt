@@ -29,7 +29,7 @@ import com.shelly.app.ui.terminal.terminalPalette
 import com.shelly.app.ui.theme.*
 
 @Composable
-fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStatus: String, onAssistant: () -> Unit, onBackup:()->Unit, onAppearance: () -> Unit) {
+fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStatus: String, onAssistant: () -> Unit, onBackup: () -> Unit, onFeatures: () -> Unit, onAppearance: () -> Unit) {
     val repo = ServiceLocator.repo
     val settings by repo.settings.collectAsStateWithLifecycle()
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -46,6 +46,12 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 WorkspaceTitle("Settings", mark = true, horizontalPadding = 0.dp)
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                WorkspaceRow(
+                    "Features & navigation", "Tabs, shortcuts and tool defaults",
+                    ShellIcons.Tune, onClick = onFeatures,
+                )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 AppearancePicker(settings,
@@ -145,7 +151,7 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
 }
 
 @Composable
-private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column {
         SectionLabel(title, topPadding = 12.dp)
         SurfaceCard(content = content)
@@ -153,7 +159,7 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun SettingDivider() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = CardBorder)
+internal fun SettingDivider() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = CardBorder)
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)

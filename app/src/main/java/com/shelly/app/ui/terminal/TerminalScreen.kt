@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shelly.app.di.ServiceLocator
+import com.shelly.app.data.Feature
 import com.shelly.app.data.CommandSource
 import com.shelly.app.data.Snippet
 import com.shelly.app.ui.components.historyTime
@@ -233,7 +234,7 @@ internal fun TerminalScreen(
                         }
                     }
                 }
-                if (activeTab != null) {
+                if (activeTab != null && settings.workspace.shows(Feature.TerminalFiles)) {
                     IconButton({ activeBridge?.hideKeyboard(); onFiles(activeTab.hostId) }) {
                         Icon(ShellIcons.FolderOpen, "Switch to files", tint = ShellColors.Amber)
                     }
@@ -241,7 +242,7 @@ internal fun TerminalScreen(
                 if (activeTab != null && provider.enabled) {
                     IconButton(::askAssistant) { Icon(ShellIcons.AutoAwesome, "AI Assistant", tint = ShellColors.Accent) }
                 }
-                if (availableHosts.isNotEmpty()) {
+                if (availableHosts.isNotEmpty() && settings.workspace.shows(Feature.TerminalNewTab)) {
                     IconButton({ hostPicker = true }) { Icon(ShellIcons.Add, "New terminal tab") }
                 }
                 if (activeTab != null) {

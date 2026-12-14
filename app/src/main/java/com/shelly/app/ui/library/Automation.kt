@@ -1,5 +1,6 @@
 package com.shelly.app.ui.library
 
+import com.shelly.app.ui.components.LocalWorkspace
 import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -88,9 +89,10 @@ internal fun Automation(back: () -> Unit) {
     val picked = remember { mutableStateListOf<Host>() }
     var code by remember { mutableStateOf("") }
     val values = remember(code) { mutableStateMapOf<String, String>() }
-    var parallel by remember { mutableStateOf(true) }
-    var stop by remember { mutableStateOf(true) }
-    var seconds by remember { mutableStateOf("30") }
+    val defaults = LocalWorkspace.current
+    var parallel by remember { mutableStateOf(defaults.parallel) }
+    var stop by remember { mutableStateOf(defaults.stopOnError) }
+    var seconds by remember { mutableStateOf(defaults.timeoutSeconds.toString()) }
     var running by remember { mutableStateOf<Job?>(null) }
     val reports = remember { mutableStateListOf<Report>() }
     var pending by remember { mutableStateOf(emptyList<Host>()) }

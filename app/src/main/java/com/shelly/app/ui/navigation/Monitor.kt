@@ -2,6 +2,7 @@ package com.shelly.app.ui.navigation
 
 import androidx.compose.runtime.*
 import com.shelly.app.data.*
+import com.shelly.app.ui.components.LocalWorkspace
 import kotlinx.coroutines.*
 
 internal val lastHealth = mutableStateMapOf<String, String>()
@@ -119,8 +120,9 @@ private fun SelectedMonitor(
     var mode by remember(host) { mutableStateOf("Health") }
     var target by remember(host) { mutableStateOf("") }
     var order by remember { mutableStateOf("CPU") }
-    var paused by remember { mutableStateOf(false) }
-    var interval by remember { mutableIntStateOf(5) }
+    val defaults = LocalWorkspace.current
+    var paused by remember { mutableStateOf(defaults.startPaused) }
+    var interval by remember { mutableIntStateOf(defaults.refreshSeconds) }
     var reload by remember { mutableIntStateOf(0) }
     var output by remember(host, mode, target) { mutableStateOf("") }
     var warning by remember(host, mode, target) { mutableStateOf("") }
@@ -221,7 +223,7 @@ private fun SelectedMonitor(
         failed = failed,
         request = { action = it },
     )
-    if (action.isNotEmpty()) {
+    if (!defaults.readOnlyMonitor && action.isNotEmpty()) {
         val cmd = action
         Ask("Run on ${h.label}?", h.endpoint + "\n" + cmd, { action = "" }) {
             waiting = true

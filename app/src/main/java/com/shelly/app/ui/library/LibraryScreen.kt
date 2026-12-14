@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.shelly.app.data.Feature
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
 
@@ -32,6 +33,8 @@ fun LibraryScreen(
     onCommands: () -> Unit,
     onAssistant: (() -> Unit)?, onAccess:()->Unit={}, onAutomation:()->Unit={},
 ) {
+    val workspace = LocalWorkspace.current
+    val tunnels = workspace.shows(Feature.Tunnels)
     ConstrainedContent(Modifier.statusBarsPadding()) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(280.dp),
@@ -57,8 +60,16 @@ fun LibraryScreen(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 SectionLabel("Tools", topPadding = 10.dp, bottomPadding = 0.dp)
             }
-            item {WorkspaceRow("Automation","Runbooks and multi-host commands",ShellIcons.PlayCircle,onClick=onAutomation)}
-            item {WorkspaceRow("Access & tunnels","Mosh, MFA, keys and forwarding",ShellIcons.Route,tint=ShellColors.Sky,onClick=onAccess)}
+            if (workspace.shows(Feature.Automation)) item {
+                WorkspaceRow("Automation", "Runbooks and multi-host commands", ShellIcons.PlayCircle, onClick = onAutomation)
+            }
+            item {
+                WorkspaceRow(
+                    if (tunnels) "Access & tunnels" else "SSH access",
+                    if (tunnels) "Mosh, MFA, keys and forwarding" else "Mosh, MFA and SSH keys",
+                    ShellIcons.Route, tint = ShellColors.Sky, onClick = onAccess,
+                )
+            }
             if (onAssistant != null) item(span = { GridItemSpan(maxLineSpan) }) {
                 WorkspaceRow("AI Assistant", "Ask a question or draft a command", ShellIcons.AutoAwesome,
                     tint = ShellColors.Accent, onClick = onAssistant)
@@ -70,7 +81,7 @@ fun LibraryScreen(
                 WorkspaceRow("Command history", if (historyCount == 0) "Commands you run in a terminal"
                     else countLabel(historyCount, "command"), ShellIcons.Terminal, tint = ShellColors.Online, onClick = onCommands)
             }
-            item {
+            if (workspace.shows(Feature.RecentConnections)) item {
                 WorkspaceRow("Recent connections", "Last connection to each host", ShellIcons.History, onClick = onHistory)
             }
         }

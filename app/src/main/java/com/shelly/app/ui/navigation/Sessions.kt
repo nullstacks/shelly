@@ -329,7 +329,7 @@ internal fun Sessions(
                         Spacer(Modifier.width(4.dp))
                         Text("New shell")
                     }
-                    TextButton({
+                    if (LocalWorkspace.current.shows(Feature.Tmux)) TextButton({
                         mux = !mux
                         if (mux)
                             scope.launch {

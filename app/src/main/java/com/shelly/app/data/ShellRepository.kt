@@ -18,6 +18,7 @@ data class AppSettings(
     val recordHistory: Boolean = true,
     val accent: String = "Wallpaper",
     val appearance: String = "System",
+    val workspace: WorkspaceSettings = WorkspaceSettings(),
 )
 
 data class HostTrust(

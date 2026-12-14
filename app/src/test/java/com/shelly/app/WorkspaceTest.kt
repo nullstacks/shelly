@@ -76,6 +76,183 @@ class WorkspaceTest {
         assertEquals(original.copy(appearance = "Light", accent = "Violet"), store.settings())
     }
 
+    private fun features() {
+        compose.onNode(hasText("Settings") and hasClickAction()).performClick()
+        compose.onNodeWithText("Features & navigation").performClick()
+    }
+
+    @Test fun featureTabsUpdateLiveAndResetWithoutChangingAppearance() {
+        val store = LocalShellStore(compose.activity)
+        store.saveSettings(AppSettings(appearance = "Dark", accent = "Peach", recordHistory = false))
+        launchApp()
+        features()
+        compose.onNodeWithText("Monitor tab").performClick().assertIsOff()
+        compose.onNodeWithText("Monitor").assertDoesNotExist()
+        capture("features")
+        compose.onNodeWithText("Sessions tab").performClick()
+        compose.onNodeWithText("Library tab").performClick()
+        compose.onNodeWithText("Library").assertDoesNotExist()
+        compose.onNodeWithText("Session count").assertDoesNotExist()
+        assertEquals(setOf(Feature.Monitor, Feature.Sessions, Feature.Library), store.settings().workspace.hidden)
+        compose.onNodeWithText("Home").performClick()
+        compose.onNodeWithText("Hosts").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Quick connect").assertIsDisplayed()
+        features()
+        compose.onNodeWithContentDescription("Reset feature settings").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Monitor").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Reset feature settings").performClick()
+        compose.onNodeWithText("Confirm").performClick()
+        compose.onNodeWithText("Monitor").assertIsDisplayed()
+        assertEquals(AppSettings(appearance = "Dark", accent = "Peach", recordHistory = false), store.settings())
+    }
+
+    @Test @Config(qualifiers = "w840dp-h680dp-land-xhdpi")
+    fun featureRailAndToolVisibility() {
+        val store = LocalShellStore(compose.activity)
+        store.saveHosts(listOf(Host("one", "Studio", "edge.example.org", username = "alex")))
+        launchApp()
+        features()
+        compose.onNodeWithText("Monitor tab").performClick()
+        compose.onNodeWithText("Monitor").assertDoesNotExist()
+        compose.onNodeWithText("Automation").performScrollTo().performClick()
+        compose.onNodeWithText("SSH tunnels").performScrollTo().performClick()
+        compose.onNodeWithText("Recent connections").performScrollTo().performClick()
+        capture("features-tablet")
+        compose.onNodeWithText("Library").performClick()
+        compose.onNodeWithText("Automation").assertDoesNotExist()
+        compose.onNodeWithText("Recent connections").assertDoesNotExist()
+        compose.onNodeWithText("SSH access").performScrollTo().performClick()
+        compose.onNodeWithText("New tunnel").assertDoesNotExist()
+        compose.onNodeWithText("OpenSSH config").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        features()
+        compose.onNodeWithText("SSH tunnels").performScrollTo().performClick()
+        compose.onNodeWithText("Library").performClick()
+        compose.onNodeWithText("Access & tunnels").performScrollTo().performClick()
+        compose.onNodeWithText("New tunnel").assertExists()
+    }
+
+    @Test fun featureShortcutsAndAbout() {
+        launchApp()
+        features()
+        compose.onNodeWithText("Shortcuts").performClick()
+        compose.onNodeWithText("History").performClick()
+        capture("shortcuts")
+        for (label in listOf("Hosts", "Files", "Snippets")) compose.onNodeWithText(label).performClick()
+        compose.onNodeWithText("Home").performClick()
+        compose.onNodeWithText("Quick connect").assertIsDisplayed()
+        for (label in listOf("Hosts", "Files", "Snippets", "History")) compose.onNodeWithText(label).assertDoesNotExist()
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("About"))
+        compose.onNodeWithText("Shelly").performScrollTo().assertIsDisplayed()
+        capture("about")
+    }
+
+    @Test fun featureDefaultsApplyToTools() {
+        val store = LocalShellStore(compose.activity)
+        store.saveHosts(listOf(Host("one", "Studio", "edge.example.org", username = "alex")))
+        launchApp()
+        features()
+        compose.onNodeWithText("Defaults").performClick()
+        compose.onNodeWithText("5s").performClick()
+        compose.onNodeWithText("15s").performClick()
+        compose.onNodeWithText("Start paused").performClick()
+        compose.onNodeWithText("Read-only Monitor").performClick()
+        compose.onNodeWithText("Container views").performClick()
+        capture("tool-defaults")
+        compose.onNodeWithText("Parallel runs").performScrollTo().performClick()
+        compose.onNodeWithText("Stop on error").performScrollTo().performClick()
+        compose.onNodeWithText("30s").performScrollTo().performClick()
+        compose.onNodeWithText("60s").performClick()
+        compose.onNodeWithText("Local").performScrollTo().performClick()
+        compose.onNodeWithText("SOCKS").performClick()
+        compose.onNodeWithText("Confirm before starting").performScrollTo().performClick()
+        assertEquals(WorkspaceSettings(setOf(Feature.Containers), 15, true, true, false, false, 60, "SOCKS", true),
+            store.settings().workspace)
+        compose.onNodeWithText("Monitor").performClick()
+        compose.onNodeWithText("Paused").assertIsDisplayed()
+        compose.onNodeWithText("15s").assertIsDisplayed()
+        compose.onNodeWithText("Docker").assertDoesNotExist()
+        compose.onNodeWithText("Podman").assertDoesNotExist()
+        compose.onNodeWithText("Library").performClick()
+        compose.onNodeWithText("Automation").performClick()
+        compose.onNodeWithText("Sequential · 60s timeout").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Access & tunnels").performScrollTo().performClick()
+        compose.onNodeWithText("New tunnel").performScrollTo().performClick()
+        compose.onNodeWithText("SOCKS").assertIsSelected()
+        compose.onNodeWithText("Destination").assertDoesNotExist()
+        compose.onNodeWithText("Local").performClick()
+        compose.onNodeWithText("Destination").assertExists()
+        capture("tunnel-editor")
+    }
+
+    @Test fun featureSettingsHandleOlderAndInvalidData() {
+        val store = LocalShellStore(compose.activity)
+        store.prefs.edit().putString("settings", """{"fontSize":16}""").commit()
+        assertEquals(WorkspaceSettings(), store.settings().workspace)
+        store.prefs.edit().putString("settings", """{"workspace":{"hidden":["Home","Unknown","Monitor"],
+            "refreshSeconds":-1,"timeoutSeconds":0,"tunnelType":"Unknown"}}""").commit()
+        assertEquals(WorkspaceSettings(hidden = setOf(Feature.Monitor)), store.settings().workspace)
+    }
+
+    @Test fun featureReadOnlyMonitorKeepsLogs() {
+        val row = checkNotNull(com.shelly.app.ui.navigation.parseMonitorRow("Services", "ssh.service loaded active running SSH"))
+        compose.setContent {
+            ShellyTheme {
+                DockScaffold(Tab.MonitorTab, 0, false, {}, WorkspaceSettings(readOnlyMonitor = true)) {
+                    com.shelly.app.ui.navigation.MonitorCard(row, false, { error("Action requested") }) {}
+                }
+            }
+        }
+        compose.onNodeWithText("Logs").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Actions for ${row.name}").assertDoesNotExist()
+    }
+
+    @Test fun featureActiveTunnelsKeepStopControlsReachable() {
+        val job = Job()
+        try {
+            Tunnels.jobs["Saved tunnel"] = job
+            launchApp()
+            features()
+            compose.onNodeWithText("Library tab").assertIsNotEnabled()
+            compose.onNodeWithText("SSH tunnels").assertIsNotEnabled()
+            compose.runOnIdle { Tunnels.jobs.remove("Saved tunnel") }
+            compose.onNodeWithText("SSH tunnels").assertIsEnabled()
+            compose.onNodeWithText("Library tab").assertIsEnabled()
+        } finally {
+            Tunnels.jobs.remove("Saved tunnel")
+            job.cancel()
+        }
+    }
+
+    @Test fun featureTunnelReviewAndSavedProfileSurviveHiding() {
+        val store = LocalShellStore(compose.activity)
+        store.saveHosts(listOf(Host("one", "Studio", "edge.example.org", username = "alex")))
+        store.saveSettings(AppSettings(workspace = WorkspaceSettings(confirmTunnel = true)))
+        ServiceLocator.initialize(compose.activity)
+        val aes = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        LocalShellStore::class.java.getDeclaredField("encryptionKey").apply {
+            isAccessible = true
+            set(storage, { aes })
+        }
+        val forward = Forward("Web", "one", "Local", 8080, "127.0.0.1", 80)
+        storage.note("tunnels", org.json.JSONArray(listOf(forward.encode())).toString())
+        launchApp()
+        features()
+        compose.onNodeWithText("SSH tunnels").performScrollTo().performClick()
+        assertEquals(forward, forwards().single())
+        compose.onNodeWithText("SSH tunnels").performClick()
+        compose.onNodeWithText("Library").performClick()
+        compose.onNodeWithText("Access & tunnels").performScrollTo().performClick()
+        compose.onNodeWithText("Start").performScrollTo().performClick()
+        compose.onNodeWithText("Start Web?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        assertTrue(Tunnels.jobs.isEmpty())
+    }
+
     @Test fun previousSettingsKeepTheirAppearance() {
         val store = LocalShellStore(compose.activity)
         store.prefs.edit().putString("settings", """{"accent":"Mint","fontSize":18}""").commit()

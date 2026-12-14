@@ -133,7 +133,7 @@ internal fun MonitorCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                 }
-                Box {
+                if (!LocalWorkspace.current.readOnlyMonitor) Box {
                     var open by remember(row.id, row.name) { mutableStateOf(false) }
                     IconButton({ open = true }, enabled = !waiting) {
                         Icon(

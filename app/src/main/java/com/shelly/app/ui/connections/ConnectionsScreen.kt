@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shelly.app.data.Feature
 import com.shelly.app.data.Host
 import com.shelly.app.data.SshTarget
 import com.shelly.app.data.parseSshTarget
@@ -110,6 +111,9 @@ fun ConnectionsScreen(
         }
     }
 
+    val workspace = LocalWorkspace.current
+    val showShortcuts = listOf(Feature.HomeHosts, Feature.HomeFiles, Feature.HomeSnippets, Feature.HomeHistory)
+        .any(workspace::shows)
     ConstrainedContent(Modifier.statusBarsPadding().imePadding()) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(280.dp),
@@ -137,17 +141,17 @@ fun ConnectionsScreen(
                     WorkspaceRow("Set up host", target.displayName(), ShellIcons.Add, onClick = { configureTarget(target) })
                 }
             } else {
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                if (showShortcuts) item(span = { GridItemSpan(maxLineSpan) }) {
                     @OptIn(ExperimentalLayoutApi::class)
                     FlowRow(
                         Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.3f) 2 else 4,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Shortcut("Hosts", ShellIcons.Dns, ShellColors.Sky, onHosts)
-                        Shortcut("Files", ShellIcons.FolderOpen, ShellColors.Amber) { onFiles(null) }
-                        Shortcut("Snippets", ShellIcons.DataObject, ShellColors.Lilac, onSnippets)
-                        Shortcut("History", ShellIcons.History, ShellColors.Online, onHistory)
+                        if (workspace.shows(Feature.HomeHosts)) Shortcut("Hosts", ShellIcons.Dns, ShellColors.Sky, onHosts)
+                        if (workspace.shows(Feature.HomeFiles)) Shortcut("Files", ShellIcons.FolderOpen, ShellColors.Amber) { onFiles(null) }
+                        if (workspace.shows(Feature.HomeSnippets)) Shortcut("Snippets", ShellIcons.DataObject, ShellColors.Lilac, onSnippets)
+                        if (workspace.shows(Feature.HomeHistory)) Shortcut("History", ShellIcons.History, ShellColors.Online, onHistory)
                     }
                 }
                 if (tabs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {

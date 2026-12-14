@@ -4,11 +4,21 @@
 
 Shelly is an Android SSH client for managing servers from a phone or tablet. Keep multiple shells and files open, inspect Linux servers, and run reviewed commands across selected hosts.
 
-**[What changed in 0.12.2](CHANGELOG.md)** · Android 8.0+ · The downloads below are earlier published builds.
+**[What changed in 0.13.0](CHANGELOG.md)** · Android 8.0+ · The downloads below are earlier published builds.
 
 [Download stable 0.5.2](https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk) · [Try 0.5.3 preview 3](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.3)
 
 The optimized preview installs alongside the stable app. Each has its own hosts, keys, and settings. Keep the stable app installed to retain its data.
+
+## Customize Shelly
+
+Open **Settings → Features & navigation** to choose the tabs, tools and shortcuts you use. You can hide Monitor, Sessions and Library individually. The bar and tablet rail update immediately. Home and Settings always stay available. Hiding a feature preserves its data.
+
+| Features | Shortcuts | Tool defaults |
+| --- | --- | --- |
+| <img src="docs/workspace/features.png" width="240" alt="Monitor turned off with four tabs remaining"> | <img src="docs/workspace/shortcuts.png" width="240" alt="Home and terminal shortcuts"> | <img src="docs/workspace/tool-defaults.png" width="240" alt="Paused, read-only Monitor and Automation preferences"> |
+
+Use **Defaults** to configure Monitor, Automation and SSH tunnels. Turn a tool on in **Features** to see its defaults. Read-only Monitor removes server action menus within Monitor. Automation still requires review. Tunnel profiles keep their original type. The reset button on this page restores feature settings only.
 
 ## Monitor and terminal search
 

@@ -25,6 +25,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.shelly.app.data.Feature
+import com.shelly.app.data.WorkspaceSettings
 import com.shelly.app.data.Host
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
@@ -241,18 +243,21 @@ internal fun MonitorView(
 
 @Composable
 private fun SectionPicker(active: String, choose: (String) -> Unit) {
+    val containers = LocalWorkspace.current.shows(Feature.Containers)
+    val visible = if (containers) sections else sections.filterNot { it.first == "Docker" || it.first == "Podman" }
     SurfaceCard {
         BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup().padding(6.dp)) {
             val scale = LocalDensity.current.fontScale
             val columns =
                 when {
-                    maxWidth >= 612.dp * scale -> 6
+                    maxWidth >= 102.dp * visible.size * scale -> visible.size
+                    !containers -> 2
                     maxWidth >= 264.dp * scale -> 3
                     else -> 2
                 }
             val inline = maxWidth / columns >= 102.dp * scale
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (group in sections.chunked(columns)) Row(
+                for (group in visible.chunked(columns)) Row(
                     Modifier.height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -343,7 +348,7 @@ private fun RefreshControls(
         }
         ChoiceMenu(
             "${reading.interval}s",
-            listOf("5s", "15s", "30s"),
+            WorkspaceSettings.intervals.map { "${it}s" },
             ShellIcons.Schedule,
             "Refresh interval",
         ) {
@@ -363,7 +368,7 @@ private fun RefreshControls(
 }
 
 @Composable
-private fun ChoiceMenu(
+internal fun ChoiceMenu(
     choice: String,
     options: List<String>,
     icon: ImageVector,

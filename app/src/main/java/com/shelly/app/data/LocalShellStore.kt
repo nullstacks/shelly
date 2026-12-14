@@ -122,6 +122,7 @@ internal class LocalShellStore(
             recordHistory = json.optBoolean("recordHistory", true),
             accent = json.optString("accent", if (json.length() == 0) "Wallpaper" else "Violet"),
             appearance = json.optString("appearance", if (json.length() == 0) "System" else "Dark"),
+            workspace = WorkspaceSettings.decode(json.optJSONObject("workspace")),
         )
     }
 
@@ -131,7 +132,8 @@ internal class LocalShellStore(
         .put("fontSize", settings.fontSize.toDouble()).put("scheme", settings.scheme)
         .put("fontId", settings.fontId).put("backgroundSessions", settings.backgroundSessions)
         .put("recordHistory", settings.recordHistory).put("accent", settings.accent)
-        .put("appearance", settings.appearance).toString()))
+        .put("appearance", settings.appearance)
+        .put("workspace", settings.workspace.encode()).toString()))
 
     fun saveHosts(hosts: List<Host>, credentialId: String? = null, password: String? = null, removePassword: Boolean = false) {
         val json = JSONArray(hosts.map { h ->

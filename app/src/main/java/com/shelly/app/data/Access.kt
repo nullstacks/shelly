@@ -11,6 +11,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jcraft.jsch.*
 import com.shelly.app.di.ServiceLocator
+import com.shelly.app.ui.components.LocalWorkspace
 import com.shelly.app.ui.navigation.*
 import java.io.*
 import java.net.*
@@ -333,22 +334,37 @@ internal fun AccessPage(back: () -> Unit) {
     var selected by remember { mutableStateOf(hosts.firstOrNull()?.id) }
     val h = hosts.find { it.id == selected }
     var status by remember { mutableStateOf("") }
-    val savedTunnels = remember { runCatching { forwards() } }
-    var tunnels by remember { mutableStateOf(savedTunnels.getOrDefault(emptyList())) }
+    val defaults = LocalWorkspace.current
+    val showTunnels = defaults.shows(Feature.Tunnels)
+    var pendingStart by remember { mutableStateOf<Forward?>(null) }
+    val savedTunnels = remember(showTunnels) { runCatching { if (showTunnels) forwards() else emptyList() } }
+    var tunnels by remember(showTunnels) { mutableStateOf(savedTunnels.getOrDefault(emptyList())) }
     var editing by remember { mutableStateOf<Forward?>(null) }
     var creating by remember { mutableStateOf(false) }
     var raw by remember { mutableStateOf("") }
     var imported by remember { mutableStateOf(emptyList<Host>()) }
     var identity by remember { mutableStateOf(keys.firstOrNull()?.id) }
-    fun save(list: List<Forward>) {
-        runCatching {
+    fun save(list: List<Forward>): Boolean {
+        return runCatching {
                 check(savedTunnels.isSuccess)
                 storage.note("tunnels", JSONArray(list.map { it.encode() }).toString())
             }
             .onSuccess { tunnels = list }
             .onFailure { status = "Could not save tunnels. Existing profiles have been kept." }
+            .isSuccess
     }
-    Page("Access & tunnels", back) {
+    if (showTunnels && creating) {
+        val old = editing
+        val owner = if (old == null) h else hosts.find { it.id == old.host }
+        if (owner != null) {
+            TunnelEditor(owner, old, tunnels, defaults.tunnelType, { creating = false }) { profile ->
+                save(tunnels.filterNot { it == old } + profile)
+            }
+            return
+        }
+        LaunchedEffect(Unit) { creating = false }
+    }
+    Page(if (showTunnels) "Access & tunnels" else "SSH access", back) {
         HostSelector(hosts, h) {
             selected = it.id
             status = ""
@@ -470,7 +486,7 @@ internal fun AccessPage(back: () -> Unit) {
                             }
                         }
                     }
-                    Button({
+                    if (showTunnels) Button({
                         editing = null
                         creating = true
                     }) {
@@ -480,21 +496,24 @@ internal fun AccessPage(back: () -> Unit) {
             }
         for (t in tunnels) {
             val active = t.name in Tunnels.jobs
+            val owner = hosts.find { it.id == t.host }
             Panel(
-                t.name + " · " + hosts.find { it.id == t.host }?.label,
+                t.name + " · " + (owner?.label ?: "Host removed"),
                 t.description + " · " + (Tunnels.state[t.name] ?: "Stopped"),
             ) {
                 Actions {
                     if (active) Button({ Tunnels.jobs[t.name]?.cancel() }) { Text("Stop") }
                     else {
-                        Button({ Tunnels.start(t) }) { Text("Start") }
-                        TextButton({
+                        if (owner != null) Button({
+                            if (defaults.confirmTunnel) pendingStart = t else Tunnels.start(t)
+                        }) { Text("Start") }
+                        if (owner != null) TextButton({
                             editing = t
                             creating = true
                         }) {
                             Text("Edit")
                         }
-                        TextButton({
+                        if (owner != null) TextButton({
                             editing = t.copy(name = t.name + " copy")
                             creating = true
                         }) {
@@ -590,66 +609,62 @@ internal fun AccessPage(back: () -> Unit) {
                 .onFailure { status = it.message.orEmpty() }
         }
     }
-    if (creating && h != null) {
-        val old = editing
-        var name by remember { mutableStateOf(old?.name.orEmpty()) }
-        var type by remember { mutableStateOf(old?.type ?: "Local") }
-        var port by remember { mutableStateOf((old?.port ?: 8080).toString()) }
-        var dest by remember { mutableStateOf(old?.dest ?: "127.0.0.1") }
-        var target by remember { mutableStateOf((old?.target ?: 80).toString()) }
-        AlertDialog(
-            onDismissRequest = { creating = false },
-            title = { Text("Loopback tunnel") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(
-                        "Requests 127.0.0.1 binding. Remote server policies may override it. Verify exposure before use."
-                    )
-                    OutlinedTextField(name, { name = it }, label = { Text("Unique name") })
-                    Actions {
-                        for (v in listOf("Local", "Remote", "SOCKS")) FilterChip(
-                            type == v,
-                            { type = v },
-                            { Text(v) },
-                        )
-                    }
-                    OutlinedTextField(port, { port = it }, label = { Text("Listen port") })
-                    if (type != "SOCKS") {
-                        OutlinedTextField(dest, { dest = it }, label = { Text("Destination") })
-                        OutlinedTextField(
-                            target,
-                            { target = it },
-                            label = { Text("Destination port") },
-                        )
-                    }
-                }
+    if (showTunnels) pendingStart?.let { tunnel ->
+        val host = hosts.find { it.id == tunnel.host } ?: return@let
+        Ask("Start ${tunnel.name}?", "${host.label} · ${host.endpoint}\n${tunnel.description}",
+            { pendingStart = null }) { Tunnels.start(tunnel) }
+    }
+}
+
+@Composable
+private fun TunnelEditor(
+    host: Host,
+    old: Forward?,
+    tunnels: List<Forward>,
+    defaultType: String,
+    close: () -> Unit,
+    save: (Forward) -> Boolean,
+) {
+    androidx.activity.compose.BackHandler(onBack = close)
+    var name by remember { mutableStateOf(old?.name.orEmpty()) }
+    var type by remember { mutableStateOf(old?.type ?: defaultType) }
+    var port by remember { mutableStateOf((old?.port ?: 8080).toString()) }
+    var dest by remember { mutableStateOf(old?.dest ?: "127.0.0.1") }
+    var target by remember { mutableStateOf((old?.target ?: 80).toString()) }
+    var failed by remember { mutableStateOf(false) }
+    val taken = tunnels.any { it != old && it.name == name.trim() }
+    val listenPort = port.toIntOrNull()?.takeIf { it in 1..65535 }
+    val destinationPort = target.toIntOrNull()?.takeIf { it in 1..65535 }
+    val socks = type == "SOCKS"
+    Page(if (old in tunnels) "Edit tunnel" else "New tunnel", close) {
+        Panel(host.label, host.endpoint, com.shelly.app.ui.components.ShellIcons.Route) {
+            Text("Requests a loopback binding on 127.0.0.1. Remote server policies may override it. Verify exposure before use.",
+                style = MaterialTheme.typography.bodySmall)
+        }
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, isError = taken,
+            label = { Text("Unique name") })
+        if (taken) Text("This name is already in use.", color = MaterialTheme.colorScheme.error)
+        Actions {
+            for (v in WorkspaceSettings.tunnelTypes) FilterChip(type == v, { type = v }, { Text(v) })
+        }
+        OutlinedTextField(port, { port = it }, Modifier.fillMaxWidth(), singleLine = true,
+            isError = port.isNotEmpty() && listenPort == null, label = { Text("Listen port") })
+        if (!socks) {
+            OutlinedTextField(dest, { dest = it }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Destination") })
+            OutlinedTextField(target, { target = it }, Modifier.fillMaxWidth(), singleLine = true,
+                isError = target.isNotEmpty() && destinationPort == null, label = { Text("Destination port") })
+        }
+        if (failed) Text("Could not save this tunnel.", color = MaterialTheme.colorScheme.error)
+        Button(
+            {
+                val profile = Forward(name.trim(), host.id, type, listenPort ?: return@Button,
+                    dest.trim(), destinationPort ?: 0)
+                if (save(profile)) close() else failed = true
             },
-            confirmButton = {
-                Button(
-                    {
-                        save(
-                            (tunnels.filterNot { it == old }) +
-                                Forward(
-                                    name,
-                                    old?.host ?: h.id,
-                                    type,
-                                    port.toInt(),
-                                    dest,
-                                    target.toIntOrNull() ?: 0,
-                                )
-                        )
-                        creating = false
-                    },
-                    enabled =
-                        name.isNotBlank() &&
-                            tunnels.none { it.name == name && it != old } &&
-                            (port.toIntOrNull() ?: 0) in 1..65535 &&
-                            (type == "SOCKS" ||
-                                dest.isNotBlank() && (target.toIntOrNull() ?: 0) in 1..65535),
-                ) {
-                    Text("Save")
-                }
-            },
-        )
+            Modifier.fillMaxWidth(),
+            enabled = name.isNotBlank() && !taken && listenPort != null &&
+                (socks || (dest.isNotBlank() && destinationPort != null)),
+        ) { Text("Save tunnel") }
     }
 }

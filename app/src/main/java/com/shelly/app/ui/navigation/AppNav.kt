@@ -60,6 +60,10 @@ import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import com.shelly.app.R
 import com.shelly.app.data.Tunnels
+import com.shelly.app.data.Feature
+import com.shelly.app.data.WorkspaceSettings
+import com.shelly.app.ui.components.LocalWorkspace
+import com.shelly.app.ui.settings.FeaturesScreen
 import com.shelly.app.data.SshTarget
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.di.vmFactory
@@ -96,12 +100,19 @@ internal enum class Tab(val route: String, val label: String, val icon: Int, val
     Settings("settings", "Settings", R.drawable.ic_nav_settings, R.drawable.ic_nav_settings_active),
 }
 
+private fun WorkspaceSettings.visible(tab: Tab): Boolean = when (tab) {
+    Tab.Connections, Tab.Settings -> true
+    Tab.Sessions -> shows(Feature.Sessions)
+    Tab.MonitorTab -> shows(Feature.Monitor)
+    Tab.Library -> shows(Feature.Library)
+}
+
 private fun tabFor(route: String?): Tab? = when (route) {
     "library", "hosts", "keys", "snippets", "known_hosts", "recent_activity", HistoryRoute -> Tab.Library
     "monitor" -> Tab.MonitorTab
     "sessions" -> Tab.Sessions
     "connections", FilesRoute -> Tab.Connections
-    "settings", "ai_settings", "terminal_appearance" -> Tab.Settings
+    "settings", "features", "ai_settings", "terminal_appearance" -> Tab.Settings
     else -> null
 }
 
@@ -135,7 +146,9 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     val history by repo.history.collectAsStateWithLifecycle()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val currentTab = if (route == FilesRoute && filePreview != null) null else tabFor(route)
+    val workspace = settings.workspace
+    val currentTab = if (route == FilesRoute && filePreview != null) null else
+        tabFor(route)?.let { if (workspace.visible(it)) it else Tab.Connections }
     val wide = LocalConfiguration.current.screenWidthDp >= WideBreakpointDp
     LaunchedEffect(hosts) {
         files.retain(hosts)
@@ -168,7 +181,7 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     }
 
     fun select(tab: Tab) {
-        if (tab.route == nav.currentDestination?.route) return
+        if (!workspace.visible(tab) || tab.route == nav.currentDestination?.route) return
         nav.navigate(tab.route) {
             popUpTo(nav.graph.findStartDestination().id) { inclusive = tab == Tab.Connections }
             launchSingleTop = true
@@ -210,7 +223,8 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     fun openHosts() {
         val currentRoute = nav.currentDestination?.route
         if (currentRoute == "hosts") return
-        if (currentRoute != Tab.Library.route && !nav.popBackStack(Tab.Library.route, inclusive = false)) {
+        if (workspace.visible(Tab.Library) && currentRoute != Tab.Library.route &&
+            !nav.popBackStack(Tab.Library.route, inclusive = false)) {
             nav.navigate(Tab.Library.route) {
                 popUpTo(nav.graph.findStartDestination().id)
                 launchSingleTop = true
@@ -219,7 +233,16 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
         nav.navigate("hosts")
     }
 
-    DockScaffold(currentTab, tabs.size, wide, ::select) {
+    // A restored back stack can refer to a tab hidden by a settings import.
+    val blocked = when (route) {
+        "automation" -> !workspace.visible(Tab.Library) || !workspace.shows(Feature.Automation)
+        "access" -> !workspace.visible(Tab.Library)
+        "recent_activity" -> !workspace.shows(Feature.RecentConnections)
+        else -> Tab.entries.any { it.route == route && !workspace.visible(it) }
+    }
+    LaunchedEffect(route, blocked) { if (blocked) select(Tab.Connections) }
+
+    DockScaffold(currentTab, tabs.size, wide, ::select, workspace) {
         NavHost(
             nav, startDestination = Tab.Connections.route, modifier = Modifier.weight(1f).fillMaxHeight(),
             enterTransition = { enterForward(initialState.destination.route, targetState.destination.route) },
@@ -235,7 +258,7 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                     openFiles = files.open, onCloseFiles = files::close,
                 )
             }
-            composable(Tab.MonitorTab.route){ Monitor(hosts,{editHost()},if(!assistant.config.enabled)null else {id,text->
+            composable(Tab.MonitorTab.route){ if (workspace.visible(Tab.MonitorTab)) Monitor(hosts,{editHost()},if(!assistant.config.enabled)null else {id,text->
                 val c=assistant.forHost(id)
                 if(c.enabled){
                     assistant.review.value=text
@@ -250,7 +273,10 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                     files.active.openPreview(com.shelly.app.ui.sftp.SftpLocation(id,folder),com.shelly.app.data.RemoteFile(name,false))
                 },::openHost,::openFiles,{editHost()})
             }
-            composable("automation"){Automation{nav.popBackStack()}}
+            composable("automation") {
+                if (workspace.visible(Tab.Library) && workspace.shows(Feature.Automation))
+                    Automation { nav.popBackStack() }
+            }
             composable("access"){com.shelly.app.data.AccessPage{nav.popBackStack()}}
             composable(Tab.Library.route) {
                 LibraryScreen(hosts.size, keys.size, snippets.size, knownHosts.size, history.size,
@@ -281,8 +307,10 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
             composable(Tab.Settings.route) {
                 val ai = assistant.config
                 SettingsScreen(enableBiometric, if (ai.enabled) ai.model.ifBlank { "Choose a model" } else "Off",
-                    { nav.navigate("ai_settings") },{nav.navigate("backup")}) { nav.navigate("terminal_appearance") }
+                    { nav.navigate("ai_settings") }, { nav.navigate("backup") },
+                    { nav.navigate("features") }) { nav.navigate("terminal_appearance") }
             }
+            composable("features") { FeaturesScreen { nav.popBackStack() } }
             composable("backup"){com.shelly.app.ui.settings.BackupPage(tabs.isNotEmpty()||files.open.isNotEmpty()||Transfers.running||tunnelNames.isNotEmpty()){nav.popBackStack()}}
             composable("ai_settings") { AiSettingsScreen(assistant) { nav.popBackStack() } }
             composable("assistant") {
@@ -317,12 +345,15 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
 @Composable
 internal fun DockScaffold(
     tab: Tab?, sessions: Int, wide: Boolean, select: (Tab) -> Unit,
+    workspace: WorkspaceSettings = WorkspaceSettings(),
     content: @Composable RowScope.() -> Unit,
 ) {
+    val destinations = Tab.entries.filter(workspace::visible)
+    val badge = if (workspace.shows(Feature.SessionCount)) sessions else 0
     val showDock = tab != null && !wide && !WindowInsets.isImeVisible
     Scaffold(
         modifier = Modifier.fillMaxSize(), containerColor = ShellColors.Ink, contentWindowInsets = WindowInsets(0),
-        bottomBar = { if (tab != null && showDock) ShellDock(tab, sessions, false, select) },
+        bottomBar = { if (tab != null && showDock) ShellDock(tab, badge, false, destinations, select) },
     ) { padding ->
         // Scaffold draws its bottom slot last. Keep the entire page underneath the rounded surface.
         val bottom = when {
@@ -330,13 +361,13 @@ internal fun DockScaffold(
             tab != null && wide -> WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             else -> 0.dp
         }
-        CompositionLocalProvider(LocalDockInset provides bottom) {
+        CompositionLocalProvider(LocalDockInset provides bottom, LocalWorkspace provides workspace) {
             Row(
                 Modifier.fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .then(if (tab != null) Modifier.imePadding() else Modifier),
             ) {
-                if (tab != null && wide) ShellDock(tab, sessions, true, select)
+                if (tab != null && wide) ShellDock(tab, badge, true, destinations, select)
                 content()
             }
         }
@@ -377,7 +408,7 @@ private fun exitBack(from: String?, to: String?): ExitTransition = when {
 
 /** An inset dock on phones and a scrollable rail in short landscape windows. */
 @Composable
-internal fun ShellDock(current: Tab, sessions: Int, wide: Boolean, select: (Tab) -> Unit) {
+private fun ShellDock(current: Tab, sessions: Int, wide: Boolean, destinations: List<Tab>, select: (Tab) -> Unit) {
     val insets = if (wide) {
         Modifier.systemBarsPadding().padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
     } else {
@@ -397,19 +428,20 @@ internal fun ShellDock(current: Tab, sessions: Int, wide: Boolean, select: (Tab)
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     BrandMark(Modifier.padding(vertical = 10.dp), size = 36.dp)
-                    Tab.entries.forEach { tab ->
+                    destinations.forEach { tab ->
                         DockItem(tab, current, sessions, Modifier.fillMaxWidth(), select)
                     }
                 }
             } else {
                 BoxWithConstraints(group.fillMaxWidth()) {
                     // Reflow before the longer labels are cut off at accessibility font sizes.
-                    val columns = if (maxWidth < 262.dp * LocalDensity.current.fontScale) 3 else 5
+                    val columns = if (maxWidth >= 53.dp * destinations.size * LocalDensity.current.fontScale)
+                        destinations.size else if (destinations.size == 4) 2 else 3
                     Column {
-                        for (tabs in Tab.entries.chunked(columns)) {
+                        for (tabs in destinations.chunked(columns)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 for (tab in tabs) {
-                                    val weight = if (columns == 3 && tab == Tab.Connections) .78f else 1f
+                                    val weight = if (columns == 3 && destinations.size == 5 && tab == Tab.Connections) .78f else 1f
                                     DockItem(tab, current, sessions, Modifier.weight(weight), select)
                                 }
                             }

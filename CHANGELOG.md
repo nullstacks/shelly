@@ -1,3 +1,14 @@
+# Shelly 0.13.0 · Customize your workspace
+
+Open **Settings → Features & navigation**. Existing installations keep their current layout until you change it.
+
+- **Features** lets you hide Sessions, Monitor or Library on both the phone bar and tablet rail. Home and Settings stay available. Hide Automation, SSH tunnels or Recent connections separately. Turn off the session count or tmux controls without closing shells.
+- **Shortcuts** lets you choose each Home shortcut and the Files and New tab buttons in the terminal. Hiding History only hides the shortcut. To stop recording commands, use **Settings → Security → Command history**.
+- **Defaults** lets you start Monitor paused, select a refresh interval, hide container views or make Monitor read-only. Read-only applies to Monitor actions. It does not restrict the SSH account or commands run elsewhere.
+- Set the default Automation timeout, parallel execution and stop-on-error behavior. Reviews and production approvals stay in place.
+- Choose Local, Remote or SOCKS for new tunnels and optionally review the host and endpoints before starting. The tunnel editor now has its own scrollable screen. Stop active tunnels before hiding their controls. SSH authentication settings remain accessible when forwarding is hidden.
+- These preferences travel with encrypted settings backups. The reset button restores the original feature layout and tool defaults without changing other preferences, credentials or saved profiles. About retains the original purple Shelly logo.
+
 # Shelly 0.12.2 · Original logo
 
 The original purple Shelly icon is back at the top left of Home and the top right of Sessions, Monitor, Library and Settings. It keeps its original colors in light and dark mode. The tablet rail and other in-app brand marks use the same artwork. The launcher icon is unchanged.
