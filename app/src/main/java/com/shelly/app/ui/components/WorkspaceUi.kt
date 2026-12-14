@@ -33,7 +33,7 @@ fun WorkspaceTitle(title: String, description: String? = null, mark: Boolean = f
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-            if (mark) Icon(ShellIcons.Shell, null, Modifier.size(32.dp), tint = ShellColors.Accent)
+            if (mark) BrandMark(size = 34.dp)
         }
         if (description != null) {
             Spacer(Modifier.height(5.dp))

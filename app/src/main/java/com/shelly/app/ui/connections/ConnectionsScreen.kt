@@ -253,7 +253,7 @@ private fun ConnectionHeading(onNew: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp)) {
         val compact = maxWidth < 302.dp * LocalDensity.current.fontScale
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BrandMark(size = 40.dp)
+            BrandMark(size = 36.dp)
             Spacer(Modifier.width(10.dp))
             Text("Shelly", Modifier.weight(1f).semantics { heading() },
                 style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)

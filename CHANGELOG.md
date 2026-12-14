@@ -1,3 +1,7 @@
+# Shelly 0.12.2 · Original logo
+
+The original purple Shelly icon is back at the top left of Home and the top right of Sessions, Monitor, Library and Settings. It keeps its original colors in light and dark mode. The tablet rail and other in-app brand marks use the same artwork. The launcher icon is unchanged.
+
 # Shelly 0.12.1 · Find output, menus and Monitor
 
 - **Terminal** — Choose **Find output** in Terminal actions or search a selection. Search shares the toolbar with the match counter and arrows. Typing highlights a match. Use the keyboard search key to move forward, or the arrows to cycle in either direction. Close search to access the selection actions. Matching is literal and case-sensitive.

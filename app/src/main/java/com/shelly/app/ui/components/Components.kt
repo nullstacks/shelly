@@ -1,12 +1,7 @@
 package com.shelly.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -26,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -38,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.shelly.app.R
 import com.shelly.app.data.OsType
 import com.shelly.app.ui.theme.*
 
@@ -101,26 +98,7 @@ fun TagChip(text: String) {
 
 @Composable
 fun BrandMark(modifier: Modifier = Modifier, size: Dp = 28.dp) {
-    val ink = MaterialTheme.colorScheme.onPrimary
-    val accent = ShellColors.Accent
-    val sky = ShellColors.Sky
-    androidx.compose.foundation.Canvas(modifier.size(size).background(
-        Brush.linearGradient(listOf(sky, accent, accent)), RoundedCornerShape(32)
-    )) {
-        // An open shell wrapped around a command prompt. Draw at the final pixel size.
-        val u = this.size.minDimension / 32f
-        val curl = Path().apply {
-            moveTo(16 * u, 26 * u)
-            arcTo(Rect(5 * u, 5 * u, 27 * u, 26 * u), 90f, 270f, false)
-            cubicTo(27 * u, 21 * u, 23 * u, 25 * u, 19 * u, 26 * u)
-            moveTo(11 * u, 12 * u)
-            lineTo(15 * u, 15.5f * u)
-            lineTo(11 * u, 19 * u)
-            moveTo(17 * u, 19 * u)
-            lineTo(21 * u, 19 * u)
-        }
-        drawPath(curl, ink, style = Stroke(2.2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
+    Image(painterResource(R.drawable.ic_shelly), contentDescription = null, modifier = modifier.size(size))
 }
 
 // endregion
