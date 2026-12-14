@@ -55,6 +55,15 @@ class WorkspaceTest {
         }
     }
 
+    @Test fun sections(){
+        launchApp()
+        compose.onNodeWithText("Sessions").performClick()
+        compose.onNodeWithText("Auto reconnect").assertExists()
+        capture("sessions")
+        compose.onNodeWithText("Monitor").performClick()
+        compose.onNodeWithText("Add a Linux host",substring=true).assertExists()
+        capture("monitor")
+    }
     @Test fun navigateAndPersistAccent() {
         launchApp()
         compose.onNodeWithText("Quick connect").assertIsDisplayed()

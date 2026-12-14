@@ -4,6 +4,14 @@ import com.shelly.app.ui.terminal.*
 import org.junit.Test
 import org.junit.Assert.*
 class MilestonesTest {
+    @Test fun healthParser(){
+        val a="· CPU counters\ncpu 2 0 3 5 0 0 0 0\n· Interfaces\neth0: 1 0 0 0 0 0 0 0 10"
+        val b=a.replace("3 5","8 10")
+        val delta=com.shelly.app.ui.navigation.deltaText(a,b,5)
+        assertEquals(50f,delta.first,0.1f)
+        assertTrue(delta.second.contains("eth0"))
+        assertTrue(com.shelly.app.ui.navigation.counters("no /proc").isEmpty())
+    }
     @Test fun secureArchive(){
         val clear="sensitive".toByteArray()
         val encrypted=Archive.seal(clear,"sample-test-phrase")

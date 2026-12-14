@@ -89,12 +89,14 @@ private const val HistoryRoute = "history?host={host}"
 internal enum class Tab(val route: String, val label: String, val icon: Int) {
     Connections("connections","Home",R.drawable.ic_nav_connections),
     Sessions("sessions","Sessions",R.drawable.ic_nav_sessions),
+    MonitorTab("monitor","Monitor",R.drawable.ic_nav_monitor),
     Library("library","Library",R.drawable.ic_nav_library),
     Settings("settings", "Settings", R.drawable.ic_nav_settings),
 }
 
 private fun tabFor(route: String?): Tab? = when (route) {
     "library", "hosts", "keys", "snippets", "known_hosts", "recent_activity", HistoryRoute -> Tab.Library
+    "monitor" -> Tab.MonitorTab
     "sessions" -> Tab.Sessions
     "connections", FilesRoute -> Tab.Connections
     "settings", "ai_settings", "terminal_appearance" -> Tab.Settings
@@ -224,6 +226,7 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                     openFiles = files.open, onCloseFiles = files::close,
                 )
             }
+            composable(Tab.MonitorTab.route){ Monitor(hosts,null) }
             composable(Tab.Sessions.route) {
                 Sessions(terminal,hosts,tabs,files.open.keys.toList(),{id,folder,name->
                     openFiles(id)
