@@ -150,6 +150,10 @@ fun ConnectionsScreen(
                         Shortcut("History", Icons.Rounded.History, ShellColors.Online, onHistory)
                     }
                 }
+                for(h in hosts){
+                    val health=com.shelly.app.ui.navigation.lastHealth[h.id]
+                    if(health!=null)item{Text(h.label+" · Last sample · "+health,style=MaterialTheme.typography.bodySmall)}
+                }
                 if (tabs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     SectionLabel("Open sessions", topPadding = 10.dp, bottomPadding = 0.dp)
                 }

@@ -3,3 +3,4 @@
 -keep,allowoptimization class com.jcraft.jsch.** extends com.jcraft.jsch.UserAuth { <init>(); }
 -keep,allowoptimization class com.jcraft.jsch.CipherNone { <init>(); }
 -keep,allowoptimization class com.jcraft.jsch.jce.**,com.jcraft.jsch.bc.**,com.jcraft.jsch.jbcrypt.**,com.jcraft.jsch.jzlib.** { <init>(); }
+-keep class com.shelly.app.data.Pty { *; }

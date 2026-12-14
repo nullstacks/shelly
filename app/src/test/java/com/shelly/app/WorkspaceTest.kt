@@ -55,6 +55,23 @@ class WorkspaceTest {
         }
     }
 
+    @Test fun newTools(){
+        launchApp()
+        compose.onNodeWithText("Library").performClick()
+        compose.onNodeWithText("Automation").performScrollTo().performClick()
+        compose.onNodeWithText("Disk usage").performClick()
+        compose.onNodeWithText("Command library").assertExists()
+        capture("automation")
+        compose.onNodeWithText("‹  Back").performClick()
+        compose.onNodeWithText("Access & tunnels").performScrollTo().performClick()
+        compose.onNodeWithText("OpenSSH config").assertExists()
+        capture("access")
+        compose.onNodeWithText("‹  Back").performClick()
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Backup & restore").performScrollTo().performClick()
+        compose.onNodeWithText("Encrypted archive").assertExists()
+        capture("backup")
+    }
     @Test fun sections(){
         launchApp()
         compose.onNodeWithText("Sessions").performClick()

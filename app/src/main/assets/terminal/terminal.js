@@ -236,6 +236,10 @@
     result=(result+dir+hits.length)%hits.length;
     const [x,y]=hits[result];terminal.scrollToLine(Math.max(0,y-2));terminal.select(x,y,query.length);
   };
+  terminal.parser.registerOscHandler(7, data=>{
+    try { const url=new URL(data); if(url.protocol==='file:') Shelly.directory(decodeURIComponent(url.pathname)) } catch {}
+    return false;
+  });
   let from,to;
   terminal.parser.registerOscHandler(133,data=>{
     if(data.startsWith('C')){from=terminal.registerMarker(0);to=null}

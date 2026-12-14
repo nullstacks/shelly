@@ -32,7 +32,7 @@ fun LibraryScreen(
     onKnown: () -> Unit,
     onHistory: () -> Unit,
     onCommands: () -> Unit,
-    onAssistant: (() -> Unit)?, onAccess:()->Unit={},
+    onAssistant: (() -> Unit)?, onAccess:()->Unit={}, onAutomation:()->Unit={},
 ) {
     ConstrainedContent(Modifier.statusBarsPadding()) {
         LazyVerticalGrid(
@@ -56,6 +56,7 @@ fun LibraryScreen(
                     LibraryTile("Known hosts", knownCount, Icons.Rounded.Fingerprint, ShellColors.Online, Modifier.weight(1f), onKnown)
                 }
             }
+            item {WorkspaceRow("Automation","Batch commands and runbooks",Icons.Rounded.PlayCircle,onClick=onAutomation)}
             item {WorkspaceRow("Access & tunnels","Mosh, MFA, keys and forwarding",Icons.Rounded.Route,onClick=onAccess)}
             if (onAssistant != null) item(span = { GridItemSpan(maxLineSpan) }) {
                 WorkspaceRow("AI Assistant", "Ask a question or draft a command", Icons.Rounded.AutoAwesome,

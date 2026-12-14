@@ -275,7 +275,7 @@ internal fun SftpScreen(
                     }
                 }){Text("Upload shared file $name here")}
             }
-            if(location!=null)item{FileTools(vm,location,visibleFiles){shellHere(location)}}
+            if(location!=null && !busy)item{FileTools(vm,location,visibleFiles){shellHere(location)}}
             if (hosts.isEmpty()) {
                 item {
                     EmptyState(Icons.Rounded.FolderOpen, "Connect to a host",

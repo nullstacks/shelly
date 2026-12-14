@@ -140,6 +140,10 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         fun scrollPosition(away: Boolean) { main.post { if (view != null) awayFromBottom = away } }
 
         @JavascriptInterface
+        fun directory(path:String) {
+            if(path.startsWith("/")&&path.length<=4096&&path.none{it.isISOControl()})main.post{if(active)tab.cwd=path}
+        }
+        @JavascriptInterface
         fun copyShortcut(){main.post{if(active && hasSelection)copySelection()}}
         @JavascriptInterface
         fun selection(selected: Boolean) {

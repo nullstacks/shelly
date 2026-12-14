@@ -1,53 +1,101 @@
 package com.shelly.app
+
 import com.shelly.app.data.*
+import com.shelly.app.ui.library.*
 import com.shelly.app.ui.terminal.*
-import org.junit.Test
+import kotlinx.coroutines.*
 import org.junit.Assert.*
+import org.junit.Test
+
 class MilestonesTest {
-    @Test fun importAndTunnels(){
-        val hosts=importConfig("Host bastion\n User dev\nHost internal\n Port 2222\n ProxyJump bastion\n LocalCommand ignored")
-        assertEquals(hosts.first().id,hosts.last().jumpHostId)
-        assertEquals(2222,hosts.last().port)
-        assertTrue(hosts.all{it.startupCommand.isEmpty()})
-        assertTrue(Forward("db","a","Local",9090,"localhost",8080).description.contains("127.0.0.1"))
-        assertTrue(runCatching{certificateInfo("invalid","none")}.isFailure)
+    @Test
+    fun automation() = runBlocking {
+        assertEquals("echo " + quote("a'b"), resolve("echo {{value}}", mapOf("value" to "a'b")))
+        assertTrue(runCatching { resolve("tail {{n:number}}", mapOf("n" to "no")) }.isFailure)
+        assertTrue(runCatching { resolve("echo ' {{a}} '", mapOf("a" to "test")) }.isFailure)
+        assertTrue(runCatching { resolve("echo {{a}}", mapOf("a" to "a\nb")) }.isFailure)
+        val hosts = List(9) { Host("$it", "local", "localhost") }
+        var active = 0
+        var max = 0
+        val reports = mutableListOf<Report>()
+        batch(
+            hosts,
+            3,
+            false,
+            { h ->
+                active++
+                max = maxOf(max, active)
+                delay(10)
+                active--
+                Report(h, "ok", 0, 10)
+            },
+            { reports.add(it) },
+        )
+        assertEquals(3, max)
+        assertEquals(9, reports.size)
+        reports.clear()
+        batch(hosts, 1, true, { h -> Report(h, "error", 1, 10) }, { reports.add(it) })
+        assertEquals(8, reports.count { it.code == -2 })
     }
-    @Test fun privateEdit(){
-        val result=com.shelly.app.ui.ai.masked("token=abc sk-123456789000 abc")
+
+    @Test
+    fun importAndTunnels() {
+        val hosts =
+            importConfig(
+                "Host bastion\n User dev\nHost internal\n Port 2222\n ProxyJump bastion\n LocalCommand ignored"
+            )
+        assertEquals(hosts.first().id, hosts.last().jumpHostId)
+        assertEquals(2222, hosts.last().port)
+        assertTrue(hosts.all { it.startupCommand.isEmpty() })
+        assertTrue(
+            Forward("db", "a", "Local", 9090, "localhost", 8080).description.contains("127.0.0.1")
+        )
+        assertTrue(runCatching { certificateInfo("invalid", "none") }.isFailure)
+    }
+
+    @Test
+    fun privateEdit() {
+        val result = com.shelly.app.ui.ai.masked("token=abc sk-123456789000 abc")
         assertFalse(result.contains("token="))
         assertFalse(result.contains("sk-"))
-        val hunks=com.shelly.app.ui.ai.patches("a\nb","A\nB")
-        assertEquals("A\nb",com.shelly.app.ui.ai.mergeEdits("a\nb",hunks.take(1)))
+        val hunks = com.shelly.app.ui.ai.patches("a\nb", "A\nB")
+        assertEquals("A\nb", com.shelly.app.ui.ai.mergeEdits("a\nb", hunks.take(1)))
     }
-    @Test fun healthParser(){
-        val a="· CPU counters\ncpu 2 0 3 5 0 0 0 0\n· Interfaces\neth0: 1 0 0 0 0 0 0 0 10"
-        val b=a.replace("3 5","8 10")
-        val delta=com.shelly.app.ui.navigation.deltaText(a,b,5)
-        assertEquals(50f,delta.first,0.1f)
+
+    @Test
+    fun healthParser() {
+        val a = "· CPU counters\ncpu 2 0 3 5 0 0 0 0\n· Interfaces\neth0: 1 0 0 0 0 0 0 0 10"
+        val b = a.replace("3 5", "8 10")
+        val delta = com.shelly.app.ui.navigation.deltaText(a, b, 5)
+        assertEquals(50f, delta.first, 0.1f)
         assertTrue(delta.second.contains("eth0"))
         assertTrue(com.shelly.app.ui.navigation.counters("no /proc").isEmpty())
     }
-    @Test fun secureArchive(){
-        val clear="sensitive".toByteArray()
-        val encrypted=Archive.seal(clear,"sample-test-phrase")
-        assertArrayEquals(clear,Archive.open(encrypted,"sample-test-phrase"))
-        assertFalse(allowed("ai.key",true,true,false))
-        assertFalse(allowed("history",true,true,true))
-        encrypted[40]=(encrypted[40]+1).toByte()
-        assertTrue(runCatching{Archive.open(encrypted,"sample-test-phrase")}.isFailure)
-        assertTrue(com.shelly.app.ui.sftp.changes("a","b").contains("+ 1"))
+
+    @Test
+    fun secureArchive() {
+        val clear = "sensitive".toByteArray()
+        val encrypted = Archive.seal(clear, "sample-test-phrase")
+        assertArrayEquals(clear, Archive.open(encrypted, "sample-test-phrase"))
+        assertFalse(allowed("ai.key", true, true, false))
+        assertFalse(allowed("history", true, true, true))
+        encrypted[40] = (encrypted[40] + 1).toByte()
+        assertTrue(runCatching { Archive.open(encrypted, "sample-test-phrase") }.isFailure)
+        assertTrue(com.shelly.app.ui.sftp.changes("a", "b").contains("+ 1"))
     }
-    @Test fun isolatedSessions(){
-        val a=TerminalTab("a","host")
-        val b=TerminalTab("b","host")
-        a.status(TerminalStatus(true,false))
-        assertTrue(a.run("pwd",CommandSource.AI))
+
+    @Test
+    fun isolatedSessions() {
+        val a = TerminalTab("a", "host")
+        val b = TerminalTab("b", "host")
+        a.status(TerminalStatus(true, false))
+        assertTrue(a.run("pwd", CommandSource.AI))
         assertTrue(b.commands.tryReceive().isFailure)
-        assertEquals(a.hostId,b.hostId)
-        assertNotEquals(a.id,b.id)
+        assertEquals(a.hostId, b.hostId)
+        assertNotEquals(a.id, b.id)
         assertTrue(networkError(java.net.SocketException()))
         assertFalse(networkError(Exception("Auth fail")))
-        assertTrue(runCatching{muxCommand("bad;name")}.isFailure)
+        assertTrue(runCatching { muxCommand("bad;name") }.isFailure)
         assertTrue(muxCommand("logs").contains("'logs'"))
     }
 }

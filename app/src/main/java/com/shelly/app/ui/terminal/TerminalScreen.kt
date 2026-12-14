@@ -272,6 +272,7 @@ internal fun TerminalScreen(
                 }
             }
         }
+        if(activeTab!=null && remember(activeTab){com.shelly.app.ui.library.production(activeTab.hostId)}) Text("PRODUCTION · $activeLabel",Modifier.fillMaxWidth().background(ShellColors.Danger.copy(alpha=.13f)).padding(horizontal=16.dp,vertical=4.dp),color=ShellColors.Danger)
         if(query!=null) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             OutlinedTextField(query.orEmpty(),{query=it},Modifier.weight(1f),singleLine=true,label={Text("Find output")})
             TextButton({activeBridge?.find(query.orEmpty(),-1)}){Text("Prev")}
@@ -354,14 +355,16 @@ internal fun TerminalScreen(
         )
     }
     chosenSnippet?.let { snippet ->
+        val values=remember(snippet){mutableStateMapOf<String,String>()}
+        val ready=runCatching{com.shelly.app.ui.library.resolve(snippet.command,values)}
         AlertDialog(
             onDismissRequest = { chosenSnippet = null },
             title = { Text("Run ${snippet.title}?") },
-            text = { TerminalTextPreview(snippet.command) },
+            text = { Column{com.shelly.app.ui.library.Inputs(snippet.command,values); TerminalTextPreview(ready.getOrNull()?:ready.exceptionOrNull()?.message.orEmpty())} },
             confirmButton = { TextButton({
-                activeTab?.run(snippet.command, CommandSource.SNIPPET)
+                activeTab?.run(ready.getOrThrow(), CommandSource.SNIPPET)
                 chosenSnippet = null
-            }, enabled = connected) { Text("Run") } },
+            }, enabled = connected&&ready.isSuccess) { Text("Run") } },
             dismissButton = { TextButton({ chosenSnippet = null }) { Text("Cancel") } },
         )
     }

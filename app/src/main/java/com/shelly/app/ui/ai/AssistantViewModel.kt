@@ -104,7 +104,7 @@ internal class AssistantViewModel(
         chats.keys.filterNotNull().filterNot { it in tabs || it in monitor.values }.forEach { chats.remove(it)?.clear() }
     }
 
-    fun clearAll(){ review.value=null;chats.values.forEach { it.clear() };chats.clear() }
+    fun clearAll(){ review.value=null;chats.values.forEach { it.clear() };chats.clear();monitor.clear() }
 }
 
 internal data class Exchange(

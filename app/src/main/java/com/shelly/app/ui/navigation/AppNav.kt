@@ -152,8 +152,8 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     // Ask once per launch, when the first session opens, so the background notification can be shown.
     var askedForNotifications by rememberSaveable { mutableStateOf(false) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(tabs.isNotEmpty(), settings.backgroundSessions) {
-        if (tabs.isNotEmpty() && settings.backgroundSessions && !askedForNotifications &&
+    LaunchedEffect(tabs.isNotEmpty(), settings.backgroundSessions,tunnelNames,Transfers.running) {
+        if (((tabs.isNotEmpty() && settings.backgroundSessions)||tunnelNames.isNotEmpty()||Transfers.running) && !askedForNotifications &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -189,7 +189,12 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     }
 
     fun openFiles(hostId: String?) {
-        if (hostId != null) files.select(hostId)
+        if (hostId != null){
+            files.select(hostId)
+            val cwd=tabs.find{it.id==terminal.active.value&&it.hostId==hostId}?.cwd.orEmpty()
+            if(route==TerminalRoute && cwd.isNotEmpty() && files.active.preview.value==null &&
+                com.shelly.app.data.storage.note("follow.$hostId")=="yes")files.active.open(cwd)
+        }
         if (nav.currentDestination?.route == TerminalRoute && nav.previousBackStackEntry?.destination?.route == FilesRoute) {
             nav.popBackStack()
         } else nav.navigate(FilesRoute) { launchSingleTop = true }
@@ -244,12 +249,13 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                     files.active.openPreview(com.shelly.app.ui.sftp.SftpLocation(id,folder),com.shelly.app.data.RemoteFile(name,false))
                 },::openHost,::openFiles)
             }
+            composable("automation"){Automation{nav.popBackStack()}}
             composable("access"){com.shelly.app.data.AccessPage{nav.popBackStack()}}
             composable(Tab.Library.route) {
                 LibraryScreen(hosts.size, keys.size, snippets.size, knownHosts.size, history.size,
                     { nav.navigate("hosts") }, { nav.navigate("keys") }, { nav.navigate("snippets") },
                     { nav.navigate("known_hosts") }, { nav.navigate("recent_activity") }, { nav.navigate("history") },
-                    if (assistant.config.enabled) ::openAssistant else null,{nav.navigate("access")})
+                    if (assistant.config.enabled) ::openAssistant else null,{nav.navigate("access")},{nav.navigate("automation")})
             }
             composable("hosts") {
                 HostsScreen(::openHost, ::openFiles, { editHost(id = it) }, { nav.navigate("history?host=${Uri.encode(it)}") }) { nav.popBackStack() }

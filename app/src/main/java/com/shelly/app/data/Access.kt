@@ -3,8 +3,8 @@ package com.shelly.app.data
 import android.util.Base64
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.*
 import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -12,300 +12,594 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jcraft.jsch.*
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.ui.navigation.*
+import java.io.*
+import java.net.*
+import java.time.Instant
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import java.net.*
-import java.io.*
-import java.time.Instant
 import org.json.*
 
 internal object Challenges {
-    class Prompt(val host:String,val instruction:String,val labels:Array<String>,val echo:BooleanArray){
-        val reply=CompletableDeferred<Array<String>?>()
+    class Prompt(
+        val host: String,
+        val instruction: String,
+        val labels: Array<String>,
+        val echo: BooleanArray,
+    ) {
+        val reply = CompletableDeferred<Array<String>?>()
     }
-    val active=MutableStateFlow<List<Prompt>>(emptyList())
-    fun ask(p:Prompt):Array<String>?{
-        active.update{it+p}
-        return try{runBlocking{withTimeoutOrNull(120000){p.reply.await()}}}finally{active.update{it-p}}
+
+    val active = MutableStateFlow<List<Prompt>>(emptyList())
+
+    fun ask(p: Prompt): Array<String>? {
+        active.update { it + p }
+        return try {
+            runBlocking { withTimeoutOrNull(120000) { p.reply.await() } }
+        } finally {
+            active.update { it - p }
+        }
     }
 }
-@Composable internal fun ChallengeDialog(){
+
+@Composable
+internal fun ChallengeDialog() {
     val queue by Challenges.active.collectAsStateWithLifecycle()
-    val p=queue.firstOrNull()?:return
-    val values=remember(p){List(p.labels.size){mutableStateOf("")}}
-    AlertDialog(onDismissRequest={p.reply.complete(null)},title={Text("Verify "+p.host)},text={
-        Column(Modifier.verticalScroll(rememberScrollState())){
-            Text(p.instruction)
-            p.labels.forEachIndexed{i,label->OutlinedTextField(values[i].value,{values[i].value=it},singleLine=true,label={Text(label)},
-                visualTransformation=if(p.echo[i])VisualTransformation.None else PasswordVisualTransformation())}
-        }
-    },confirmButton={TextButton({p.reply.complete(values.map{it.value}.toTypedArray())}){Text("Continue")}},
-    dismissButton={TextButton({p.reply.complete(null)}){Text("Cancel")}})
+    val p = queue.firstOrNull() ?: return
+    val values = remember(p) { List(p.labels.size) { mutableStateOf("") } }
+    AlertDialog(
+        onDismissRequest = { p.reply.complete(null) },
+        title = { Text("Verify " + p.host) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(p.instruction)
+                p.labels.forEachIndexed { i, label ->
+                    OutlinedTextField(
+                        values[i].value,
+                        { values[i].value = it },
+                        singleLine = true,
+                        label = { Text(label) },
+                        visualTransformation =
+                            if (p.echo[i]) VisualTransformation.None
+                            else PasswordVisualTransformation(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({ p.reply.complete(values.map { it.value }.toTypedArray()) }) {
+                Text("Continue")
+            }
+        },
+        dismissButton = { TextButton({ p.reply.complete(null) }) { Text("Cancel") } },
+    )
 }
-internal class Interactive(private val host:String):UserInfo,UIKeyboardInteractive{
-    override fun getPassword():String?=null
-    override fun getPassphrase():String?=null
-    override fun promptPassword(message:String?)=false
-    override fun promptPassphrase(message:String?)=false
-    override fun promptYesNo(message:String?)=false
-    override fun showMessage(message:String?){}
-    override fun promptKeyboardInteractive(destination:String?,name:String?,instruction:String?,prompt:Array<String>,echo:BooleanArray):Array<String>?{
-        if(prompt.isEmpty())return emptyArray()
-        return Challenges.ask(Challenges.Prompt(host,instruction.orEmpty(),prompt,echo))
+
+internal class Interactive(private val host: String) : UserInfo, UIKeyboardInteractive {
+    override fun getPassword(): String? = null
+
+    override fun getPassphrase(): String? = null
+
+    override fun promptPassword(message: String?) = false
+
+    override fun promptPassphrase(message: String?) = false
+
+    override fun promptYesNo(message: String?) = false
+
+    override fun showMessage(message: String?) {}
+
+    override fun promptKeyboardInteractive(
+        destination: String?,
+        name: String?,
+        instruction: String?,
+        prompt: Array<String>,
+        echo: BooleanArray,
+    ): Array<String>? {
+        if (prompt.isEmpty()) return emptyArray()
+        return Challenges.ask(Challenges.Prompt(host, instruction.orEmpty(), prompt, echo))
     }
 }
 
-internal fun certificateInfo(line:String,key:String):String{
-    fun input(s:String)=DataInputStream(Base64.decode(s.trim().split(Regex("\\s+"))[1],Base64.DEFAULT).inputStream())
-    fun DataInputStream.field():ByteArray{
-        val n=readInt()
+internal fun certificateInfo(line: String, key: String): String {
+    fun input(s: String) =
+        DataInputStream(
+            Base64.decode(s.trim().split(Regex("\\s+"))[1], Base64.DEFAULT).inputStream()
+        )
+    fun DataInputStream.field(): ByteArray {
+        val n = readInt()
         require(n in 0..available())
-        return ByteArray(n).also{readFully(it)}
+        return ByteArray(n).also { readFully(it) }
     }
-    val cert=input(line)
-    val pub=input(key)
-    val algorithm=pub.field().decodeToString()
-    require(cert.field().decodeToString()==algorithm+"-cert-v01@openssh.com")
+    val cert = input(line)
+    val pub = input(key)
+    val algorithm = pub.field().decodeToString()
+    require(cert.field().decodeToString() == algorithm + "-cert-v01@openssh.com")
     cert.field()
-    while(pub.available()>0)require(pub.field().contentEquals(cert.field())){"Certificate does not match this key"}
+    while (pub.available() > 0) require(pub.field().contentEquals(cert.field())) {
+        "Certificate does not match this key"
+    }
     cert.readLong()
-    require(cert.readInt()==1)
-    val label=cert.field().decodeToString()
-    val names=DataInputStream(cert.field().inputStream())
-    val principals=mutableListOf<String>()
-    while(names.available()>0)principals.add(names.field().decodeToString())
-    val from=cert.readLong()
-    val to=cert.readLong()
-    val now=Instant.now().epochSecond
-    require(now>=from&&(to==-1L||now<to)){"Certificate expired or not yet valid"}
-    repeat(5){cert.field()}
-    require(cert.available()==0)
-    return "$label · "+principals.joinToString()+" · expires "+if(to==-1L)"never" else Instant.ofEpochSecond(to).toString()
+    require(cert.readInt() == 1)
+    val label = cert.field().decodeToString()
+    val names = DataInputStream(cert.field().inputStream())
+    val principals = mutableListOf<String>()
+    while (names.available() > 0) principals.add(names.field().decodeToString())
+    val from = cert.readLong()
+    val to = cert.readLong()
+    val now = Instant.now().epochSecond
+    require(now >= from && (to == -1L || now < to)) { "Certificate expired or not yet valid" }
+    repeat(5) { cert.field() }
+    require(cert.available() == 0)
+    return "$label · " +
+        principals.joinToString() +
+        " · expires " +
+        if (to == -1L) "never" else Instant.ofEpochSecond(to).toString()
 }
 
-internal data class Forward(val name:String,val host:String,val type:String,val port:Int,val dest:String,val target:Int){
-    fun encode()=JSONArray(listOf(name,host,type,port,dest,target))
-    val description get()="$type · 127.0.0.1:$port"+if(type=="SOCKS")"" else " → $dest:$target"
+internal data class Forward(
+    val name: String,
+    val host: String,
+    val type: String,
+    val port: Int,
+    val dest: String,
+    val target: Int,
+) {
+    fun encode() = JSONArray(listOf(name, host, type, port, dest, target))
+
+    val description
+        get() = "$type · 127.0.0.1:$port" + if (type == "SOCKS") "" else " → $dest:$target"
 }
-internal fun forwards():List<Forward>{
-    val raw=storage.note("tunnels").ifEmpty{"[]"}
-    val a=JSONArray(raw)
-    return List(a.length()){i->val j=a.getJSONArray(i);Forward(j.getString(0),j.getString(1),j.getString(2),j.getInt(3),j.getString(4),j.getInt(5))}
+
+internal fun forwards(): List<Forward> {
+    val raw = storage.note("tunnels").ifEmpty { "[]" }
+    val a = JSONArray(raw)
+    return List(a.length()) { i ->
+        val j = a.getJSONArray(i)
+        Forward(
+            j.getString(0),
+            j.getString(1),
+            j.getString(2),
+            j.getInt(3),
+            j.getString(4),
+            j.getInt(5),
+        )
+    }
 }
-internal object Tunnels{
-    val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
-    val jobs=mutableStateMapOf<String,Job>()
-    val state=mutableStateMapOf<String,String>()
-    fun stopAll(){jobs.values.toList().forEach{it.cancel()}}
-    fun start(t:Forward){
-        if(jobs.containsKey(t.name))return
-        val task=scope.launch(start=CoroutineStart.LAZY){
-            state[t.name]="Connecting…"
-            try{
-                val chain=device.ssh.connect(t.host,ServiceLocator.hostTrust::confirm)
-                try{
-                    val ssh=chain.session
-                    withContext(Dispatchers.IO){
-                        when(t.type){
-                            "Local"->ssh.setPortForwardingL("127.0.0.1",t.port,t.dest,t.target)
-                            "Remote"->ssh.setPortForwardingR("127.0.0.1",t.port,t.dest,t.target)
-                            else->Unit
-                        }
-                    }
-                    coroutineScope{
-                        val listener=if(t.type=="SOCKS")ServerSocket(t.port,16,InetAddress.getByName("127.0.0.1")).apply{soTimeout=500} else null
-                        try{
-                            state[t.name]="Active"
-                            while(ssh.isConnected&&isActive){
-                                if(listener==null){delay(1000);continue}
-                                val socket=try{runInterruptible(Dispatchers.IO){listener.accept()}}catch(e:SocketTimeoutException){continue}
-                                launch(Dispatchers.IO){socket.use{runCatching{socks(ssh,it)}}}
+
+internal object Tunnels {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val jobs = mutableStateMapOf<String, Job>()
+    val state = mutableStateMapOf<String, String>()
+
+    fun stopAll() {
+        jobs.values.toList().forEach { it.cancel() }
+    }
+
+    fun start(t: Forward) {
+        if (jobs.containsKey(t.name)) return
+        val task =
+            scope.launch(start = CoroutineStart.LAZY) {
+                state[t.name] = "Connecting…"
+                try {
+                    val chain = device.ssh.connect(t.host, ServiceLocator.hostTrust::confirm)
+                    try {
+                        val ssh = chain.session
+                        withContext(Dispatchers.IO) {
+                            when (t.type) {
+                                "Local" ->
+                                    ssh.setPortForwardingL("127.0.0.1", t.port, t.dest, t.target)
+                                "Remote" ->
+                                    ssh.setPortForwardingR("127.0.0.1", t.port, t.dest, t.target)
+                                else -> Unit
                             }
-                        } finally {listener?.close()}
+                        }
+                        coroutineScope {
+                            val listener =
+                                if (t.type == "SOCKS")
+                                    ServerSocket(t.port, 16, InetAddress.getByName("127.0.0.1"))
+                                        .apply { soTimeout = 500 }
+                                else null
+                            try {
+                                state[t.name] = "Active"
+                                while (ssh.isConnected && isActive) {
+                                    if (listener == null) {
+                                        delay(1000)
+                                        continue
+                                    }
+                                    val socket =
+                                        try {
+                                            runInterruptible(Dispatchers.IO) { listener.accept() }
+                                        } catch (e: SocketTimeoutException) {
+                                            continue
+                                        }
+                                    launch(Dispatchers.IO) {
+                                        socket.use { runCatching { socks(ssh, it) } }
+                                    }
+                                }
+                            } finally {
+                                listener?.close()
+                            }
+                        }
+                    } finally {
+                        withContext(NonCancellable + Dispatchers.IO) { chain.close() }
                     }
-                } finally {withContext(NonCancellable+Dispatchers.IO){chain.close()}}
-            }catch(e:Exception){state[t.name]=if(e is CancellationException)"Stopped" else e.message?:"Failed"}
-            finally{jobs.remove(t.name);if(state[t.name]=="Active")state[t.name]="Disconnected"}
-        }
-        jobs[t.name]=task
+                } catch (e: Exception) {
+                    state[t.name] =
+                        if (e is CancellationException) "Stopped" else e.message ?: "Failed"
+                } finally {
+                    jobs.remove(t.name)
+                    if (state[t.name] == "Active") state[t.name] = "Disconnected"
+                }
+            }
+        jobs[t.name] = task
         task.start()
     }
-    private suspend fun socks(session:Session,socket:Socket){
-        socket.soTimeout=10000
-        val input=DataInputStream(socket.getInputStream())
-        val output=socket.getOutputStream()
-        fun bytes(n:Int)=ByteArray(n).also{input.readFully(it)}
-        require(input.readUnsignedByte()==5&&0.toByte() in bytes(input.readUnsignedByte()))
-        output.write(byteArrayOf(5,0))
-        require(input.readUnsignedByte()==5 && input.readUnsignedByte()==1 && input.read()==0)
-        val host=when(input.read()){
-            1->InetAddress.getByAddress(bytes(4)).hostAddress!!
-            3->bytes(input.readUnsignedByte()).decodeToString()
-            4->InetAddress.getByAddress(bytes(16)).hostAddress!!
-            else->error("Address not supported")
-        }
-        val channel=session.openChannel("direct-tcpip") as ChannelDirectTCPIP
-        try{
-            channel.setHost(host);channel.setPort(input.readUnsignedShort())
-            val down=channel.inputStream
-            val up=channel.outputStream
+
+    private suspend fun socks(session: Session, socket: Socket) {
+        socket.soTimeout = 10000
+        val input = DataInputStream(socket.getInputStream())
+        val output = socket.getOutputStream()
+        fun bytes(n: Int) = ByteArray(n).also { input.readFully(it) }
+        require(input.readUnsignedByte() == 5 && 0.toByte() in bytes(input.readUnsignedByte()))
+        output.write(byteArrayOf(5, 0))
+        require(input.readUnsignedByte() == 5 && input.readUnsignedByte() == 1 && input.read() == 0)
+        val host =
+            when (input.read()) {
+                1 -> InetAddress.getByAddress(bytes(4)).hostAddress!!
+                3 -> bytes(input.readUnsignedByte()).decodeToString()
+                4 -> InetAddress.getByAddress(bytes(16)).hostAddress!!
+                else -> error("Address not supported")
+            }
+        val channel = session.openChannel("direct-tcpip") as ChannelDirectTCPIP
+        try {
+            channel.setHost(host)
+            channel.setPort(input.readUnsignedShort())
+            val down = channel.inputStream
+            val up = channel.outputStream
             channel.connect(10000)
-            output.write(byteArrayOf(5,0,0,1,0,0,0,0,0,0))
-            socket.soTimeout=250
-            val buf=ByteArray(16384)
-            while(currentCoroutineContext().isActive&&!channel.isClosed){
-                while(down.available()>0){val n=down.read(buf,0,minOf(buf.size,down.available()));if(n<=0)break;output.write(buf,0,n)}
-                val n=try{input.read(buf)}catch(e:SocketTimeoutException){continue}
-                if(n<0)break
-                up.write(buf,0,n);up.flush()
+            output.write(byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0))
+            socket.soTimeout = 250
+            val buf = ByteArray(16384)
+            while (currentCoroutineContext().isActive && !channel.isClosed) {
+                while (down.available() > 0) {
+                    val n = down.read(buf, 0, minOf(buf.size, down.available()))
+                    if (n <= 0) break
+                    output.write(buf, 0, n)
+                }
+                val n =
+                    try {
+                        input.read(buf)
+                    } catch (e: SocketTimeoutException) {
+                        continue
+                    }
+                if (n < 0) break
+                up.write(buf, 0, n)
+                up.flush()
             }
-        }finally{channel.disconnect()}
-    }
-}
-
-internal fun importConfig(raw:String):List<Host>{
-    val groups=mutableListOf<MutableMap<String,String>>()
-    var group:MutableMap<String,String>?=null
-    for(line in raw.lines()){
-        val parts=line.substringBefore('#').trim().split(Regex("[\\s=]+"),limit=2)
-        if(parts.size!=2)continue
-        val (k,v)=parts
-        when(k.lowercase()){
-            "host"->{
-                group=if(v.matches(Regex("[A-Za-z0-9_.-]+")))mutableMapOf("label" to v) else null
-                group?.let{groups.add(it)}
-            }
-            "match"->group=null
-            "hostname","port","user","proxyjump"->group?.putIfAbsent(k.lowercase(),v)
+        } finally {
+            channel.disconnect()
         }
     }
-    val ids=groups.associate{it.getValue("label") to java.util.UUID.randomUUID().toString()}
-    val built=mutableSetOf<String>()
-    return groups.map{g->
-        val label=g.getValue("label")
-        val parent=g["proxyjump"]
-        require(parent==null||parent in built){"Place jump hosts before dependent aliases"}
-        require(built.add(label)){"Duplicate alias"}
-        val port=g["port"]?.toIntOrNull()?:if("port" in g)error("Invalid port")else 22
+}
+
+internal fun importConfig(raw: String): List<Host> {
+    val groups = mutableListOf<MutableMap<String, String>>()
+    var group: MutableMap<String, String>? = null
+    for (line in raw.lines()) {
+        val parts = line.substringBefore('#').trim().split(Regex("[\\s=]+"), limit = 2)
+        if (parts.size != 2) continue
+        val (k, v) = parts
+        when (k.lowercase()) {
+            "host" -> {
+                group =
+                    if (v.matches(Regex("[A-Za-z0-9_.-]+"))) mutableMapOf("label" to v) else null
+                group?.let { groups.add(it) }
+            }
+            "match" -> group = null
+            "hostname",
+            "port",
+            "user",
+            "proxyjump" -> group?.putIfAbsent(k.lowercase(), v)
+        }
+    }
+    val ids = groups.associate { it.getValue("label") to java.util.UUID.randomUUID().toString() }
+    val built = mutableSetOf<String>()
+    return groups.map { g ->
+        val label = g.getValue("label")
+        val parent = g["proxyjump"]
+        require(parent == null || parent in built) { "Place jump hosts before dependent aliases" }
+        require(built.add(label)) { "Duplicate alias" }
+        val port = g["port"]?.toIntOrNull() ?: if ("port" in g) error("Invalid port") else 22
         require(port in 1..65535)
-        val address=g["hostname"]?:label
+        val address = g["hostname"] ?: label
         require(address.matches(Regex("[a-zA-Z0-9.:_-]+")))
-        Host(ids.getValue(label),label,address,port,g["user"]?:"root",jumpHostId=ids[parent])
+        Host(
+            ids.getValue(label),
+            label,
+            address,
+            port,
+            g["user"] ?: "root",
+            jumpHostId = ids[parent],
+        )
     }
 }
 
-@Composable internal fun AccessPage(back:()->Unit){
+@Composable
+internal fun AccessPage(back: () -> Unit) {
     val hosts by device.hosts.collectAsState()
     val keys by device.keys.collectAsState()
-    val scope=rememberCoroutineScope()
-    var selected by remember{mutableStateOf(hosts.firstOrNull()?.id)}
-    val h=hosts.find{it.id==selected}
-    var status by remember{mutableStateOf("")}
-    var tunnels by remember{mutableStateOf(forwards())}
-    var editing by remember{mutableStateOf<Forward?>(null)}
-    var creating by remember{mutableStateOf(false)}
-    var raw by remember{mutableStateOf("")}
-    var imported by remember{mutableStateOf(emptyList<Host>())}
-    var identity by remember{mutableStateOf(keys.firstOrNull()?.id)}
-    fun save(list:List<Forward>){storage.note("tunnels",JSONArray(list.map{it.encode()}).toString());tunnels=list}
-    Page("Access & tunnels",back){
-        Actions{hosts.forEach{host->FilterChip(host.id==selected,{selected=host.id;status=""},{Text(host.label)})}}
-        if(status.isNotEmpty())Text(status)
-        if(h!=null)key(h.id){
-            var proxy by remember{mutableStateOf(storage.note("proxy."+h.id))}
-            var env by remember{mutableStateOf(storage.note("env."+h.id))}
-            var mfa by remember{mutableStateOf(storage.note("auth."+h.id))}
-            var mobile by remember{mutableStateOf(storage.note("mosh."+h.id)=="yes")}
-            Panel(h.label,h.endpoint){
-                Actions{Switch(mobile,{mobile=it});Text("Mosh · direct UDP and mosh-server required")}
-                Text("Interactive authentication")
-                Actions{for(a in listOf("","MFA","Interactive"))FilterChip(mfa==a,{mfa=a},{Text(a.ifBlank{"Default"})})}
-                OutlinedTextField(proxy,{proxy=it},label={Text("Proxy URL · http or socks5")},singleLine=true)
-                OutlinedTextField(env,{env=it},label={Text("Nonsecret SSH variables · NAME=value")})
-                Actions{
-                    Button({
-                        runCatching{
-                            if(proxy.isNotBlank()){
-                                val uri=URI(proxy)
-                                require(uri.scheme in listOf("http","socks5")&&uri.port in 1..65535&&uri.host!=null&&uri.userInfo==null){"Use http://host:port or socks5://host:port"}
-                                require(h.jumpHostId==null){"Set the proxy on the first hop"}
+    val scope = rememberCoroutineScope()
+    var selected by remember { mutableStateOf(hosts.firstOrNull()?.id) }
+    val h = hosts.find { it.id == selected }
+    var status by remember { mutableStateOf("") }
+    var tunnels by remember { mutableStateOf(forwards()) }
+    var editing by remember { mutableStateOf<Forward?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var raw by remember { mutableStateOf("") }
+    var imported by remember { mutableStateOf(emptyList<Host>()) }
+    var identity by remember { mutableStateOf(keys.firstOrNull()?.id) }
+    fun save(list: List<Forward>) {
+        storage.note("tunnels", JSONArray(list.map { it.encode() }).toString())
+        tunnels = list
+    }
+    Page("Access & tunnels", back) {
+        Actions {
+            hosts.forEach { host ->
+                FilterChip(
+                    host.id == selected,
+                    {
+                        selected = host.id
+                        status = ""
+                    },
+                    { Text(host.label) },
+                )
+            }
+        }
+        if (status.isNotEmpty()) Text(status)
+        if (h != null)
+            key(h.id) {
+                var proxy by remember { mutableStateOf(storage.note("proxy." + h.id)) }
+                var env by remember { mutableStateOf(storage.note("env." + h.id)) }
+                var mfa by remember { mutableStateOf(storage.note("auth." + h.id)) }
+                var mobile by remember { mutableStateOf(storage.note("mosh." + h.id) == "yes") }
+                Panel(h.label, h.endpoint) {
+                    Actions {
+                        Switch(mobile, { mobile = it })
+                        Text("Mosh · direct UDP and mosh-server required")
+                    }
+                    Text("Interactive authentication")
+                    Actions {
+                        for (a in listOf("", "MFA", "Interactive")) FilterChip(
+                            mfa == a,
+                            { mfa = a },
+                            { Text(a.ifBlank { "Default" }) },
+                        )
+                    }
+                    OutlinedTextField(
+                        proxy,
+                        { proxy = it },
+                        label = { Text("Proxy URL · http or socks5") },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        env,
+                        { env = it },
+                        label = { Text("Nonsecret SSH variables · NAME=value") },
+                    )
+                    Actions {
+                        Button({
+                            runCatching {
+                                    if (proxy.isNotBlank()) {
+                                        val uri = URI(proxy)
+                                        require(
+                                            uri.scheme in listOf("http", "socks5") &&
+                                                uri.port in 1..65535 &&
+                                                uri.host != null &&
+                                                uri.userInfo == null
+                                        ) {
+                                            "Use http://host:port or socks5://host:port"
+                                        }
+                                        require(h.jumpHostId == null) {
+                                            "Set the proxy on the first hop"
+                                        }
+                                    }
+                                    require(
+                                        env.lines().all {
+                                            it.isBlank() ||
+                                                it.matches(Regex("[A-Za-z_][a-zA-Z_0-9]*=.*"))
+                                        }
+                                    ) {
+                                        "Check environment variables"
+                                    }
+                                    storage.note("proxy." + h.id, proxy.trim())
+                                    storage.note("env." + h.id, env)
+                                    storage.note("auth." + h.id, mfa)
+                                    storage.note("mosh." + h.id, if (mobile) "yes" else "")
+                                    status = "Saved for new sessions"
+                                }
+                                .onFailure { status = it.message.orEmpty() }
+                        }) {
+                            Text("Save")
+                        }
+                        TextButton({
+                            scope.launch {
+                                status = "Testing SSH…"
+                                val start = android.os.SystemClock.elapsedRealtime()
+                                status =
+                                    runCatching {
+                                            device.ssh
+                                                .connect(h.id, ServiceLocator.hostTrust::confirm)
+                                                .use {
+                                                    "Authenticated · ${android.os.SystemClock.elapsedRealtime()-start} ms · ${it.session.serverVersion}"
+                                                }
+                                        }
+                                        .getOrElse { it.message ?: "Connection failed" }
                             }
-                            require(env.lines().all{it.isBlank()||it.matches(Regex("[A-Za-z_][a-zA-Z_0-9]*=.*"))}){"Check environment variables"}
-                            storage.note("proxy."+h.id,proxy.trim());storage.note("env."+h.id,env)
-                            storage.note("auth."+h.id,mfa);storage.note("mosh."+h.id,if(mobile)"yes" else "")
-                            status="Saved for new sessions"
-                        }.onFailure{status=it.message.orEmpty()}
-                    }){Text("Save")}
-                    TextButton({scope.launch{
-                        status="Testing SSH…"
-                        val start=android.os.SystemClock.elapsedRealtime()
-                        status=runCatching{device.ssh.connect(h.id,ServiceLocator.hostTrust::confirm).use{
-                            "Authenticated · ${android.os.SystemClock.elapsedRealtime()-start} ms · ${it.session.serverVersion}"
-                        }}.getOrElse{it.message?:"Connection failed"}
-                    }}){Text("Test SSH")}
+                        }) {
+                            Text("Test SSH")
+                        }
+                    }
+                }
+                Button({
+                    editing = null
+                    creating = true
+                }) {
+                    Text("New tunnel")
                 }
             }
-            Button({editing=null;creating=true}){Text("New tunnel")}
-        }
-        for(t in tunnels){
-            val active=t.name in Tunnels.jobs
-            Panel(t.name+" · "+hosts.find{it.id==t.host}?.label,t.description+" · "+(Tunnels.state[t.name]?:"Stopped")){
-                Actions{
-                    if(active)Button({Tunnels.jobs[t.name]?.cancel()}){Text("Stop")}
-                    else{
-                        Button({Tunnels.start(t)}){Text("Start")}
-                        TextButton({editing=t;creating=true}){Text("Edit")}
-                        TextButton({editing=t.copy(name=t.name+" copy");creating=true}){Text("Duplicate")}
-                        TextButton({save(tunnels-t)}){Text("Delete")}
+        for (t in tunnels) {
+            val active = t.name in Tunnels.jobs
+            Panel(
+                t.name + " · " + hosts.find { it.id == t.host }?.label,
+                t.description + " · " + (Tunnels.state[t.name] ?: "Stopped"),
+            ) {
+                Actions {
+                    if (active) Button({ Tunnels.jobs[t.name]?.cancel() }) { Text("Stop") }
+                    else {
+                        Button({ Tunnels.start(t) }) { Text("Start") }
+                        TextButton({
+                            editing = t
+                            creating = true
+                        }) {
+                            Text("Edit")
+                        }
+                        TextButton({
+                            editing = t.copy(name = t.name + " copy")
+                            creating = true
+                        }) {
+                            Text("Duplicate")
+                        }
+                        TextButton({ save(tunnels - t) }) { Text("Delete") }
                     }
                 }
             }
         }
-        Panel("OpenSSH config","Paste simple Host blocks. Supports HostName, User, Port and earlier ProxyJump aliases. Skips wildcards, commands and other directives. Choose a shared identity."){
-            Actions{keys.forEach{k->FilterChip(identity==k.id,{identity=k.id},{Text(k.name)})}}
-            OutlinedTextField(raw,{raw=it},maxLines=6,label={Text("Config text")})
-            TextButton({runCatching{imported=importConfig(raw);require(imported.isNotEmpty()){"No supported aliases"}}.onFailure{status=it.message.orEmpty()}},enabled=identity!=null){Text("Preview hosts")}
-        }
-        for(k in keys)key(k.id){
-            var cert by remember{mutableStateOf(storage.note("cert."+k.id))}
-            Panel(k.name,"OpenSSH user certificate"){
-                OutlinedTextField(cert,{cert=it},maxLines=3,label={Text("Paste certificate or clear")})
-                TextButton({
-                    status=runCatching{
-                        val info=if(cert.isBlank())"Certificate removed" else certificateInfo(cert,k.publicKey)
-                        storage.note("cert."+k.id,cert.trim());info
-                    }.getOrElse{it.message?:"Invalid certificate"}
-                }){Text("Validate & save")}
-                if(cert.isNotBlank())Text(runCatching{certificateInfo(cert,k.publicKey)}.getOrElse{"Invalid or expired certificate"})
-            }
-        }
-    }
-    if(imported.isNotEmpty()){
-        val batch=imported
-        Ask("Import hosts?",batch.joinToString("\n"){it.label+" · "+it.endpoint},{imported=emptyList()}){
-            runCatching{batch.forEach{device.upsertHost(it.copy(keyId=identity),null)};status="Imported ${batch.size} hosts"}.onFailure{status=it.message.orEmpty()}
-        }
-    }
-    if(creating&&h!=null){
-        val old=editing
-        var name by remember{mutableStateOf(old?.name.orEmpty())}
-        var type by remember{mutableStateOf(old?.type?:"Local")}
-        var port by remember{mutableStateOf((old?.port?:8080).toString())}
-        var dest by remember{mutableStateOf(old?.dest?:"127.0.0.1")}
-        var target by remember{mutableStateOf((old?.target?:80).toString())}
-        AlertDialog(onDismissRequest={creating=false},title={Text("Loopback tunnel")},text={
-            Column(Modifier.verticalScroll(rememberScrollState())){
-                Text("Requests 127.0.0.1 binding. Remote server policies may override it. Verify exposure before use.")
-                OutlinedTextField(name,{name=it},label={Text("Unique name")})
-                Actions{for(v in listOf("Local","Remote","SOCKS"))FilterChip(type==v,{type=v},{Text(v)})}
-                OutlinedTextField(port,{port=it},label={Text("Listen port")})
-                if(type!="SOCKS"){
-                    OutlinedTextField(dest,{dest=it},label={Text("Destination")})
-                    OutlinedTextField(target,{target=it},label={Text("Destination port")})
+        Panel(
+            "OpenSSH config",
+            "Paste simple Host blocks. Supports HostName, User, Port and earlier ProxyJump aliases. Skips wildcards, commands and other directives. Choose a shared identity.",
+        ) {
+            Actions {
+                keys.forEach { k ->
+                    FilterChip(identity == k.id, { identity = k.id }, { Text(k.name) })
                 }
             }
-        },confirmButton={Button({
-            save((tunnels.filterNot{it==old})+Forward(name,old?.host?:h.id,type,port.toInt(),dest,target.toIntOrNull()?:0));creating=false
-        },enabled=name.isNotBlank()&&tunnels.none{it.name==name&&it!=old}&&(port.toIntOrNull()?:0) in 1..65535&&(type=="SOCKS"||dest.isNotBlank()&&(target.toIntOrNull()?:0) in 1..65535)){Text("Save")}})
+            OutlinedTextField(raw, { raw = it }, maxLines = 6, label = { Text("Config text") })
+            TextButton(
+                {
+                    runCatching {
+                            imported = importConfig(raw)
+                            require(imported.isNotEmpty()) { "No supported aliases" }
+                        }
+                        .onFailure { status = it.message.orEmpty() }
+                },
+                enabled = identity != null,
+            ) {
+                Text("Preview hosts")
+            }
+        }
+        for (k in keys) key(k.id) {
+            var cert by remember { mutableStateOf(storage.note("cert." + k.id)) }
+            Panel(k.name, "OpenSSH user certificate") {
+                OutlinedTextField(
+                    cert,
+                    { cert = it },
+                    maxLines = 3,
+                    label = { Text("Paste certificate or clear") },
+                )
+                TextButton({
+                    status =
+                        runCatching {
+                                val info =
+                                    if (cert.isBlank()) "Certificate removed"
+                                    else certificateInfo(cert, k.publicKey)
+                                storage.note("cert." + k.id, cert.trim())
+                                info
+                            }
+                            .getOrElse { it.message ?: "Invalid certificate" }
+                }) {
+                    Text("Validate & save")
+                }
+                if (cert.isNotBlank())
+                    Text(
+                        runCatching { certificateInfo(cert, k.publicKey) }
+                            .getOrElse { "Invalid or expired certificate" }
+                    )
+            }
+        }
+    }
+    if (imported.isNotEmpty()) {
+        val batch = imported
+        Ask(
+            "Import hosts?",
+            batch.joinToString("\n") { it.label + " · " + it.endpoint },
+            { imported = emptyList() },
+        ) {
+            runCatching {
+                    batch.forEach { device.upsertHost(it.copy(keyId = identity), null) }
+                    status = "Imported ${batch.size} hosts"
+                }
+                .onFailure { status = it.message.orEmpty() }
+        }
+    }
+    if (creating && h != null) {
+        val old = editing
+        var name by remember { mutableStateOf(old?.name.orEmpty()) }
+        var type by remember { mutableStateOf(old?.type ?: "Local") }
+        var port by remember { mutableStateOf((old?.port ?: 8080).toString()) }
+        var dest by remember { mutableStateOf(old?.dest ?: "127.0.0.1") }
+        var target by remember { mutableStateOf((old?.target ?: 80).toString()) }
+        AlertDialog(
+            onDismissRequest = { creating = false },
+            title = { Text("Loopback tunnel") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Requests 127.0.0.1 binding. Remote server policies may override it. Verify exposure before use."
+                    )
+                    OutlinedTextField(name, { name = it }, label = { Text("Unique name") })
+                    Actions {
+                        for (v in listOf("Local", "Remote", "SOCKS")) FilterChip(
+                            type == v,
+                            { type = v },
+                            { Text(v) },
+                        )
+                    }
+                    OutlinedTextField(port, { port = it }, label = { Text("Listen port") })
+                    if (type != "SOCKS") {
+                        OutlinedTextField(dest, { dest = it }, label = { Text("Destination") })
+                        OutlinedTextField(
+                            target,
+                            { target = it },
+                            label = { Text("Destination port") },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    {
+                        save(
+                            (tunnels.filterNot { it == old }) +
+                                Forward(
+                                    name,
+                                    old?.host ?: h.id,
+                                    type,
+                                    port.toInt(),
+                                    dest,
+                                    target.toIntOrNull() ?: 0,
+                                )
+                        )
+                        creating = false
+                    },
+                    enabled =
+                        name.isNotBlank() &&
+                            tunnels.none { it.name == name && it != old } &&
+                            (port.toIntOrNull() ?: 0) in 1..65535 &&
+                            (type == "SOCKS" ||
+                                dest.isNotBlank() && (target.toIntOrNull() ?: 0) in 1..65535),
+                ) {
+                    Text("Save")
+                }
+            },
+        )
     }
 }

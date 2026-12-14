@@ -2,9 +2,11 @@
 
 # Shelly
 
-Shelly is a Secure Shell (SSH) client for Android with a tabbed terminal, a file browser, and saved commands. Step away to browse files or check a fingerprint, then return to your live shell from **Connections → Open sessions**.
+Shelly is an Android SSH client for managing servers from a phone or tablet. Keep multiple shells and files open, inspect Linux servers, and run reviewed commands across selected hosts.
 
-[Download stable 0.5.2](https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk) · [Try 0.5.3 preview 3](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.3) · Android 8.0+
+**[What changed in 0.11.0](CHANGELOG.md)** · Android 8.0+ · The downloads below are earlier published builds.
+
+[Download stable 0.5.2](https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk) · [Try 0.5.3 preview 3](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.3)
 
 The optimized preview installs alongside the stable app. Each has its own hosts, keys, and settings. Keep the stable app installed to retain its data.
 
@@ -13,6 +15,10 @@ The optimized preview installs alongside the stable app. Each has its own hosts,
 | Connections | Library | Settings |
 | --- | --- | --- |
 | <img src="docs/workspace/connections.png" width="240" alt="Quick connect, shortcuts, and sample hosts with an open session"> | <img src="docs/workspace/library.png" width="240" alt="Library tiles for hosts, keys, snippets, and trusted fingerprints"> | <img src="docs/workspace/settings.png" width="240" alt="App accent selector with Mint selected"> |
+
+| Automation | Access and tunnels | Backup and restore |
+| --- | --- | --- |
+| <img src="docs/workspace/automation.png" width="240" alt="Runbook editor and disk usage starter"> | <img src="docs/workspace/access.png" width="240" alt="OpenSSH config preview"> | <img src="docs/workspace/backup.png" width="240" alt="Passphrase and separate credential options"> |
 
 [Tablet layout](docs/workspace/tablet.png) · Screens captured with sample data in Android UI tests.
 
@@ -70,7 +76,7 @@ Stable releases use `com.shelly.app`. The preview uses `com.shelly.app.debug` an
 - Open **Files** and choose a host. Shelly keeps a separate file browser for each host, including the folder, filters, preview, scroll position and unsaved edits.
 - Tap the **terminal** icon from a folder, preview or editor, run commands, then tap the **folder** icon in the shell to return. Use **File actions → Reload from server** to refresh a preview after changing a file elsewhere. **Jump to bottom** and **Jump to top** move through long previews.
 - Choose **File actions → Minimize to Connections** to leave a file open. Resume it from **Connections → Open files**. The close button there ends that file session and asks before discarding unsaved edits. Closing a shell leaves the file browser available.
-- File sessions stay in memory. Save important edits before quitting, changing the host address or removing the host. Android can reclaim the process and any unsaved edits.
+- Sessions offers recovery for encrypted local drafts. Save important edits before quitting or changing a host. Recent keystrokes and open file tabs can be lost if Android stops the app.
 - Long-press terminal output to select a word. Drag a handle to adjust the range and tap **Copy**. **Terminal actions → Select visible text** selects the current screen. For pasting, use **Terminal actions → Paste from clipboard**.
 
 ## AI Assistant
@@ -107,5 +113,7 @@ Use JDK 17 and Android SDK Platform 35. Open the project in Android Studio or ru
 | Run lint | `./gradlew :app:lintDebug` | `.\gradlew.bat :app:lintDebug` |
 
 Find the APKs under `app/build/outputs/apk/`. The optimized preview uses R8 and resource shrinking with the debug package name and local debug signing key. Android requires the same signing key to update an installed preview. For a separate installation named **Shelly Preview** (package `com.shelly.app.preview`), add `-PshellySideBySide=true` alongside `-PshellyPreview=true`. Each installation has its own data. For public distribution, build without the preview flag and sign with your Android release key.
+
+For the bundled Mosh executable, licensing, and native bridge build instructions, see [native/README.md](native/README.md).
 
 Shelly uses Jetpack Compose for its UI, JSch for SSH and SFTP, and xterm.js for the terminal. [Bundled font and color scheme notices](app/src/main/assets/terminal/)

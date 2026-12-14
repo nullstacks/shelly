@@ -37,6 +37,10 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbars = remember { SnackbarHostState() }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var folder by remember{mutableStateOf("")}
+    var tags by remember{mutableStateOf("")}
+    var favorite by remember{mutableStateOf(false)}
+    var folderFilter by remember{mutableStateOf("")}
     var title by rememberSaveable { mutableStateOf("") }
     var command by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -45,13 +49,16 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var newestFirst by rememberSaveable { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
-    val shown = remember(snippets, query, newestFirst) {
-        val matching = snippets.filter { it.title.contains(query.trim(), true) || it.command.contains(query.trim(), true) }
-        if (newestFirst) matching.asReversed() else matching.sortedBy { it.title.lowercase() }
+    val shown = remember(snippets, query, newestFirst,folderFilter) {
+        val matching = snippets.filter { (folderFilter.isEmpty()||it.folder==folderFilter)&&listOf(it.title,it.command,it.folder,it.tags).any{s->s.contains(query.trim(),true)} }
+        (if (newestFirst) matching.asReversed() else matching.sortedBy { it.title.lowercase() }).sortedByDescending{it.favorite}
     }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun edit(snippet: Snippet?) {
+        folder=snippet?.folder.orEmpty()
+        tags=snippet?.tags.orEmpty()
+        favorite=snippet?.favorite==true
         title = snippet?.title.orEmpty()
         command = snippet?.command.orEmpty()
         editing = snippet?.id ?: UUID.randomUUID().toString()
@@ -87,6 +94,11 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
         } else {
             LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = LocalDockInset.current + 100.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if(snippets.any{it.folder.isNotBlank()})item{
+                    com.shelly.app.ui.navigation.Actions{
+                        for(f in (listOf("")+snippets.map{it.folder}).distinct()) FilterChip(folderFilter==f,{folderFilter=f},{Text(f.ifBlank{"All"})})
+                    }
+                }
                 if (searching) item { SearchField(query, { query = it }, "Search snippets") }
                 if (shown.isEmpty()) item {
                     WorkspaceEmpty(Icons.Rounded.SearchOff, "No matching snippets", "Try a different name or command.")
@@ -100,6 +112,7 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                             IconTile(Icons.Rounded.DataObject, ShellColors.Lilac, 39.dp)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(snippet.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if(snippet.favorite||snippet.tags.isNotBlank()||snippet.folder.isNotBlank()) Text((if(snippet.favorite)"★ " else "")+snippet.folder+" "+snippet.tags,style=MaterialTheme.typography.labelSmall)
                                 Text(snippet.command, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
                                     color = ShellColors.TextLo, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
@@ -129,6 +142,9 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     ShellTextField(title, { title = it.take(80) }, "Name", enabled = !busy)
+                    ShellTextField(folder,{folder=it.take(60)},"Folder")
+                    ShellTextField(tags,{tags=it.take(120)},"Tags")
+                    Row(verticalAlignment=Alignment.CenterVertically){Checkbox(favorite,{favorite=it});Text("Favorite")}
                     OutlinedTextField(command, { command = it.take(16000) }, label = { Text("Command") },
                         enabled = !busy, minLines = 2, maxLines = 6,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
@@ -139,7 +155,7 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
             confirmButton = {
                 TextButton({
                     busy = true
-                    val snippet = Snippet(id, title.trim(), command.trimEnd())
+                    val snippet = Snippet(id,title.trim(),command.trimEnd(),folder.trim(),tags.trim(),favorite)
                     scope.launch {
                         try {
                             repo.saveSnippet(snippet)

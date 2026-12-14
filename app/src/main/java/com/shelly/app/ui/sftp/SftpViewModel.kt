@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModelStore
 import com.shelly.app.data.Host
 import com.shelly.app.di.vmFactory
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.withLock
 import androidx.lifecycle.viewModelScope
 import com.shelly.app.data.ConfirmHost
 import com.shelly.app.data.RemoteFile
@@ -270,12 +271,35 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
 
                         }
                     }
-                    position.persist={v->
-                        runCatching{
-                            store.note(key,if(v==null)"" else org.json.JSONObject().put("text",v.text)
-                                .put("hash",digest(content.source)).put("file",file.name).put("folder",location.folder)
-                                .put("scroll",position.editorY.value).put("line",position.lines.firstVisibleItemIndex).put("host",location.hostId).put("endpoint",endpoint).toString())
-                        }.onFailure{previewing.value=previewing.value?.copy(saveError="Draft recovery unavailable")}
+                    val writes = kotlinx.coroutines.sync.Mutex()
+                    var pending: Job? = null
+                    position.persist = { value ->
+                        pending?.cancel()
+                        val offset = position.editorY.value
+                        val line = position.lines.firstVisibleItemIndex
+                        val source = (preview.value?.content as? PreviewContent.Text)?.source ?: content.source
+                        val account = endpoint
+                        pending = viewModelScope.launch {
+                            if (value != null) kotlinx.coroutines.delay(200)
+                            try {
+                                withContext(NonCancellable + Dispatchers.IO) {
+                                    writes.withLock {
+                                        val json = if (value == null) "" else org.json.JSONObject()
+                                            .put("text", value.text).put("hash", digest(source))
+                                            .put("file", file.name).put("folder", location.folder)
+                                            .put("scroll", offset).put("line", line)
+                                            .put("host", location.hostId).put("endpoint", account).toString()
+                                        store.note(key, json)
+                                    }
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                previewing.value?.takeIf { it.position === position }?.let {
+                                    previewing.value = it.copy(saveError = "Draft recovery unavailable")
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -296,7 +320,7 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         viewModelScope.launch {
             try {
                 val bytes = withContext(Dispatchers.Default) { content.encode(text) }
-                if(repo is com.shelly.app.data.DeviceShellRepository){
+                if(repo is com.shelly.app.data.DeviceShellRepository) withContext(Dispatchers.IO) {
                     val key="revision."+current.draftKey(endpoint.orEmpty())
                     val store=com.shelly.app.data.storage
                     val old=runCatching{org.json.JSONArray(store.note(key))}.getOrDefault(org.json.JSONArray())

@@ -1,0 +1,46 @@
+# Shelly 0.11.0
+
+Six milestones since 0.5.3 Preview 3. The final build uses version code 19 and supports Android 8.0 and later. This tree builds all six milestones together.
+
+## 0.11.0 · Automation
+
+- Open **Library → Automation**. Start with a saved snippet or a built-in command. Write one command per line and save the runbook with notes, expected results and recovery instructions.
+- Add parameters as standalone arguments. Try `du -sh -- {{folder:path}}`, `tail -n {{count:number}} -- {{log:path}}` or `systemctl status {{service:nginx|apache2}}`. Use `{{name}}` for text. Check the expanded command before running.
+- Pick hosts by group, tag or individual checkbox. **Mark production** excludes a host from group selection, requires a second confirmation, and hides one-tap AI Run for that host.
+- Review each step and all target endpoints. Run sequentially or on up to three hosts in parallel. Set a timeout, stop scheduling after a failure, inspect each exit status, duration and output, or review a retry for one host.
+- Each command starts its own SSH exec channel. A working directory or variable set in one step does not persist into the next. Canceling a batch stops local work. Check the server for processes that may have continued after disconnect.
+
+## 0.10.0 · Access and tunnels
+
+- **Library → Access & tunnels** manages local, remote and dynamic SOCKS forwarding. Saved tunnels can be started, stopped, edited or duplicated. Check server policies before using remote forwarding, since they determine the actual listening address.
+- Preview simple OpenSSH Host blocks and jump aliases before import. Configure an HTTP or SOCKS5 proxy, nonsecret environment variables and keyboard-interactive authentication per host. Test SSH before leaving setup.
+- Generate RSA-3072 and ECDSA P-256 keys alongside Ed25519. Attach a matching OpenSSH user certificate to a saved key. The server decides whether to trust the certificate.
+- Enable Mosh per direct host with a working SSH login, reachable UDP ports, a UTF-8 locale and `mosh-server`. Jump hosts and proxies require SSH. See [native sources and notices](native/README.md).
+
+## 0.9.0 · AI assistance
+
+- **Settings → AI Assistant → Providers & privacy** saves named OpenAI-compatible profiles, routes hosts to a provider, controls conversation context and idle expiry, and offers Allow, Review only and Off per host.
+- Review selected terminal text or monitor output before attaching it. Masking catches common secret patterns. Check the outgoing text yourself.
+- Request an edit for selected file text or a small draft. Inspect individual changes and apply selected lines to the draft. Saving to the server remains a separate action.
+- AI Run stays off by default. When enabled, tapping Run sends a single line and Enter immediately to one terminal. There is no AI broadcast mode.
+
+## 0.8.0 · Monitor
+
+- Choose a Linux host to sample CPU, memory, swap, uptime, load, filesystems, temperature and network and disk activity over SSH. CPU and rates need two readings. Pause, refresh or change the interval. Sampling stops when the screen leaves the foreground.
+- Filter processes, inspect systemd services and journals, and view Docker or Podman containers and logs. Availability depends on host tools and user permissions.
+- Inspect the command and target before confirming an action. Shelly does not automatically elevate privileges.
+
+## 0.7.0 · Files and backups
+
+- Keep files open in tabs, switch between shells and folders, favorite locations, and optionally follow a shell that reports its directory with OSC 7. Batch copy, move or change permissions. Transfer folders and accept a file shared from Android.
+- Check **Sessions** for queued work. Pause and resume a live transfer, cancel it, or retry from the beginning. Transfer jobs live in memory. Check partial folders before retrying.
+- Edit with indentation, undo, redo, search and replace, line navigation, local revisions and change review. Reopen a matching draft after an interruption. Remote changes still require review before overwriting.
+- **Settings → Backup & restore** uses an authenticated AES-256-GCM archive with Argon2id. Use a unique passphrase of at least 12 characters. Hosts, settings, snippets and workspace preferences are included. Passwords, exportable SSH keys with passphrases, and AI keys each require a separate opt-in. The archive excludes command history, drafts, chat messages and trusted host fingerprints.
+- Restore replaces profiles and credentials, including credentials omitted from the archive. Export the existing setup first. Verify server fingerprints, restore missing credentials and check any saved commands before connecting.
+
+## 0.6.0 · Sessions and navigation
+
+- A rounded dock links Home, Sessions, Monitor, Library and Settings. Wide screens use a side rail.
+- Open independent tabs on the same host, rename, duplicate, reorder and close them. Restore the previous workspace or reconnect after a network interruption without replaying startup commands.
+- A fresh SSH connection starts a new shell. Use named tmux sessions to keep remote work running across disconnects. The server must have tmux installed.
+- Search scrollback, zoom with two fingers, customize shortcut keys and use F1–F12. Select the last command's output with OSC 133 shell integration, or the visible screen when markers are unavailable.

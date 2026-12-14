@@ -41,7 +41,7 @@ data class SshKey(
     val fingerprint: String, val createdAt: String, val hasPassphrase: Boolean, val publicKey: String,
 )
 
-data class Snippet(val id: String, val title: String, val command: String)
+data class Snippet(val id: String, val title: String, val command: String,val folder:String="",val tags:String="",val favorite:Boolean=false)
 
 data class KnownHost(val endpoint: String, val fingerprint: String)
 

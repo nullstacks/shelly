@@ -1,0 +1,95 @@
+package com.shelly.app
+
+import com.shelly.app.data.*
+import com.shelly.app.ui.navigation.probe
+import java.io.File
+import javax.crypto.KeyGenerator
+import kotlinx.coroutines.*
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class LoopbackTest {
+    @Test
+    fun certificateAndFiles() {
+        org.junit.Assume.assumeTrue(System.getenv("SHELLY_FIXTURE") != null)
+        val dir = System.getenv("SHELLY_FIXTURE")!!
+        val context = RuntimeEnvironment.getApplication()
+        val repo = DeviceShellRepository(context)
+        val store = repo.aiStore as LocalShellStore
+        val aes = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        LocalShellStore::class.java.getDeclaredField("encryptionKey").apply {
+            isAccessible = true
+            set(store, { aes })
+        }
+        runBlocking {
+            repo.importKey("Fixture", File(dir, "user").readBytes(), "")
+            val key = repo.keys.value.single()
+            val cert = File(dir, "user-cert.pub").readText().trim()
+            assertTrue(certificateInfo(cert, key.publicKey).contains("agent"))
+            store.note("cert." + key.id, cert)
+            val pin =
+                sshFingerprint(
+                    java.util.Base64.getDecoder()
+                        .decode(File(dir, "host.pub").readText().split(" ")[1])
+                )
+            val h = Host("local", "Local", "127.0.0.1", 39471, "agent", keyId = key.id)
+            repo.upsertHost(h, null)
+            store.note("token.local", "demo-secret")
+            store.saveAi(AiConfig(enabled = true), "api-demo")
+            store.saveHosts(listOf(h), h.id, "test-password")
+            val basic = store.prepareBackup(store.export(false, false, false))
+            assertFalse(
+                basic.keys.any {
+                    it.startsWith("key:") ||
+                        it.startsWith("password:") ||
+                        it.startsWith("extra.token.") ||
+                        it == "ai.key"
+                }
+            )
+            val full = store.prepareBackup(store.export(true, true, true))
+            store.applyBackup(basic)
+            assertNull(store.hosts().single().keyId)
+            assertTrue(store.keys().isEmpty())
+            assertFalse(store.hasPassword(h.id))
+            assertFalse(store.hasAiKey())
+            store.applyBackup(full)
+            assertEquals(key.id, store.hosts().single().keyId)
+            assertEquals("demo-secret", store.note("token.local"))
+            assertTrue(store.hasPassword(h.id))
+            assertTrue(store.hasAiKey())
+            val trust: ConfirmHost = { it.fingerprint == pin }
+            val path = File(dir, "test-" + java.util.UUID.randomUUID()).path
+            repo.upload(h.id, dir, path, { "first".byteInputStream() }, trust).getOrThrow()
+            try {
+                val original = repo.readSample(h.id, path, 100, trust)
+                assertEquals("first", original.bytes.decodeToString())
+                repo.writeFile(h.id, dir, path, "second".toByteArray(), original.version, trust)
+                assertTrue(
+                    runCatching {
+                            repo.writeFile(h.id, dir, path, byteArrayOf(), original.version, trust)
+                        }
+                        .exceptionOrNull() is RemoteFileChangedException
+                )
+                assertTrue(repo.execute(h.id, probe).output.contains("· CPU counters"))
+                repo.ssh.connect(h.id, trust).use {
+                    repeat(2) { _ -> assertEquals("ok", it.execute("printf ok").output) }
+                    val local = it.session.setPortForwardingL("127.0.0.1", 0, "127.0.0.1", 39471)
+                    java.net.Socket("127.0.0.1", local).use { s ->
+                        s.soTimeout = 5000
+                        assertTrue(
+                            s.getInputStream().bufferedReader().readLine().startsWith("SSH-")
+                        )
+                    }
+                }
+            } finally {
+                repo.delete(h.id, dir, path, trust)
+            }
+        }
+    }
+}

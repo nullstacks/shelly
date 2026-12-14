@@ -180,7 +180,7 @@ internal class LocalShellStore(
             val array = JSONArray(bytes.toString(Charsets.UTF_8))
             return List(array.length()) { index ->
                 val row = array.getJSONObject(index)
-                Snippet(row.getString("id"), row.getString("title"), row.getString("command"))
+                Snippet(row.getString("id"), row.getString("title"), row.getString("command"),row.optString("folder"),row.optString("tags"),row.optBoolean("favorite"))
             }
         } finally {
             bytes.fill(0)
@@ -189,7 +189,7 @@ internal class LocalShellStore(
 
     fun saveSnippets(snippets: List<Snippet>) {
         val bytes = JSONArray(snippets.map {
-            JSONObject().put("id", it.id).put("title", it.title).put("command", it.command)
+            JSONObject().put("id", it.id).put("title", it.title).put("command", it.command).put("folder",it.folder).put("tags",it.tags).put("favorite",it.favorite)
         }).toString().toByteArray()
         try {
             save(prefs.edit().putString("snippets", encrypt("snippets", bytes)))

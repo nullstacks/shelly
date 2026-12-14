@@ -41,6 +41,7 @@ internal fun networkError(e:Exception) = generateSequence<Throwable>(e){it.cause
     it is java.net.UnknownHostException || it is java.io.EOFException
 }
 class TerminalTab(val id: String,val hostId:String=id,val mux:String?=null, name:String="") {
+    var cwd by mutableStateOf("")
     var title by mutableStateOf(name)
     internal sealed interface Command {
         data class Input(val bytes: ByteArray) : Command

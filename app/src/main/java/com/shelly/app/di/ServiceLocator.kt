@@ -17,9 +17,12 @@ object ServiceLocator {
 
     @Synchronized
     fun initialize(context: Context) {
-        if (!::repo.isInitialized) {
-            repo = DeviceShellRepository(context.applicationContext).also { aiStore = it.aiStore }
-        }
+        if (!::repo.isInitialized) reload(context)
+    }
+
+    @Synchronized
+    internal fun reload(context: Context) {
+        repo = DeviceShellRepository(context.applicationContext).also { aiStore = it.aiStore }
     }
 }
 
