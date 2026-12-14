@@ -65,7 +65,7 @@ fun ConnectionsScreen(
     val matches = remember(hosts, query) { matchingHosts(hosts, query, target) }
     val byId = remember(hosts) { hosts.associateBy(Host::id) }
     val available = remember(hosts, tabs) {
-        val open = tabs.mapTo(hashSetOf()) { it.id }
+        val open = tabs.mapTo(hashSetOf()) { it.hostId }
         hosts.filterNot { it.id in open }
     }
     val pinned = remember(available) { available.filter(Host::favorite).sortedBy { it.label.lowercase() } }
@@ -155,8 +155,9 @@ fun ConnectionsScreen(
                 }
                 items(tabs, key = { "session-${it.id}" }) { tab ->
                     val status by tab.status.collectAsStateWithLifecycle()
-                    byId[tab.id]?.let { host ->
-                        SessionCard(host, status, { onConnect(tab.id) }, { onFiles(tab.id) }, { closing = host })
+                    byId[tab.hostId]?.let { host ->
+                        val row=host.copy(id=tab.id,label=(host.label+" "+tab.title).trim())
+                        SessionCard(row, status, { onConnect(tab.id) }, { onFiles(tab.hostId) }, { closing = row })
                     }
                 }
                 if (openFiles.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {

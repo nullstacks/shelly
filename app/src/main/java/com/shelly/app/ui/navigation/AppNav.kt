@@ -86,13 +86,15 @@ private const val FilesRoute = "sftp"
 private const val HistoryRoute = "history?host={host}"
 
 internal enum class Tab(val route: String, val label: String, val icon: Int) {
-    Library("library", "Library", R.drawable.ic_nav_library),
-    Connections("connections", "Connections", R.drawable.ic_nav_connections),
+    Connections("connections","Home",R.drawable.ic_nav_connections),
+    Sessions("sessions","Sessions",R.drawable.ic_nav_sessions),
+    Library("library","Library",R.drawable.ic_nav_library),
     Settings("settings", "Settings", R.drawable.ic_nav_settings),
 }
 
 private fun tabFor(route: String?): Tab? = when (route) {
     "library", "hosts", "keys", "snippets", "known_hosts", "recent_activity", HistoryRoute -> Tab.Library
+    "sessions" -> Tab.Sessions
     "connections", FilesRoute -> Tab.Connections
     "settings", "ai_settings", "terminal_appearance" -> Tab.Settings
     else -> null
@@ -120,6 +122,7 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     }
     val settings by repo.settings.collectAsStateWithLifecycle()
     val hosts by repo.hosts.collectAsStateWithLifecycle()
+    SaveSessions(tabs,hosts)
     val keys by repo.keys.collectAsStateWithLifecycle()
     val snippets by repo.snippets.collectAsStateWithLifecycle()
     val knownHosts by repo.knownHosts.collectAsStateWithLifecycle()
@@ -131,11 +134,11 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     LaunchedEffect(hosts) {
         files.retain(hosts)
         val available = hosts.map { it.id }.toSet()
-        terminal.tabs.value.filter { it.id !in available }.forEach { terminal.close(it.id) }
+        terminal.tabs.value.filter { it.hostId !in available }.forEach { terminal.close(it.id) }
     }
     val sessionLabels = remember(tabs, hosts) {
         val byId = hosts.associateBy { it.id }
-        tabs.mapNotNull { byId[it.id]?.label }
+        tabs.mapNotNull { byId[it.hostId]?.label }
     }
     LaunchedEffect(sessionLabels, settings.backgroundSessions) {
         SessionKeeper.update(appContext, if (settings.backgroundSessions) sessionLabels else emptyList())
@@ -213,6 +216,13 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                     onEdit = { editHost(id = it) }, onFavorite = repo::setFavorite,
                     openFiles = files.open, onCloseFiles = files::close,
                 )
+            }
+            composable(Tab.Sessions.route) {
+                Sessions(terminal,hosts,tabs,files.open.keys.toList(),{id,folder,name->
+                    openFiles(id)
+                    files.active.open(folder)
+                    files.active.openPreview(com.shelly.app.ui.sftp.SftpLocation(id,folder),com.shelly.app.data.RemoteFile(name,false))
+                },::openHost,::openFiles)
             }
             composable(Tab.Library.route) {
                 LibraryScreen(hosts.size, keys.size, snippets.size, knownHosts.size, history.size,
@@ -361,7 +371,7 @@ internal fun ShellDock(current: Tab, sessions: Int, wide: Boolean, select: (Tab)
             } else {
                 Row(group.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Tab.entries.forEach { tab ->
-                        DockItem(tab, current, sessions, Modifier.weight(if (tab == Tab.Connections) 1.28f else 1f), select)
+                        DockItem(tab, current, sessions, Modifier.weight(1f), select)
                     }
                 }
             }
@@ -384,14 +394,14 @@ private fun DockItem(tab: Tab, current: Tab, sessions: Int, modifier: Modifier, 
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {
         BadgedBox(badge = {
-            if (tab == Tab.Connections && sessions > 0) {
+            if (tab == Tab.Sessions && sessions > 0) {
                 Badge(Modifier.offset(x = 6.dp).semantics { contentDescription = if (sessions == 1) "1 open session" else "$sessions open sessions" },
                     containerColor = ShellColors.Accent, contentColor = ShellColors.Ink) { Text(sessions.toString()) }
             }
         }) {
             Icon(painterResource(tab.icon), null, Modifier.size(22.dp), tint = tint)
         }
-        Text(tab.label, color = tint, style = MaterialTheme.typography.labelMedium,
+        Text(tab.label, color = tint, style = MaterialTheme.typography.labelSmall,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }

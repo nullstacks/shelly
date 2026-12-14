@@ -15,8 +15,8 @@ android {
     defaultConfig {
         applicationId = "com.shelly.app"
         minSdk = 26; targetSdk = 35
-        versionCode = 13
-        versionName = "0.5.3"
+        versionCode = 14
+        versionName = "0.6.0"
         manifestPlaceholders["shellyLabel"] = "Shelly"
     }
     buildTypes {
@@ -30,7 +30,7 @@ android {
                 val separate = providers.gradleProperty("shellySideBySide").orNull == "true"
                 applicationIdSuffix = if (separate) ".preview" else ".debug"
                 if (separate) manifestPlaceholders["shellyLabel"] = "Shelly Preview"
-                versionNameSuffix = "-preview.3"
+                versionNameSuffix = "-preview.1"
                 signingConfig = signingConfigs.getByName("debug")
             }
             isMinifyEnabled = true

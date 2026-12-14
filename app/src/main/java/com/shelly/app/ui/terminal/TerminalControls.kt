@@ -55,6 +55,7 @@ internal fun TerminalActions(
     fontSize: Float,
     onFontSize: (Float) -> Unit,
     onPaste: () -> Unit,
+    onFind:()->Unit, onLast:()->Unit,
     onSelect: () -> Unit,
     onFiles: () -> Unit,
     onSnippets: () -> Unit,
@@ -85,6 +86,8 @@ internal fun TerminalActions(
                 }
             }
             HorizontalDivider(color = CardBorder)
+            DropdownMenuItem({Text("Find output")},{expanded=false;onFind()})
+            DropdownMenuItem({Text("Select last output")},{expanded=false;onLast()})
             DropdownMenuItem(
                 text = { Text("Select visible text") },
                 leadingIcon = { Icon(Icons.Rounded.SelectAll, null) },
@@ -140,7 +143,7 @@ internal fun TerminalActions(
 }
 
 private val CommonKeys = listOf("Tab", "Ctrl", "←", "↑", "↓", "→")
-private val ExtraKeyRows = listOf(
+private val ExtraKeyRows = (1..12).map{"F$it"}.chunked(4) + listOf(
     listOf("Esc", "Alt", "Home", "End"),
     listOf("PgUp", "PgDn", "|", "~"),
     listOf("/", "-", "_", "\\"),
@@ -173,8 +176,9 @@ internal fun TerminalKeyBar(selected: String, imeVisible: Boolean, onKeyboard: (
                 }
             }
         }
+        val quickKeys=remember{com.shelly.app.data.storage.note("keys").split(" ").filter { it in CommonKeys || it in ExtraKeyRows.flatten() }.ifEmpty{CommonKeys}}
         LazyRow(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            items(CommonKeys) { label -> TerminalKey(label, label == selected) { onKey(label) } }
+            items(quickKeys) { label -> TerminalKey(label, label == selected) { onKey(label) } }
         }
         IconButton(onClick = onKeyboard) { Icon(keyboardIcon(imeVisible), keyboardLabel(imeVisible), tint = ShellColors.Accent) }
     }

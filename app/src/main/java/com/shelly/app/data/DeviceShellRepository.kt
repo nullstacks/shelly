@@ -27,7 +27,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     private val savedKeys = MutableStateFlow(store.keys())
     private val preferences = MutableStateFlow(store.settings())
     private val activeTerminals = mutableMapOf<String, Int>()
-    private val ssh = SshConnection(store, { savedHosts.value }, { preferences.value.strictHostKeys })
+    internal val ssh = SshConnection(store, { savedHosts.value }, { preferences.value.strictHostKeys })
 
     private val savedSnippets = MutableStateFlow(store.snippets())
     private val savedHistory = MutableStateFlow(runCatching { store.history() }.getOrDefault(emptyList()))
@@ -207,7 +207,8 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         preferences.value = value
     }
 
-    override suspend fun openTerminal(hostId: String, confirm: ConfirmHost): SshTerminal {
+    override suspend fun openTerminal(hostId: String, confirm: ConfirmHost) = shell(hostId,confirm,true,null)
+    internal suspend fun shell(hostId:String,confirm:ConfirmHost,initial:Boolean,mux:String?): SshTerminal {
         val host = checkNotNull(host(hostId)) { "This host has been removed." }
         val connection = ssh.connect(hostId, confirm)
         var terminal: SshTerminal? = null
@@ -222,11 +223,14 @@ class DeviceShellRepository(context: Context) : ShellRepository {
                 // JSch treats a channel connect timeout as a request for resize replies.
                 // Window changes must stay asynchronous while terminal input is flowing.
                 shell.connect()
-                if (host.startupCommand.isNotBlank()) {
+                if(mux!=null){
+                    output.write((muxCommand(mux)+"\r").toByteArray())
+                    output.flush()
+                } else if (initial && host.startupCommand.isNotBlank()) {
                     output.write((host.startupCommand + "\r").toByteArray())
                     output.flush()
                 }
-                startupCommand = host.startupCommand.takeIf(String::isNotBlank)
+                startupCommand = host.startupCommand.takeIf { initial && mux==null && it.isNotBlank() }
                 recordConnection(hostId, terminal = true)
                 SshTerminal(connection, shell, input, output) { terminalClosed(hostId) }.also { terminal = it }
             }.also { startupCommand?.let { runCatching { recordCommand(hostId, it, CommandSource.STARTUP) } } }

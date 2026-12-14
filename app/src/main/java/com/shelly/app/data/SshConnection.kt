@@ -180,6 +180,7 @@ class SshTerminal internal constructor(
 ) : Closeable {
     private val closed = AtomicBoolean()
 
+    val lost get() = !connection.session.isConnected && shell.exitStatus < 0
     fun send(bytes: ByteArray) {
         output.write(bytes)
         output.flush()

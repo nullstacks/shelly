@@ -28,6 +28,12 @@ internal class LocalShellStore(
 ) : AiStore {
     private val prefs = context.getSharedPreferences("shelly", Context.MODE_PRIVATE)
 
+    fun note(key:String):String = decrypt("extra.$key")?.decodeToString().orEmpty()
+    @Synchronized fun note(key:String,value:String) {
+        val k="extra.$key"
+        save(if(value.isEmpty()) prefs.edit().remove(k) else prefs.edit().putString(k,encrypt(k,value.toByteArray())))
+    }
+    fun extras() = prefs.all.keys.filter { it.startsWith("extra.") }.map { it.removePrefix("extra.") }
     private val pins = MutableStateFlow(readKnownHosts())
     val knownHosts = pins.asStateFlow()
 

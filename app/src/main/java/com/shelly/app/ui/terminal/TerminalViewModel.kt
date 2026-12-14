@@ -22,6 +22,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import java.util.ArrayDeque
+import com.shelly.app.data.DeviceShellRepository
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.*
 
 data class TerminalStatus(
     val connected: Boolean = false,
@@ -32,7 +35,13 @@ data class TerminalStatus(
 )
 data class TerminalSize(val columns: Int, val rows: Int, val width: Int, val height: Int)
 
-class TerminalTab(val id: String) {
+internal val retrySeconds = listOf(1,2,4,8,16,30)
+internal fun networkError(e:Exception) = generateSequence<Throwable>(e){it.cause}.any {
+    it is java.net.SocketException || it is java.net.SocketTimeoutException ||
+    it is java.net.UnknownHostException || it is java.io.EOFException
+}
+class TerminalTab(val id: String,val hostId:String=id,val mux:String?=null, name:String="") {
+    var title by mutableStateOf(name)
     internal sealed interface Command {
         data class Input(val bytes: ByteArray) : Command
         data class Resize(val size: TerminalSize) : Command
@@ -131,8 +140,27 @@ class TerminalViewModel(
     }
 
     fun open(id: String) {
-        if (allTabs.value.none { it.id == id }) allTabs.value += start(id)
-        selected.value = id
+        val current=allTabs.value.firstOrNull{it.id==id}
+            ?: allTabs.value.firstOrNull{it.hostId==id && it.id==selected.value}
+            ?: allTabs.value.firstOrNull{it.hostId==id}
+        if(current!=null) selected.value=current.id else create(id)
+    }
+
+    fun create(host:String,mux:String?=null,name:String="",restore:Boolean=false){
+        val key=java.util.UUID.randomUUID().toString()
+        val count=allTabs.value.count{it.hostId==host}
+        val title=name.ifBlank { if(count==0) "" else "#${count+1}" }
+        allTabs.value+=start(host,key,mux,title,!restore)
+        selected.value=key
+    }
+    fun move(id:String,by:Int){
+        val list=allTabs.value.toMutableList()
+        val i=list.indexOfFirst{it.id==id}
+        if(i+by in list.indices && i>=0) { java.util.Collections.swap(list,i,i+by);allTabs.value=list }
+    }
+    fun cancel(tab:TerminalTab){
+        tab.job?.cancel()
+        tab.status(TerminalStatus(false,false,"Canceled"))
     }
 
     fun close(id: String) {
@@ -145,13 +173,13 @@ class TerminalViewModel(
         allTabs.value = allTabs.value.map {
             if (it.id == id) {
                 it.job?.cancel()
-                start(id)
+                start(it.hostId,it.id,it.mux,it.title,false)
             } else it
         }
     }
 
-    private fun start(id: String): TerminalTab {
-        val tab = TerminalTab(id)
+    private fun start(id:String,key:String,mux:String?,name:String,initial:Boolean,attempt:Int=0): TerminalTab {
+        val tab = TerminalTab(key,id,mux,name)
         tab.recorder = { command, source ->
             viewModelScope.launch {
                 try {
@@ -166,7 +194,8 @@ class TerminalViewModel(
         tab.job = viewModelScope.launch {
             try {
                 val start = SystemClock.elapsedRealtime()
-                val terminal = repo.openTerminal(id, confirm)
+                val terminal = if(repo is DeviceShellRepository) repo.shell(id,confirm,initial,mux) else repo.openTerminal(id,confirm)
+                if(!initial) tab.publishOutput(("\r\n[Sessions] "+(if(mux==null) "Fresh shell" else "Connecting to tmux $mux")+"\r\n").toByteArray())
                 try {
                     val now = SystemClock.elapsedRealtime()
                     tab.status(TerminalStatus(connected = true, connecting = false,
@@ -183,7 +212,7 @@ class TerminalViewModel(
                         try {
                             while (true) {
                                 val count = runInterruptible(Dispatchers.IO) { terminal.input.read(buffer) }
-                                if (count < 0) break
+                                if (count < 0) { if(terminal.lost) throw java.io.EOFException("Connection lost"); break }
                                 if (count > 0) tab.publishOutput(buffer.copyOf(count))
                             }
                         } finally {
@@ -197,6 +226,14 @@ class TerminalViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                val retry=if(tab.status.value.connected) 0 else attempt
+                if(networkError(failure) && retry<retrySeconds.size && repo is DeviceShellRepository && repo.aiStore.let { (it as com.shelly.app.data.LocalShellStore).note("retry")!="off" }){
+                    val seconds=retrySeconds[retry]
+                    tab.status(TerminalStatus(message="Retrying in $seconds s · ${retry+1}/6"))
+                    delay(seconds*1000L)
+                    allTabs.value=allTabs.value.map { if(it===tab) start(id,key,mux,tab.title,false,retry+1) else it }
+                    return@launch
+                }
                 tab.status(TerminalStatus(connecting = false, message = failure.message ?: "SSH connection failed."))
             } finally {
                 tab.commands.close()

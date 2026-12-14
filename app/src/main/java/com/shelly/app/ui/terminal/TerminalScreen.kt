@@ -126,7 +126,7 @@ internal fun TerminalScreen(
     val selectedStatus = statuses.getOrNull(selectedIndex)
     val activeTab = tabs.getOrNull(selectedIndex)
     val activeBridge = bridges.getOrNull(selectedIndex)
-    val activeLabel = hostsById[active]?.label ?: "Host"
+    val activeLabel = hostsById[activeTab?.hostId]?.label ?: "Host"
     val connected = selectedStatus?.connected == true
     val imeVisible = WindowInsets.isImeVisible
     val context = LocalContext.current
@@ -148,10 +148,11 @@ internal fun TerminalScreen(
             assistant.config.enabled && currentTab() === activeTab && activeTab.status.value.connected == connected
         }, activeBridge::hideKeyboard)
     }
+    var query by remember(activeTab){mutableStateOf<String?>(null)}
     var confirmClose by remember(activeTab) { mutableStateOf(false) }
     val availableHosts = remember(hosts, tabs) {
-        val openIds = tabs.mapTo(hashSetOf(), TerminalTab::id)
-        hosts.filterNot { it.id in openIds }
+
+        hosts
     }
     val root = LocalView.current
     val keepAwake = settings.keepAwake && statuses.any { it.connected }
@@ -200,6 +201,7 @@ internal fun TerminalScreen(
                     Text("Copy")
                 }
                 Spacer(Modifier.weight(1f))
+                TextButton({activeBridge.readOutput(true){query=it.take(100)}}){Text("Find")}
                 IconButton(activeBridge::selectVisible) { Icon(Icons.Rounded.SelectAll, "Select visible text") }
                 IconButton({ activeBridge.clearSelection(); readClipboard() }, enabled = connected) {
                     Icon(Icons.Rounded.ContentPaste, "Paste from clipboard")
@@ -216,7 +218,7 @@ internal fun TerminalScreen(
                     items(tabs.size, key = { tabs[it].id }, contentType = { "terminal-tab" }) { index ->
                         val tab = tabs[index]
                         val status = statuses[index]
-                        val label = hostsById[tab.id]?.label ?: "Host"
+                        val label = (hostsById[tab.hostId]?.label ?: "Host")+" "+tab.title
                         val isActive = tab.id == active
                         Row(
                             Modifier.heightIn(min = TerminalControlHeight).clip(ControlShape)
@@ -233,7 +235,7 @@ internal fun TerminalScreen(
                     }
                 }
                 if (activeTab != null) {
-                    IconButton({ activeBridge?.hideKeyboard(); onFiles(activeTab.id) }) {
+                    IconButton({ activeBridge?.hideKeyboard(); onFiles(activeTab.hostId) }) {
                         Icon(Icons.Rounded.FolderOpen, "Switch to files", tint = ShellColors.Amber)
                     }
                 }
@@ -253,10 +255,11 @@ internal fun TerminalScreen(
                             fontSize = settings.fontSize,
                             onFontSize = { size -> runCatching { repo.updateSettings(repo.settings.value.copy(fontSize = size)) } },
                             onPaste = ::readClipboard,
+                            onFind = { query="" }, onLast={activeBridge?.lastOutput()},
                             onSelect = { activeBridge?.selectVisible() },
-                            onFiles = { onFiles(activeTab.id) },
+                            onFiles = { onFiles(activeTab.hostId) },
                             onSnippets = { snippetPicker = true },
-                            hasHistory = history.any { it.hostId == active },
+                            hasHistory = history.any { it.hostId == activeTab.hostId },
                             onHistory = { historyPicker = true },
                             onToggleShortcuts = { shortcutsVisible = !shortcutsVisible },
                             onToggleKeyboard = ::toggleKeyboard,
@@ -266,8 +269,14 @@ internal fun TerminalScreen(
                 }
             }
         }
+        if(query!=null) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            OutlinedTextField(query.orEmpty(),{query=it},Modifier.weight(1f),singleLine=true,label={Text("Find output")})
+            TextButton({activeBridge?.find(query.orEmpty(),-1)}){Text("Prev")}
+            TextButton({activeBridge?.find(query.orEmpty(),1)}){Text("Next")}
+            IconButton({query=null}){Icon(Icons.Rounded.Close,"Close search")}
+        }
         if (selectedStatus != null && !selectedStatus.connected) {
-            ConnectionBanner(selectedStatus) { active?.let(vm::reconnect) }
+            ConnectionBanner(selectedStatus) { if(selectedStatus.connecting)activeTab?.let(vm::cancel) else active?.let(vm::reconnect) }
         }
         HorizontalDivider(color = CardBorder)
         Box(Modifier.weight(1f).fillMaxWidth().background(terminalPalette(settings.scheme).background).clipToBounds()) {
@@ -314,7 +323,7 @@ internal fun TerminalScreen(
     }
     if (hostPicker) {
         TerminalPicker("New terminal tab", "Search hosts", availableHosts, { it.id }, { it.label }, { it.endpoint },
-            onDismiss = { hostPicker = false }, onSelect = { host -> hostPicker = false; vm.open(host.id) })
+            onDismiss = { hostPicker = false }, onSelect = { host -> hostPicker = false; vm.create(host.id) })
     }
     if (snippetPicker) {
         TerminalPicker("Run a snippet", "Search snippets", snippets, { it.id }, { it.title }, { it.command },
@@ -323,7 +332,7 @@ internal fun TerminalScreen(
     if (historyPicker) {
         // Newest first, one entry per distinct command.
         val recent = remember(history, active) {
-            history.filter { it.hostId == active }.distinctBy { it.command }
+            history.filter { it.hostId == activeTab?.hostId }.distinctBy { it.command }
         }
         TerminalPicker("Run from history", "Search commands", recent, { it.id }, { it.command }, { "${it.source.label} · ${historyTime(it.at)}" },
             onDismiss = { historyPicker = false }, onSelect = { record -> historyPicker = false; chosenCommand = record.command },
@@ -397,6 +406,6 @@ private fun ConnectionBanner(status: TerminalStatus, onReconnect: () -> Unit) {
         SessionIndicator(status)
         Text(status.message, Modifier.weight(1f).padding(vertical = 8.dp), color = tint,
             style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
-        if (!status.connected && !status.connecting) TextButton(onReconnect) { Text("Reconnect") }
+        TextButton(onReconnect) { Text(if(status.connecting)"Cancel" else "Reconnect") }
     }
 }

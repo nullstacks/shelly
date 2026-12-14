@@ -140,6 +140,8 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         fun scrollPosition(away: Boolean) { main.post { if (view != null) awayFromBottom = away } }
 
         @JavascriptInterface
+        fun copyShortcut(){main.post{if(active && hasSelection)copySelection()}}
+        @JavascriptInterface
         fun selection(selected: Boolean) {
             main.post { if (view != null) hasSelection = selected }
         }
@@ -151,6 +153,8 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         fun command(text: String) { main.post { if (view != null) tab.recordCommand(text, CommandSource.TYPED) } }
     }
 
+    fun find(q:String,dir:Int){ view?.evaluateJavascript("shellyFind(${JSONObject.quote(q)},$dir)",null) }
+    fun lastOutput(){ view?.evaluateJavascript("shellyLast()",null) }
     fun setActive(value: Boolean) {
         if (active == value) return
         active = value

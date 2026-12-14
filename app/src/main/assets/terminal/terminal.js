@@ -220,7 +220,46 @@
 
   const cursorKeys = new Map([['↑', 'A'], ['↓', 'B'], ['→', 'C'], ['←', 'D'], ['Home', 'H'], ['End', 'F']]);
   const pageKeys = new Map([['PgUp', '5'], ['PgDn', '6']]);
+  let result=-1, previous='';
+  window.shellyFind=(query,dir)=>{
+    if(!query)return;
+    const b=terminal.buffer.active, hits=[];
+    for(let y=0;y<b.length;y++){
+      const start=y;
+      let line=b.getLine(y).translateToString(true);
+      while(b.getLine(y+1)?.isWrapped) line+=b.getLine(++y).translateToString(true);
+      for(let i=line.indexOf(query);i>=0;i=line.indexOf(query,i+query.length))hits.push([i%terminal.cols,start+Math.floor(i/terminal.cols)]);
+    }
+    if(!hits.length){terminal.clearSelection();return}
+    if(previous!==query)result=dir>0?-1:0;
+    previous=query;
+    result=(result+dir+hits.length)%hits.length;
+    const [x,y]=hits[result];terminal.scrollToLine(Math.max(0,y-2));terminal.select(x,y,query.length);
+  };
+  let from,to;
+  terminal.parser.registerOscHandler(133,data=>{
+    if(data.startsWith('C')){from=terminal.registerMarker(0);to=null}
+    if(data.startsWith('D'))to=terminal.registerMarker(0);
+    return false;
+  });
+  window.shellyLast=()=>{
+    if(from&&to&&!from.isDisposed&&!to.isDisposed&&to.line>from.line) terminal.selectLines(from.line,to.line-1);
+    else terminal.selectLines(terminal.buffer.active.viewportY,terminal.buffer.active.viewportY+terminal.rows-1);
+  };
+  let pinch;
+  const span=t=>Math.hypot(t[1].clientX-t[0].clientX,t[1].clientY-t[0].clientY);
+  container.addEventListener('touchstart',e=>{if(e.touches.length===2)pinch=[span(e.touches),terminal.options.fontSize]},true);
+  container.addEventListener('touchmove',e=>{
+    if(e.touches.length===2&&pinch){e.preventDefault();terminal.options.fontSize=Math.min(32,Math.max(8,Math.round(pinch[1]*span(e.touches)/pinch[0])));fit.fit()}
+  },{passive:false,capture:true});
+  terminal.attachCustomKeyEventHandler(e=>{
+    if(e.ctrlKey&&e.shiftKey&&e.code==='KeyC'&&terminal.hasSelection()){if(e.type==='keydown')Shelly.copyShortcut();return false}
+    return true;
+  });
   window.shellyKey = key => {
+    if(/^F([1-9]|1[0-2])$/.test(key)){
+      const n=Number(key.slice(1));handleInput(n<5?'\x1bO'+'PQRS'[n-1]:'\x1b['+[15,17,18,19,20,21,23,24][n-5]+'~');return;
+    }
     if (key === 'Ctrl' || key === 'Alt') {
       modifier = modifier === key ? '' : key;
       Shelly.modifier(modifier);

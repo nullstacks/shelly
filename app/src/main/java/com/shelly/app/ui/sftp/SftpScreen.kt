@@ -180,6 +180,9 @@ internal fun SftpScreen(
     }
 
     preview?.let { current ->
+        if(vm.recovered!=null) AlertDialog(onDismissRequest={vm.recovered=null},title={Text("Recovered draft")},
+            text={Text(vm.recoveryWarning)},confirmButton={TextButton(vm::restoreDraft){Text("Review draft")}},
+            dismissButton={TextButton({vm.recovered=null}){Text("Later")}})
         FilePreviewScreen(current, onDismiss = vm::closePreview, onDownload = {
             vm.closePreview()
             startDownload(current.file)

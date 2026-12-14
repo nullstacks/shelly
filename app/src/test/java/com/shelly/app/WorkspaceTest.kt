@@ -74,7 +74,7 @@ class WorkspaceTest {
         capture("tablet")
         compose.onNodeWithText("Library").performClick()
         compose.onNodeWithText("SSH keys").assertIsDisplayed()
-        compose.onNodeWithText("Connections").performClick()
+        compose.onNodeWithText("Home").performClick()
         compose.onNodeWithText("Quick connect").assertIsDisplayed()
     }
 
@@ -359,7 +359,7 @@ class WorkspaceTest {
         compose.onNodeWithContentDescription("Close preview").performClick()
         compose.onNodeWithText("server.py").assertIsDisplayed()
         capture("files")
-        compose.onNodeWithText("Connections").performClick()
+        compose.onNodeWithText("Home").performClick()
         compose.onNodeWithText("Open files").assertIsDisplayed()
         compose.onNodeWithContentDescription("Close files for Dev box").performClick()
         compose.onNodeWithText("Open files").assertDoesNotExist()

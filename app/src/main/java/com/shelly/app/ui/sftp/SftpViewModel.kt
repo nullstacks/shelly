@@ -63,7 +63,11 @@ class PreviewPosition {
     var zoom by mutableFloatStateOf(1f)
     var pan by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
     var wrap by mutableStateOf(false)
-    var draft by mutableStateOf<TextFieldValue?>(null)
+    var persist: (TextFieldValue?) -> Unit = {}
+    private var value by mutableStateOf<TextFieldValue?>(null)
+    var draft:TextFieldValue?
+        get()=value
+        set(new){value=new;persist(new)}
     var notifiedSave = 0
 }
 
@@ -127,6 +131,12 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
     val hosts = repo.hosts
     private val screen = MutableStateFlow(SftpState())
     val state = screen.asStateFlow()
+    var recovered by mutableStateOf<String?>(null)
+    var recoveryWarning by mutableStateOf("")
+    fun restoreDraft(){
+        recovered?.let { preview.value?.position?.draft=TextFieldValue(it) }
+        recovered=null
+    }
     private val previewing = MutableStateFlow<FilePreviewState?>(null)
     val preview = previewing.asStateFlow()
     private var previewJob: Job? = null
@@ -167,6 +177,7 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         }
     }
 
+    private fun digest(text:String)=java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString(""){"%02x".format(it)}
     fun refresh() = open(screen.value.path.ifEmpty { requestedPath })
 
     fun up() {
@@ -216,6 +227,7 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         if (previewing.value?.saving == true || previewing.value?.position?.draft != null) return
         previewJob?.cancel()
         previewing.value = FilePreviewState(location, file, position = position)
+        recovered=null
         previewJob = viewModelScope.launch {
             val content = try {
                 loadPreview(file) { limit -> repo.readSample(location.hostId, location.child(file.name), limit, confirm) }
@@ -225,7 +237,32 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
                 PreviewContent.Failed(error.message ?: "Could not read the file.")
             }
             ensureActive()
-            if (previewing.value?.file == file) previewing.value = previewing.value?.copy(content = content)
+            if (previewing.value?.file == file) {
+                val current=previewing.value!!.copy(content=content)
+                previewing.value=current
+                if(content is PreviewContent.Text && content.editable && repo is com.shelly.app.data.DeviceShellRepository){
+                    val key=current.draftKey(endpoint.orEmpty())
+                    val store=com.shelly.app.data.storage
+                    runCatching {
+                        val raw=store.note(key)
+                        if(raw.isNotEmpty()){
+                            val saved=org.json.JSONObject(raw)
+                            recovered=saved.getString("text")
+                            position.editorY.scrollTo(saved.optInt("scroll"))
+                            position.lines.scrollToItem(saved.optInt("line"))
+                            recoveryWarning=if(saved.optString("hash")==digest(content.source)) "Restore your unsaved changes?" else "Remote contents changed. Compare before saving."
+
+                        }
+                    }
+                    position.persist={v->
+                        runCatching{
+                            store.note(key,if(v==null)"" else org.json.JSONObject().put("text",v.text)
+                                .put("hash",digest(content.source)).put("file",file.name).put("folder",location.folder)
+                                .put("scroll",position.editorY.value).put("line",position.lines.firstVisibleItemIndex).put("host",location.hostId).put("endpoint",endpoint).toString())
+                        }.onFailure{previewing.value=previewing.value?.copy(saveError="Draft recovery unavailable")}
+                    }
+                }
+            }
         }
     }
 
@@ -340,3 +377,8 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
     }
 }
 
+
+internal fun FilePreviewState.draftKey(endpoint:String) =
+    "draft."+java.security.MessageDigest.getInstance("SHA-256")
+        .digest(listOf(location.hostId,endpoint,location.child(file.name)).joinToString("\u0000").toByteArray())
+        .joinToString(""){"%02x".format(it)}
