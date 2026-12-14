@@ -187,7 +187,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                         Text("No matching models", Modifier.padding(16.dp), color = ShellColors.TextLo)
                     }
                     items(matches, key = { it }) { model ->
-                        DropdownMenuItem(
+                        ShellMenuItem(
                             text = { Text(model, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                             onClick = { draft = draft.copy(model = model); fetched = null; notice = null },
                             trailingIcon = { if (model == draft.model) Icon(ShellIcons.Check, "Selected") },

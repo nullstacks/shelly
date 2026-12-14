@@ -1,15 +1,7 @@
 package com.shelly.app.ui.navigation
 
-import com.shelly.app.ui.components.ShellIcons
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import com.shelly.app.data.*
-import com.shelly.app.ui.components.WorkspaceStart
 import kotlinx.coroutines.*
 
 internal val lastHealth = mutableStateMapOf<String, String>()
@@ -95,42 +87,81 @@ internal fun monitorQuery(mode: String, target: String, filter: String): String 
 
 @Composable
 internal fun Monitor(hosts: List<Host>, newHost: () -> Unit, ask: ((String, String) -> Unit)?) {
+    if (hosts.isEmpty()) {
+        Page("Monitor") {
+            com.shelly.app.ui.components.WorkspaceStart(
+                com.shelly.app.ui.components.ShellIcons.MonitorHeart,
+                "Monitor a server",
+                "Add a Linux host to see live resource usage, inspect services and read logs over SSH.",
+                "Add a host",
+                newHost,
+            )
+        }
+        return
+    }
     var host by remember { mutableStateOf(hosts.firstOrNull()?.id) }
     val h = hosts.find { it.id == host }
+    if (h == null) {
+        Page("Monitor") { HostSelector(hosts, null) { host = it.id } }
+        return
+    }
+    key(h.id, h.endpoint) { SelectedMonitor(hosts, h, { host = it.id }, ask) }
+}
+
+@Composable
+private fun SelectedMonitor(
+    hosts: List<Host>,
+    h: Host,
+    select: (Host) -> Unit,
+    ask: ((String, String) -> Unit)?,
+) {
+    val host = h.id
     var mode by remember(host) { mutableStateOf("Health") }
     var target by remember(host) { mutableStateOf("") }
-    var filter by remember(host, mode) { mutableStateOf("") }
     var order by remember { mutableStateOf("CPU") }
     var paused by remember { mutableStateOf(false) }
     var interval by remember { mutableIntStateOf(5) }
     var reload by remember { mutableIntStateOf(0) }
     var output by remember(host, mode, target) { mutableStateOf("") }
-    var warning by remember(host, mode) { mutableStateOf("") }
-    var action by remember(host, mode) { mutableStateOf("") }
-    var result by remember(host) { mutableStateOf("") }
-    var waiting by remember { mutableStateOf(false) }
-    val samples = remember(host) { mutableStateListOf<Float>() }
+    var warning by remember(host, mode, target) { mutableStateOf("") }
+    var action by remember(host, h.endpoint, mode) { mutableStateOf("") }
+    var result by remember(host, mode) { mutableStateOf("") }
+    var waiting by remember(host) { mutableStateOf(false) }
+    var refreshing by remember(host, mode, target) { mutableStateOf(false) }
+    var failed by remember(host, mode) { mutableStateOf(false) }
+    var oneShot by remember(host, mode, target) { mutableStateOf(false) }
+    val samples = remember { mutableStateListOf<Float>() }
+    // Manual, paused refreshes also need the preceding counters for a meaningful CPU delta.
+    var previous by remember(mode) { mutableStateOf("") }
+    var time by remember(mode) { mutableLongStateOf(0L) }
     var stamp by remember(host, mode, target) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val state by owner.lifecycle.currentStateFlow.collectAsState()
-    LaunchedEffect(host, mode, target, order, paused, interval, reload, state, h?.endpoint) {
-        if (h == null || paused || !state.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+    LaunchedEffect(host, mode, target, order, paused, interval, reload, state, h.endpoint) {
+        if ((paused && !oneShot) || !state.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+            refreshing = false
             return@LaunchedEffect
-        var previous = ""
-        var time = 0L
+        }
+        oneShot = false
+        refreshing = true
+        warning = ""
         var connection: ConnectionChain? = null
         try {
             val chain =
                 device.ssh.connect(h.id, com.shelly.app.di.ServiceLocator.hostTrust::confirm)
             connection = chain
             while (isActive) {
+                refreshing = true
                 val data = chain.execute(monitorQuery(mode, target, order))
                 ensureActive()
                 val now = android.os.SystemClock.elapsedRealtime()
                 val (cpu, delta) =
-                    deltaText(previous, data.output, ((now - time) / 1000).coerceAtLeast(1))
-                if (mode == "Health" && delta.isNotEmpty()) {
+                    if (mode == "Health")
+                        deltaText(previous, data.output, ((now - time) / 1000).coerceAtLeast(1))
+                    else 0f to ""
+                val sampled = mode == "Health" && data.exit == 0 && delta.startsWith("cpu  ")
+                if (sampled) {
                     samples.add(cpu)
                     if (samples.size > 60) samples.removeAt(0)
                 }
@@ -140,187 +171,77 @@ internal fun Monitor(hosts: List<Host>, newHost: () -> Unit, ask: ((String, Stri
                             "\n" +
                             delta.ifEmpty { "Sampling CPU, network and disk…" }
                     else data.output
-                previous = data.output
-                time = now
-                stamp = java.time.LocalTime.now().withNano(0).toString()
-                if (mode == "Health" && delta.isNotEmpty() && data.exit == 0)
-                    lastHealth[h.id] = "CPU ${cpu.toInt()}% · $stamp"
+                if (mode == "Health" && data.exit == 0) {
+                    previous = data.output
+                    time = now
+                }
+                stamp =
+                    java.time.LocalTime.now()
+                        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"))
+                if (sampled) lastHealth[h.id] = "CPU ${cpu.toInt()}% · $stamp"
                 warning =
                     if (data.exit == 0) ""
                     else "Unavailable or permission denied · exit ${data.exit}"
-                if (data.exit != 0) break
+                refreshing = false
+                if (data.exit != 0 || paused) break
                 delay(interval * 1000L)
             }
         } catch (e: Exception) {
             ensureActive()
             warning = e.message ?: "Refresh failed"
+            refreshing = false
         } finally {
             withContext(NonCancellable + Dispatchers.IO) { connection?.close() }
         }
     }
-    Page("Monitor") {
-        if (hosts.isEmpty()) {
-            WorkspaceStart(
-                ShellIcons.MonitorHeart,
-                "Monitor a server",
-                "Add a Linux host to see live resource usage, inspect services and read logs over SSH.",
-                "Add a host",
-                newHost,
-            )
-            return@Page
-        }
-        HostSelector(hosts, h) { host = it.id }
-        if (h != null) {
-            Actions {
-                for (name in
-                    listOf(
-                        "Health",
-                        "Processes",
-                        "Services",
-                        "Journal",
-                        "Docker",
-                        "Podman",
-                    )) FilterChip(
-                    mode == name,
-                    {
-                        mode = name
-                        target = ""
-                    },
-                    { Text(name) },
-                )
-            }
-            Actions {
-                TextButton({ paused = !paused }) { Text(if (paused) "Resume" else "Pause") }
-                TextButton({
-                    interval =
-                        when (interval) {
-                            5 -> 15
-                            15 -> 30
-                            else -> 5
-                        }
-                }) {
-                    Text("${interval}s")
-                }
-                TextButton({
-                    paused = false
-                    reload++
-                }) {
-                    Text("Refresh")
-                }
-                Text(stamp)
-            }
-            if (warning.isNotEmpty())
-                Panel("Refresh stopped", warning) {
-                    FilledTonalButton({
-                        paused = false
-                        reload++
-                    }) {
-                        Text("Retry")
-                    }
-                }
-            else if (output.isEmpty() && !paused) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (result.isNotEmpty()) Text(result)
-            if (mode == "Health") {
-                if (output.isNotBlank()) Overview(output, samples)
-            } else {
-                if (mode == "Processes")
-                    TextButton({ order = if (order == "CPU") "Memory" else "CPU" }) {
-                        Text("Sort · $order")
-                    }
-                OutlinedTextField(
-                    filter,
-                    { filter = it },
-                    label = { Text("Filter $mode") },
-                    singleLine = true,
-                )
-            }
-            val lines =
-                remember(output, filter) { output.lines().filter { it.contains(filter, true) } }
-            val shown = lines.joinToString("\n")
-            if (ask != null && shown.isNotBlank())
-                TextButton({ ask(h.id, shown.takeLast(12000)) }) { Text("Review with AI") }
-            if (mode in listOf("Services", "Processes", "Docker", "Podman")) {
-                for (line in lines.take(100)) {
-                    val fields = line.trim().split(Regex("\\s+"))
-                    val id = fields.first()
-                    if (
-                        !id.matches(Regex("[a-zA-Z0-9_@][a-zA-Z0-9_.@-]*")) ||
-                            warning.isNotEmpty() ||
-                            (mode == "Processes" && (id.toIntOrNull() ?: 0) <= 1)
-                    )
-                        continue
-                    Panel(id, line.trim().removePrefix(id)) {
-                        Actions {
-                            if (mode != "Processes")
-                                TextButton({
-                                    target = id
-                                    mode = if (mode == "Services") "Journal" else "$mode logs"
-                                }) {
-                                    Text("Logs")
-                                }
-                            val verbs =
-                                when (mode) {
-                                    "Processes" -> listOf("Terminate")
-                                    "Services" -> listOf("start", "stop", "restart")
-                                    else -> listOf("start", "stop", "restart", "pause", "unpause")
-                                }
-                            for (verb in verbs) TextButton(
-                                {
-                                    action =
-                                        when (mode) {
-                                            "Processes" ->
-                                                "test \"\$(ps -p $id -o comm=)\" = " +
-                                                    quote(fields.drop(5).joinToString(" ")) +
-                                                    " && kill -TERM $id"
-                                            "Services" ->
-                                                "systemctl --no-ask-password $verb " + quote(id)
-                                            else -> mode.lowercase() + " $verb " + quote(id)
-                                        }
-                                },
-                                enabled = !waiting,
-                            ) {
-                                Text(verb)
+    fun refresh() {
+        oneShot = paused
+        reload++
+    }
+
+    MonitorView(
+        hosts = hosts,
+        host = h,
+        mode = mode,
+        target = target,
+        reading =
+            MonitorReading(output, samples, stamp, warning, paused, refreshing, interval, order),
+        selectHost = select,
+        changeMode = { section, item ->
+            mode = section
+            target = item
+        },
+        togglePause = { paused = !paused },
+        changeInterval = { interval = it },
+        refresh = ::refresh,
+        changeOrder = { order = it },
+        review = if (ask == null) null else { text -> ask(h.id, text.takeLast(12000)) },
+        waiting = waiting,
+        result = result,
+        failed = failed,
+        request = { action = it },
+    )
+    if (action.isNotEmpty()) {
+        val cmd = action
+        Ask("Run on ${h.label}?", h.endpoint + "\n" + cmd, { action = "" }) {
+            waiting = true
+            result = ""
+            scope.launch {
+                try {
+                    val r = device.execute(h.id, cmd)
+                    failed = r.exit != 0
+                    result =
+                        "Exit ${r.exit} · " +
+                            r.output.take(300).ifBlank {
+                                if (failed) "Command failed" else "Command completed"
                             }
-                        }
-                    }
-                }
-            } else if (output.isNotBlank())
-                Panel(
-                    if (target.isBlank()) (if (mode == "Health") "System details" else mode)
-                    else target
-                ) {
-                    var expanded by remember(host, mode) { mutableStateOf(false) }
-                    if (mode == "Health")
-                        TextButton({ expanded = !expanded }) {
-                            Text(if (expanded) "Hide details" else "Show readings")
-                        }
-                    if (expanded || mode != "Health")
-                        SelectionContainer {
-                            Text(
-                                shown.take(32000).ifEmpty {
-                                    if (stamp == "") "Waiting for sample…"
-                                    else "No matching entries"
-                                },
-                                fontFamily = FontFamily.Monospace,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                }
-            if (action.isNotEmpty()) {
-                val cmd = action
-                Ask("Run on ${h.label}?", h.endpoint + "\n" + cmd, { action = "" }) {
-                    waiting = true
-                    scope.launch {
-                        try {
-                            val r = device.execute(h.id, cmd)
-                            result = "Exit ${r.exit} · " + r.output.take(300)
-                            reload++
-                        } catch (e: Exception) {
-                            result = e.message ?: "Failed"
-                        } finally {
-                            waiting = false
-                        }
-                    }
+                    if (!paused) reload++
+                } catch (e: Exception) {
+                    ensureActive()
+                    failed = true
+                    result = e.message ?: "Command failed"
+                } finally {
+                    waiting = false
                 }
             }
         }

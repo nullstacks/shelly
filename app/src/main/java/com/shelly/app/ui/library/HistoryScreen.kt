@@ -113,12 +113,12 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(18.dp)) },
                             shape = ControlShape,
                         )
-                        DropdownMenu(hostMenu, { hostMenu = false }) {
-                            DropdownMenuItem({ Text("All hosts") }, { hostFilter = null; hostMenu = false },
+                        ShellMenu(hostMenu, { hostMenu = false }) {
+                            ShellMenuItem({ Text("All hosts") }, { hostFilter = null; hostMenu = false },
                                 trailingIcon = { if (hostFilter == null) Icon(ShellIcons.Check, "Selected") })
                             historyHosts.forEach { (id, label) ->
                                 val name = hosts.firstOrNull { it.id == id }?.label ?: label
-                                DropdownMenuItem({ Text(name) }, { hostFilter = id; hostMenu = false },
+                                ShellMenuItem({ Text(name) }, { hostFilter = id; hostMenu = false },
                                     trailingIcon = { if (hostFilter == id) Icon(ShellIcons.Check, "Selected") })
                             }
                         }

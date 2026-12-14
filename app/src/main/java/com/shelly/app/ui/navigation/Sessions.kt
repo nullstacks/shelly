@@ -239,8 +239,8 @@ internal fun Sessions(
                         IconButton({ menu = true }) {
                             Icon(ShellIcons.MoreVert, "Session options")
                         }
-                        DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem(
+                        ShellMenu(menu, { menu = false }) {
+                            ShellMenuItem(
                                 { Text("Duplicate") },
                                 {
                                     menu = false
@@ -248,14 +248,14 @@ internal fun Sessions(
                                     vm.active.value?.let(open)
                                 },
                             )
-                            DropdownMenuItem(
+                            ShellMenuItem(
                                 { Text(if (rename) "Done" else "Rename") },
                                 {
                                     menu = false
                                     rename = !rename
                                 },
                             )
-                            DropdownMenuItem(
+                            ShellMenuItem(
                                 { Text("Move earlier") },
                                 {
                                     menu = false
@@ -263,7 +263,7 @@ internal fun Sessions(
                                 },
                                 enabled = t !== tabs.firstOrNull(),
                             )
-                            DropdownMenuItem(
+                            ShellMenuItem(
                                 { Text("Move later") },
                                 {
                                     menu = false
@@ -271,7 +271,7 @@ internal fun Sessions(
                                 },
                                 enabled = t !== tabs.lastOrNull(),
                             )
-                            DropdownMenuItem(
+                            ShellMenuItem(
                                 { Text("Close session", color = ShellColors.Danger) },
                                 {
                                     menu = false

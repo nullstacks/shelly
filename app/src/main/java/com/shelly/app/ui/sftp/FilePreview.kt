@@ -1,5 +1,7 @@
 package com.shelly.app.ui.sftp
 
+import com.shelly.app.ui.components.ShellMenu
+import com.shelly.app.ui.components.ShellMenuItem
 import com.shelly.app.ui.components.ShellIcons
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -262,19 +264,19 @@ internal fun FilePreviewScreen(
                         }
                         Box {
                             IconButton({ more = true }, enabled = !preview.saving) { Icon(ShellIcons.MoreVert, "File actions") }
-                            DropdownMenu(more, { more = false }) {
-                                DropdownMenuItem({ Text("Minimize to Connections") }, { more = false; onMinimize() },
+                            ShellMenu(more, { more = false }) {
+                                ShellMenuItem({ Text("Minimize to Connections") }, { more = false; onMinimize() },
                                     leadingIcon = { Icon(ShellIcons.KeyboardArrowDown, null) })
-                                if(canAsk&&editing) DropdownMenuItem({Text("Edit selection with AI")},{more=false;aiEdit=true})
-                                DropdownMenuItem({Text("Keep open in file tabs")},{more=false;onStash()},enabled=!preview.saving)
+                                if(canAsk&&editing) ShellMenuItem({Text("Edit selection with AI")},{more=false;aiEdit=true})
+                                ShellMenuItem({Text("Keep open in file tabs")},{more=false;onStash()},enabled=!preview.saving)
                                 if (text != null) {
-                                    DropdownMenuItem({ Text(if (wrap) "Turn off line wrapping" else "Wrap long lines") },
+                                    ShellMenuItem({ Text(if (wrap) "Turn off line wrapping" else "Wrap long lines") },
                                         { more = false; wrap = !wrap },
                                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.WrapText, null) })
                                 }
                                 if (text != null && !editing) {
                                     if (text.source.length <= MaxCopyChars) {
-                                        DropdownMenuItem({ Text("Copy text") }, {
+                                        ShellMenuItem({ Text("Copy text") }, {
                                             more = false
                                             context.getSystemService(ClipboardManager::class.java)
                                                 .setPrimaryClip(ClipData.newPlainText((if(protectedHost)"PROD · " else "")+file.name, text.source))
@@ -282,13 +284,13 @@ internal fun FilePreviewScreen(
                                         }, leadingIcon = { Icon(ShellIcons.ContentCopy, null) })
                                     }
                                     if (text.lines.size > 1 || text.lines.first().isNotEmpty()) {
-                                        DropdownMenuItem({ Text("Jump to bottom") }, {
+                                        ShellMenuItem({ Text("Jump to bottom") }, {
                                             more = false
                                             scope.launch {
                                                 position.lines.scrollToItem(text.lines.size + if (text.truncated) 1 else 0)
                                             }
                                         }, leadingIcon = { Icon(ShellIcons.VerticalAlignBottom, null) })
-                                        DropdownMenuItem({ Text("Jump to top") }, {
+                                        ShellMenuItem({ Text("Jump to top") }, {
                                             more = false
                                             scope.launch { position.lines.scrollToItem(0) }
                                         }, leadingIcon = { Icon(ShellIcons.VerticalAlignTop, null) })
@@ -296,9 +298,9 @@ internal fun FilePreviewScreen(
                                     HorizontalDivider()
                                 }
                                 if (!editing) {
-                                    DropdownMenuItem({ Text("Reload from server") }, { more = false; onReload() },
+                                    ShellMenuItem({ Text("Reload from server") }, { more = false; onReload() },
                                         leadingIcon = { Icon(ShellIcons.Refresh, null) })
-                                    DropdownMenuItem({ Text("Download") }, { more = false; onDownload() },
+                                    ShellMenuItem({ Text("Download") }, { more = false; onDownload() },
                                         leadingIcon = { Icon(ShellIcons.FileDownload, null) })
                                 }
                             }

@@ -305,12 +305,12 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
             IconButton(onFiles) { Icon(ShellIcons.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
             Box {
                 IconButton({ menu = true }) { Icon(ShellIcons.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text("Browse files") }, { menu = false; onFiles() },
+                ShellMenu(menu, { menu = false }) {
+                    ShellMenuItem({ Text("Browse files") }, { menu = false; onFiles() },
                         leadingIcon = { Icon(ShellIcons.FolderOpen, null) })
-                    DropdownMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onPin() },
+                    ShellMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onPin() },
                         leadingIcon = { Icon(if (host.favorite) ShellIcons.Unpin else ShellIcons.PushPin, null) })
-                    DropdownMenuItem({ Text("Edit host") }, { menu = false; onEdit() },
+                    ShellMenuItem({ Text("Edit host") }, { menu = false; onEdit() },
                         leadingIcon = { Icon(ShellIcons.Edit, null) })
                 }
             }

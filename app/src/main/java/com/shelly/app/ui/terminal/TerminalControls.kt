@@ -1,5 +1,7 @@
 package com.shelly.app.ui.terminal
 
+import com.shelly.app.ui.components.ShellMenu
+import com.shelly.app.ui.components.ShellMenuItem
 import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,7 +58,7 @@ internal fun TerminalActions(
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) { Icon(ShellIcons.MoreVert, "Terminal actions") }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        ShellMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             Row(
                 Modifier.padding(start = 12.dp, end = 4.dp).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -74,26 +76,26 @@ internal fun TerminalActions(
                 }
             }
             HorizontalDivider(color = CardBorder)
-            DropdownMenuItem({Text("Find output")},{expanded=false;onFind()})
-            DropdownMenuItem({Text("Select last output")},{expanded=false;onLast()})
-            DropdownMenuItem(
+            ShellMenuItem({ Text("Find output") }, { expanded = false; onFind() }, leadingIcon = { Icon(ShellIcons.Search, null) })
+            ShellMenuItem({ Text("Select last output") }, { expanded = false; onLast() }, leadingIcon = { Icon(ShellIcons.Terminal, null) })
+            ShellMenuItem(
                 text = { Text("Select visible text") },
                 leadingIcon = { Icon(ShellIcons.SelectAll, null) },
                 onClick = { expanded = false; onSelect() },
             )
-            DropdownMenuItem(
+            ShellMenuItem(
                 text = { Text("Paste from clipboard") },
                 leadingIcon = { Icon(ShellIcons.ContentPaste, null) },
                 enabled = connected,
                 onClick = { expanded = false; onPaste() },
             )
-            DropdownMenuItem(
+            ShellMenuItem(
                 text = { Text("Browse files") },
                 leadingIcon = { Icon(ShellIcons.FolderOpen, null) },
                 onClick = { expanded = false; onFiles() },
             )
             if (hasSnippets) {
-                DropdownMenuItem(
+                ShellMenuItem(
                     text = { Text("Run a snippet") },
                     leadingIcon = { Icon(ShellIcons.DataObject, null) },
                     enabled = connected,
@@ -101,27 +103,27 @@ internal fun TerminalActions(
                 )
             }
             if (hasHistory) {
-                DropdownMenuItem(
+                ShellMenuItem(
                     text = { Text("Run from history") },
                     leadingIcon = { Icon(ShellIcons.History, null) },
                     enabled = connected,
                     onClick = { expanded = false; onHistory() },
                 )
             }
-            DropdownMenuItem(
+            ShellMenuItem(
                 text = { Text(if (shortcutsVisible) "Hide shortcut keys" else "Show shortcut keys") },
                 leadingIcon = { Icon(ShellIcons.MoreHoriz, null) },
                 onClick = { expanded = false; onToggleShortcuts() },
             )
             if (!shortcutsVisible) {
-                DropdownMenuItem(
+                ShellMenuItem(
                     text = { Text(keyboardLabel(imeVisible)) },
                     leadingIcon = { Icon(keyboardIcon(imeVisible), null) },
                     onClick = { expanded = false; onToggleKeyboard() },
                 )
             }
             HorizontalDivider(color = CardBorder)
-            DropdownMenuItem(
+            ShellMenuItem(
                 text = { Text("Close session", color = ShellColors.Danger) },
                 leadingIcon = { Icon(ShellIcons.Close, null, tint = ShellColors.Danger) },
                 onClick = { expanded = false; onClose() },
@@ -152,7 +154,7 @@ internal fun TerminalKeyBar(selected: String, imeVisible: Boolean, onKeyboard: (
                     Icon(ShellIcons.MoreHoriz, "More keys", tint = ShellColors.TextLo)
                 }
             }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            ShellMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 Column(Modifier.padding(horizontal = 6.dp)) {
                     ExtraKeyRows.forEach { keys ->
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {

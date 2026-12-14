@@ -73,10 +73,10 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
             }
             Box {
                 IconButton({ sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort hosts") }
-                DropdownMenu(sortMenu, { sortMenu = false }) {
-                    DropdownMenuItem({ Text("Name") }, { recentFirst = false; sortMenu = false },
+                ShellMenu(sortMenu, { sortMenu = false }) {
+                    ShellMenuItem({ Text("Name") }, { recentFirst = false; sortMenu = false },
                         trailingIcon = { if (!recentFirst) Icon(ShellIcons.Check, "Selected") })
-                    DropdownMenuItem({ Text("Last connected") }, { recentFirst = true; sortMenu = false },
+                    ShellMenuItem({ Text("Last connected") }, { recentFirst = true; sortMenu = false },
                         trailingIcon = { if (recentFirst) Icon(ShellIcons.Check, "Selected") })
                 }
             }
@@ -210,19 +210,19 @@ private fun HostCard(
             }
             Box {
                 IconButton({ menu = true }) { Icon(ShellIcons.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text("Connect") }, { menu = false; onConnect() }, leadingIcon = { Icon(ShellIcons.Terminal, null) })
-                    DropdownMenuItem({ Text("Browse files") }, { menu = false; onFiles() },
+                ShellMenu(menu, { menu = false }) {
+                    ShellMenuItem({ Text("Connect") }, { menu = false; onConnect() }, leadingIcon = { Icon(ShellIcons.Terminal, null) })
+                    ShellMenuItem({ Text("Browse files") }, { menu = false; onFiles() },
                         leadingIcon = { Icon(ShellIcons.FolderOpen, null) })
-                    DropdownMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onFavorite() },
+                    ShellMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onFavorite() },
                         leadingIcon = { Icon(if (host.favorite) ShellIcons.Unpin else ShellIcons.PushPin, null,
                             tint = if (host.favorite) ShellColors.Amber else LocalContentColor.current) })
-                    DropdownMenuItem({ Text("Command history") }, { menu = false; onHistory() },
+                    ShellMenuItem({ Text("Command history") }, { menu = false; onHistory() },
                         leadingIcon = { Icon(ShellIcons.History, null) })
                     HorizontalDivider(color = CardBorder)
-                    DropdownMenuItem({ Text("Edit") }, { menu = false; onEdit() }, leadingIcon = { Icon(ShellIcons.Edit, null) })
-                    DropdownMenuItem({ Text("Duplicate") }, { menu = false; onDuplicate() }, leadingIcon = { Icon(ShellIcons.ContentCopy, null) })
-                    DropdownMenuItem({ Text("Delete", color = ShellColors.Danger) }, { menu = false; onDelete() },
+                    ShellMenuItem({ Text("Edit") }, { menu = false; onEdit() }, leadingIcon = { Icon(ShellIcons.Edit, null) })
+                    ShellMenuItem({ Text("Duplicate") }, { menu = false; onDuplicate() }, leadingIcon = { Icon(ShellIcons.ContentCopy, null) })
+                    ShellMenuItem({ Text("Delete", color = ShellColors.Danger) }, { menu = false; onDelete() },
                         leadingIcon = { Icon(ShellIcons.Delete, null, tint = ShellColors.Danger) })
                 }
             }

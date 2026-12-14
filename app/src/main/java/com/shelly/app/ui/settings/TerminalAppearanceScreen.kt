@@ -1,5 +1,7 @@
 package com.shelly.app.ui.settings
 
+import com.shelly.app.ui.components.ShellMenu
+import com.shelly.app.ui.components.ShellMenuItem
 import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -152,9 +154,9 @@ private fun FontPicker(selected: TerminalFont, family: FontFamily, modifier: Mod
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             Icon(ShellIcons.ExpandMore, "Choose terminal font", tint = ShellColors.TextLo)
         }
-        DropdownMenu(expanded, { expanded = false }) {
+        ShellMenu(expanded, { expanded = false }) {
             TerminalFont.entries.forEach { font ->
-                DropdownMenuItem(
+                ShellMenuItem(
                     text = { Text(font.label, fontFamily = remember(font, assets) { font.previewFamily(assets) }) },
                     onClick = { expanded = false; onFont(font) },
                     trailingIcon = if (font == selected) {

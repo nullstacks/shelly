@@ -1,3 +1,12 @@
+# Shelly 0.12.1 · Find output, menus and Monitor
+
+- **Terminal** — Choose **Find output** in Terminal actions or search a selection. Search shares the toolbar with the match counter and arrows. Typing highlights a match. Use the keyboard search key to move forward, or the arrows to cycle in either direction. Close search to access the selection actions. Matching is literal and case-sensitive.
+- **Menus** — Rounded popups share icon spacing and colors across the app. Files, Monitor and Access use the same searchable host sheet with pinned hosts first, endpoint details and a check for the selected host.
+- **Monitor** — All six sections fit in the section picker. Pause and resume updates or select a 5, 15 or 30 second interval. Refresh while paused takes one reading. Memory and disk gauges show resource use. The CPU trend includes averages and peaks once enough samples arrive.
+- **Processes** — Scan command names, PID, owner, CPU, RAM and elapsed time. Filter the list or switch the sort order between CPU and memory. Open the row menu to review termination.
+- **Services and containers** — Check status and open the logs for one service, Docker container or Podman container. Use the back gesture or close the log target to return. Server actions still require confirmation.
+- **Journal and details** — Selectable log text highlights warnings and failures. Expand system details for the underlying readings.
+
 # Shelly 0.12.0 · Appearance and navigation
 
 - Choose **System**, **Light** or **Dark** in Settings. Android 12 and newer can use your wallpaper accent. The five fixed accents work on all supported versions. Saved settings from 0.11.1 keep their dark interface and accent. The terminal palette stays independent.

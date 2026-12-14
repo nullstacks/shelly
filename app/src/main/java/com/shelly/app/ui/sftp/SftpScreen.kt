@@ -294,12 +294,12 @@ internal fun SftpScreen(
                             Box {
                                 Row(
                                     Modifier.fillMaxWidth().clickable(enabled = !busy, onClickLabel = "Change host") { hostMenu = true }
-                                        .heightIn(min = 48.dp).padding(start = 12.dp, end = 10.dp),
+                                        .heightIn(min = 60.dp).padding(start = 12.dp, end = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     val selectedHost = hosts.firstOrNull { it.id == s.hostId }
                                     if (selectedHost != null) OsAvatar(selectedHost.os, 28.dp)
-                                    else Icon(ShellIcons.Dns, null, Modifier.size(20.dp), tint = ShellColors.Accent)
+                                    else IconTile(ShellIcons.Dns, ShellColors.Accent, 36.dp)
                                     Text(selectedHost?.label ?: "Select a host", maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         style = MaterialTheme.typography.titleSmall)
                                     if (selectedHost != null && selectedHost.endpoint != selectedHost.label) {
@@ -311,20 +311,10 @@ internal fun SftpScreen(
                                         Icon(ShellIcons.Refresh, "Refresh", Modifier.size(20.dp), tint = ShellColors.TextLo)
                                     }
                                 }
-                                DropdownMenu(hostMenu, { hostMenu = false }) {
-                                    hosts.sortedWith(compareByDescending<com.shelly.app.data.Host> { it.favorite }.thenBy { it.label.lowercase() })
-                                        .forEach { host ->
-                                            DropdownMenuItem(
-                                                text = { Text(host.label) },
-                                                onClick = { hostMenu = false; focus.clearFocus(); onSelect(host.id) },
-                                                leadingIcon = if (host.favorite) {
-                                                    { Icon(ShellIcons.PushPin, "Pinned", Modifier.size(18.dp), tint = ShellColors.Amber) }
-                                                } else null,
-                                                trailingIcon = {
-                                                    if (s.hostId == host.id) Icon(ShellIcons.Check, "Selected", tint = ShellColors.Accent)
-                                                },
-                                            )
-                                        }
+                                if (hostMenu) HostPicker(hosts, s.hostId, { hostMenu = false }) { host ->
+                                    hostMenu = false
+                                    focus.clearFocus()
+                                    onSelect(host.id)
                                 }
                             }
                             if (s.path.isNotEmpty()) {
@@ -639,11 +629,11 @@ private fun FileViewOptions(
                         if (window != ModifiedWindow.Any) ", ${window.title.lowercase()}" else "")
                 }
             }
-            DropdownMenu(menu, { menu = false }) {
+            ShellMenu(menu, { menu = false }) {
                 Text("Sort by", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = ShellColors.TextLo,
                     style = MaterialTheme.typography.labelMedium)
                 FileOrder.entries.forEach { option ->
-                    DropdownMenuItem(
+                    ShellMenuItem(
                         text = { Text(option.title) },
                         onClick = { onOrder(option); menu = false },
                         trailingIcon = { if (option == order) Icon(ShellIcons.Check, "Selected") },
@@ -653,14 +643,14 @@ private fun FileViewOptions(
                 Text("Modified", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = ShellColors.TextLo,
                     style = MaterialTheme.typography.labelMedium)
                 ModifiedWindow.entries.forEach { option ->
-                    DropdownMenuItem(
+                    ShellMenuItem(
                         text = { Text(option.title) },
                         onClick = { onWindow(option); menu = false },
                         trailingIcon = { if (option == window) Icon(ShellIcons.Check, "Selected") },
                     )
                 }
                 HorizontalDivider(color = CardBorder)
-                DropdownMenuItem(
+                ShellMenuItem(
                     text = { Text("Show hidden files") },
                     onClick = { onShowHidden(!showHidden); menu = false },
                     leadingIcon = { Icon(if (showHidden) ShellIcons.Visibility else ShellIcons.VisibilityOff, null) },

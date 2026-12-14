@@ -4,11 +4,21 @@
 
 Shelly is an Android SSH client for managing servers from a phone or tablet. Keep multiple shells and files open, inspect Linux servers, and run reviewed commands across selected hosts.
 
-**[What changed in 0.12.0](CHANGELOG.md)** · Android 8.0+ · The downloads below are earlier published builds.
+**[What changed in 0.12.1](CHANGELOG.md)** · Android 8.0+ · The downloads below are earlier published builds.
 
 [Download stable 0.5.2](https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk) · [Try 0.5.3 preview 3](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.3)
 
 The optimized preview installs alongside the stable app. Each has its own hosts, keys, and settings. Keep the stable app installed to retain its data.
+
+## Monitor and terminal search
+
+| Health | Processes | Services |
+| --- | --- | --- |
+| <img src="docs/workspace/monitor-health.png" width="240" alt="CPU history, memory and disk gauges"> | <img src="docs/workspace/monitor-processes.png" width="240" alt="Process usage and filters"> | <img src="docs/workspace/monitor-services.png" width="240" alt="Service status, actions and logs"> |
+
+Choose a saved host, then open **Health**, **Processes**, **Services**, **Journal**, **Docker** or **Podman**. The clock menu sets the refresh interval. While paused, tap refresh for a single reading. Use a service or container’s **Logs** button to inspect that target. Open the row menu to review an action before confirming it.
+
+In a terminal, choose **Find output** or search the selected text. The counter shows your position. The arrows cycle through exact matches, including matches across wrapped rows.
 
 ## Workspace preview
 

@@ -183,7 +183,11 @@ internal fun TerminalScreen(
             Modifier.fillMaxWidth().heightIn(min = TerminalControlHeight).background(ShellColors.Surface),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (activeBridge != null && activeBridge.hasSelection) {
+            if (query != null && activeBridge != null) {
+                key(activeBridge) {
+                    FindOutput(query.orEmpty(), { query = it }, activeBridge::find) { query = null }
+                }
+            } else if (activeBridge != null && activeBridge.hasSelection) {
                 BackHandler { activeBridge.clearSelection() }
                 IconButton(activeBridge::clearSelection) { Icon(ShellIcons.Close, "Clear selection") }
                 val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 ||
@@ -196,7 +200,7 @@ internal fun TerminalScreen(
                     Text("Copy")
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton({activeBridge.readOutput(true){query=it.take(100)}}){Icon(ShellIcons.Search,"Find selection")}
+                IconButton({activeBridge.readOutput(true){query=it.lineSequence().first().take(512)}}){Icon(ShellIcons.Search,"Find selection")}
                 IconButton(activeBridge::selectVisible) { Icon(ShellIcons.SelectAll, "Select visible text") }
                 IconButton({ activeBridge.clearSelection(); readClipboard() }, enabled = connected) {
                     Icon(ShellIcons.ContentPaste, "Paste from clipboard")
@@ -265,12 +269,6 @@ internal fun TerminalScreen(
             }
         }
         if(activeTab!=null && remember(activeTab){com.shelly.app.ui.library.production(activeTab.hostId)}) Text("PRODUCTION · $activeLabel",Modifier.fillMaxWidth().background(ShellColors.Danger.copy(alpha=.13f)).padding(horizontal=16.dp,vertical=4.dp),color=ShellColors.Danger)
-        if(query!=null) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            OutlinedTextField(query.orEmpty(),{query=it},Modifier.weight(1f),singleLine=true,label={Text("Find output")})
-            TextButton({activeBridge?.find(query.orEmpty(),-1)}){Text("Prev")}
-            TextButton({activeBridge?.find(query.orEmpty(),1)}){Text("Next")}
-            IconButton({query=null}){Icon(ShellIcons.Close,"Close search")}
-        }
         if (selectedStatus != null && !selectedStatus.connected) {
             ConnectionBanner(selectedStatus) { if(selectedStatus.connecting)activeTab?.let(vm::cancel) else active?.let(vm::reconnect) }
         }

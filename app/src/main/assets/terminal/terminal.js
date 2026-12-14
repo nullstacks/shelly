@@ -220,21 +220,55 @@
 
   const cursorKeys = new Map([['↑', 'A'], ['↓', 'B'], ['→', 'C'], ['←', 'D'], ['Home', 'H'], ['End', 'F']]);
   const pageKeys = new Map([['PgUp', '5'], ['PgDn', '6']]);
-  let result=-1, previous='';
-  window.shellyFind=(query,dir)=>{
-    if(!query)return;
-    const b=terminal.buffer.active, hits=[];
-    for(let y=0;y<b.length;y++){
-      const start=y;
-      let line=b.getLine(y).translateToString(true);
-      while(b.getLine(y+1)?.isWrapped) line+=b.getLine(++y).translateToString(true);
-      for(let i=line.indexOf(query);i>=0;i=line.indexOf(query,i+query.length))hits.push([i%terminal.cols,start+Math.floor(i/terminal.cols)]);
+  // Search logical lines, then map UTF-16 offsets back to terminal cells only for the
+  // chosen match. A wide glyph or combining accent may occupy a different number of cells.
+  let result = -1, previous = '';
+  window.shellyFind = (query, direction) => {
+    const buffer = terminal.buffer.active;
+    if (!query || previous !== query || direction === 0) result = -1;
+    previous = query;
+    let count = 0, chosen, first, last;
+    const wanted = result < 0 ? (direction < 0 ? -1 : 0) : result + direction;
+    if (query) for (let row = 0; row < buffer.length; row++) {
+      const start = row;
+      let text = '';
+      while (buffer.getLine(row + 1)?.isWrapped) {
+        text += buffer.getLine(row++).translateToString(false);
+      }
+      text += buffer.getLine(row).translateToString(true);
+      for (let i = text.indexOf(query); i >= 0; i = text.indexOf(query, i + query.length)) {
+        last = {start, row, offset: i};
+        if (count === 0) first = last;
+        if (count === wanted) chosen = last;
+        count++;
+      }
     }
-    if(!hits.length){terminal.clearSelection();return}
-    if(previous!==query)result=dir>0?-1:0;
-    previous=query;
-    result=(result+dir+hits.length)%hits.length;
-    const [x,y]=hits[result];terminal.scrollToLine(Math.max(0,y-2));terminal.select(x,y,query.length);
+    if (!count) {
+      result = -1;
+      terminal.clearSelection();
+      return [0, 0];
+    }
+    result = chosen ? wanted : wanted < 0 ? count - 1 : 0;
+    const hit = chosen || (result === 0 ? first : last);
+    let offset = 0, from = -1;
+    for (let y = hit.start; y <= hit.row; y++) {
+      const line = buffer.getLine(y);
+      for (let x = 0; x < terminal.cols; x++) {
+        const cell = line.getCell(x);
+        if (!cell || cell.getWidth() === 0) continue;
+        const pos = (y - hit.start) * terminal.cols + x;
+        offset += cell.getChars().length || 1;
+        if (from < 0 && offset > hit.offset) from = pos;
+        if (offset >= hit.offset + query.length) {
+          const top = hit.start + Math.floor(from / terminal.cols);
+          terminal.scrollToLine(Math.max(0, top - 2));
+          terminal.select(from % terminal.cols, top, pos + cell.getWidth() - from);
+          return [result + 1, count];
+        }
+      }
+    }
+    terminal.clearSelection();
+    return [0, 0];
   };
   terminal.parser.registerOscHandler(7, data=>{
     try { const url=new URL(data); if(url.protocol==='file:') Shelly.directory(decodeURIComponent(url.pathname)) } catch {}

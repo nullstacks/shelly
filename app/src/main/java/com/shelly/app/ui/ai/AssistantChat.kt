@@ -218,7 +218,7 @@ internal fun Chat(
                 Text("Choose what to review before sending.", color = ShellColors.TextLo)
                 Spacer(Modifier.height(12.dp))
                 for (selected in listOf(true, false)) {
-                    DropdownMenuItem(
+                    ShellMenuItem(
                         text = { Text(if (selected) "Selected text" else "Visible output") },
                         leadingIcon = { Icon(if (selected) ShellIcons.TextFields else ShellIcons.Terminal, null) },
                         onClick = {

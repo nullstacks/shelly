@@ -100,9 +100,9 @@ fun KeysScreen(onBack: () -> Unit) {
             }
             Box {
                 IconButton({ sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort keys") }
-                DropdownMenu(sortMenu, { sortMenu = false }) {
-                    DropdownMenuItem({ Text("Name") }, { byName = true; sortMenu = false })
-                    DropdownMenuItem({ Text("Newest first") }, { byName = false; sortMenu = false })
+                ShellMenu(sortMenu, { sortMenu = false }) {
+                    ShellMenuItem({ Text("Name") }, { byName = true; sortMenu = false })
+                    ShellMenuItem({ Text("Newest first") }, { byName = false; sortMenu = false })
                 }
             }
         },

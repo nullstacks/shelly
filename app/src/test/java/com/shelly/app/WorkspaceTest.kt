@@ -129,6 +129,161 @@ class WorkspaceTest {
         }
     }
 
+    @Test fun monitorControlsAndWorkloads() {
+        val host = Host("one", "Studio", "edge.example.org", username = "alex")
+        val raw = "Mem: 32768 21700 0 0 0 0\n/dev/vda 240G 96G 144G 40% /"
+        val samples = List(48) { (22 + 14 * kotlin.math.sin(it / 2.5) + it % 7 * 4).toFloat() }
+        var requested = ""
+        var reviewed = ""
+        var refreshes = 0
+        compose.setContent {
+            var mode by remember { mutableStateOf("Health") }
+            var target by remember { mutableStateOf("") }
+            var paused by remember { mutableStateOf(false) }
+            var seconds by remember { mutableIntStateOf(5) }
+            var order by remember { mutableStateOf("CPU") }
+            val output = when (mode) {
+                "Health" -> raw
+                "Processes" -> "PID USER %CPU %MEM ELAPSED COMMAND\n781 alex 32.8 5.7 02:05 node\n323 root 14.1 8.0 01:01 worker pool\n877 dev 3.7 2.2 00:24 redis"
+                "Services" -> "nginx.service loaded active running Web server\n● cache.service loaded failed failed Cache service"
+                "Docker", "Podman" -> "a12cdf studio-api Up 3 hours\nf8dc12 database Exited (0) 4 hours ago"
+                else -> "19:15:02  Starting listener\n19:15:03  Server is ready\n19:16:43  WARN Slow request\n19:16:54  Worker started"
+            }
+            ShellyTheme("Peach") {
+                DockScaffold(Tab.MonitorTab, 1, false, {}) {
+                    Box(Modifier.weight(1f)) {
+                        com.shelly.app.ui.navigation.MonitorView(
+                            listOf(host), host, mode, target,
+                            com.shelly.app.ui.navigation.MonitorReading(output, samples, "19:17:53", paused = paused, interval = seconds, order = order),
+                            {}, { section, name -> mode = section; target = name }, { paused = !paused },
+                            { seconds = it }, { refreshes++ }, { order = it }, { reviewed = it }, false, "", false,
+                        ) { requested = it }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("40%").assertIsDisplayed()
+        capture("monitor-health")
+        compose.onNodeWithContentDescription("Pause").performClick()
+        compose.onNodeWithContentDescription("Refresh").performClick()
+        assertEquals(1, refreshes)
+        compose.onNodeWithText("Paused").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Refresh interval").performClick()
+        compose.onNodeWithText("15s").performClick()
+        compose.onNodeWithText("15s").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Resume").performClick()
+        compose.onNodeWithText("Processes").performClick()
+        compose.onNodeWithText("node").assertIsDisplayed()
+        capture("monitor-processes")
+        compose.onNodeWithContentDescription("Sort processes").performClick()
+        compose.onNodeWithText("Memory").performClick()
+        compose.onNodeWithText("Memory").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextInput("worker")
+        compose.onNodeWithText("node").assertDoesNotExist()
+        compose.onNodeWithText("Review with AI").performClick()
+        assertTrue(reviewed.contains("worker pool") && !reviewed.contains("node"))
+        compose.onNodeWithContentDescription("Actions for worker pool").performClick()
+        assertEquals("", requested)
+        compose.onNodeWithText("Terminate").performClick()
+        assertTrue(requested.contains("'worker pool'") && requested.endsWith("kill -TERM 323"))
+        compose.onNodeWithText("Services").performClick()
+        compose.onNodeWithText("nginx").assertIsDisplayed()
+        capture("monitor-services")
+        compose.onAllNodesWithText("Logs").onFirst().performClick()
+        compose.onNodeWithText("nginx.service").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back to Services").performClick()
+        compose.onNodeWithText("Docker").performClick()
+        capture("monitor-containers")
+        compose.onAllNodesWithText("Logs").onFirst().performClick()
+        compose.onNodeWithText("Docker logs").assertExists()
+        compose.onNodeWithText("Podman").performClick()
+        compose.onNodeWithText("studio-api").assertIsDisplayed()
+        compose.onNodeWithText("Journal").performClick()
+        capture("monitor-journal")
+    }
+
+    @Test fun hostPickerFilteringAndSelection() {
+        var selected = ""
+        val hosts = listOf(Host("1", "Studio", "edge.example.org", username = "alex", favorite = true),
+            Host("2", "Home lab", "pi.local", username = "dev", os = OsType.RASPI))
+        compose.setContent {
+            ShellyTheme("Peach") {
+                androidx.compose.material3.Surface(color = com.shelly.app.ui.theme.ShellColors.Surface) {
+                    com.shelly.app.ui.components.HostChoices(hosts, "1", {}) { selected = it.id }
+                }
+            }
+        }
+        compose.onNodeWithText("Studio").assertIsSelected()
+        capture("host-picker")
+        compose.onNode(hasSetTextAction()).performTextInput("pi.local")
+        compose.onNodeWithText("Studio").assertDoesNotExist()
+        compose.onNodeWithText("Home lab").performClick()
+        assertEquals("2", selected)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun findOutputInCompactToolbar() {
+        var closed = false
+        val moves = mutableListOf<Int>()
+        compose.setContent {
+            var query by remember { mutableStateOf("sysdash") }
+            ShellyTheme("Peach") {
+                androidx.compose.material3.Surface(color = com.shelly.app.ui.theme.ShellColors.Surface) {
+                    com.shelly.app.ui.terminal.FindOutput(query, { query = it }, { _, dir, reply ->
+                        moves.add(dir)
+                        reply(com.shelly.app.ui.terminal.SearchHits(2 + dir, 4))
+                    }) { closed = true }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(240)
+        compose.onNodeWithContentDescription("Match 2 of 4").assertIsDisplayed()
+        capture("find-output")
+        compose.onNodeWithContentDescription("Previous match").performClick()
+        compose.onNodeWithContentDescription("Match 1 of 4").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Next match").performClick()
+        compose.onNodeWithContentDescription("Match 3 of 4").assertIsDisplayed()
+        assertEquals(listOf(0, -1, 1), moves)
+        compose.onNodeWithContentDescription("Close search").performClick()
+        assertTrue(closed)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h720dp-xhdpi")
+    fun compactMonitorAndActionMenu() {
+        val host = Host("one", "Home lab", "home.example.org", username = "pi")
+        compose.setContent {
+            ShellyTheme("Sky", "Light") {
+                DockScaffold(Tab.MonitorTab, 0, false, {}) {
+                    Box(Modifier.weight(1f)) {
+                        com.shelly.app.ui.navigation.MonitorView(
+                            listOf(host), host, "Processes", "",
+                            com.shelly.app.ui.navigation.MonitorReading(
+                                "1941 dev 122.7 8.3 1-13:43:55 renderer",
+                                stamp = "10:34:00", paused = true, order = "Memory",
+                            ),
+                            {}, { _, _ -> }, {}, {}, {}, {}, null, false, "", false, {},
+                        )
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Processes").assertIsSelected()
+        compose.onNodeWithText("Podman").assertIsDisplayed()
+        capture("monitor-compact")
+        compose.onNodeWithContentDescription("Actions for renderer").performScrollTo().performClick()
+        compose.onNodeWithText("Terminate").assertIsDisplayed()
+    }
+
+    @Test fun monitorRowsIgnoreHeadersAndProtectProcessNames() {
+        assertEquals(null, com.shelly.app.ui.navigation.parseMonitorRow("Processes", "PID USER %CPU %MEM ELAPSED COMMAND"))
+        assertEquals(null, com.shelly.app.ui.navigation.parseMonitorRow("Processes", "1 root 0 0 00:01 init"))
+        assertEquals(null, com.shelly.app.ui.navigation.parseMonitorRow("Services", "access denied"))
+        val item = checkNotNull(com.shelly.app.ui.navigation.parseMonitorRow("Processes", "45 dev 0.1 2.2 02:18 worker's pool"))
+        assertEquals("worker's pool", item.name)
+        assertTrue(item.command("Terminate").contains(com.shelly.app.data.quote(item.name)))
+        assertTrue(runCatching { item.command("stop") }.isFailure)
+    }
+
     @Test fun newTools(){
         launchApp()
         compose.onNodeWithText("Library").performClick()

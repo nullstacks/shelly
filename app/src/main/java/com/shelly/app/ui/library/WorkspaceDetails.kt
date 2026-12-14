@@ -76,9 +76,9 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                 }
                 Box {
                     IconButton({ sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort snippets") }
-                    DropdownMenu(sortMenu, { sortMenu = false }) {
-                        DropdownMenuItem({ Text("Name") }, { newestFirst = false; sortMenu = false })
-                        DropdownMenuItem({ Text("Recently saved") }, { newestFirst = true; sortMenu = false })
+                    ShellMenu(sortMenu, { sortMenu = false }) {
+                        ShellMenuItem({ Text("Name") }, { newestFirst = false; sortMenu = false })
+                        ShellMenuItem({ Text("Recently saved") }, { newestFirst = true; sortMenu = false })
                     }
                 }
             }
@@ -127,9 +127,9 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                             var menu by remember { mutableStateOf(false) }
                             Box {
                                 IconButton({ menu = true }) { Icon(ShellIcons.MoreVert, "Options for ${snippet.title}") }
-                                DropdownMenu(menu, { menu = false }) {
-                                    DropdownMenuItem({ Text("Edit") }, { menu = false; edit(snippet) })
-                                    DropdownMenuItem({ Text("Delete", color = ShellColors.Danger) }, { menu = false; deleting = snippet })
+                                ShellMenu(menu, { menu = false }) {
+                                    ShellMenuItem({ Text("Edit") }, { menu = false; edit(snippet) })
+                                    ShellMenuItem({ Text("Delete", color = ShellColors.Danger) }, { menu = false; deleting = snippet })
                                 }
                             }
                         }

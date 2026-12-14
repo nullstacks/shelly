@@ -182,7 +182,18 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         fun command(text: String) { main.post { if (view != null) tab.recordCommand(text, CommandSource.TYPED) } }
     }
 
-    fun find(q:String,dir:Int){ view?.evaluateJavascript("shellyFind(${JSONObject.quote(q)},$dir)",null) }
+    fun find(query: String, direction: Int, receive: (SearchHits?) -> Unit) {
+        val terminal = view
+        if (terminal == null || !active || !configured.isCompleted) return receive(null)
+        terminal.evaluateJavascript("shellyFind(${JSONObject.quote(query)},$direction)") { raw ->
+            if (active && terminal === view) {
+                receive(runCatching {
+                    val counts = org.json.JSONArray(raw)
+                    SearchHits(counts.getInt(0), counts.getInt(1))
+                }.getOrNull())
+            }
+        }
+    }
     fun lastOutput(){ view?.evaluateJavascript("shellyLast()",null) }
     fun setActive(value: Boolean) {
         if (active == value) return
