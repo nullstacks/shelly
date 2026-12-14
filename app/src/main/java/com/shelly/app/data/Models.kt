@@ -47,7 +47,7 @@ data class KnownHost(val endpoint: String, val fingerprint: String)
 
 /** How a command reached the shell. */
 enum class CommandSource(val label: String) {
-    TYPED("Typed"), SNIPPET("Snippet"), PASTE("Pasted"), STARTUP("Startup"), HISTORY("From history")
+    TYPED("Typed"), SNIPPET("Snippet"), PASTE("Pasted"), STARTUP("Startup"), HISTORY("From history"), AI("AI")
 }
 
 /** One command sent to a host's shell. [hostLabel] is kept so entries stay readable after the host is deleted. */

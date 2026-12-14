@@ -28,6 +28,7 @@ internal data class AiConfig(
     val model: String = "",
     val instructions: String = "",
     val stream: Boolean = true,
+    val showRun: Boolean = false,
 )
 
 internal data class AiMessage(val role: String, val text: String)

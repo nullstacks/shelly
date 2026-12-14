@@ -24,6 +24,7 @@ import com.shelly.app.ui.connections.ConnectionsScreen
 import com.shelly.app.ui.navigation.AppNav
 import com.shelly.app.ui.navigation.Tab
 import com.shelly.app.ui.terminal.TerminalStatus
+import com.shelly.app.ui.terminal.AssistantSheet
 import com.shelly.app.ui.terminal.TerminalTab
 import com.shelly.app.ui.theme.ShellyTheme
 import org.junit.Assert.assertEquals
@@ -389,6 +390,155 @@ class WorkspaceTest {
             sessions.retain(listOf(repo.hosts.value.last { it.id == "b" }.copy(address = "replacement.test")))
             assertTrue(sessions.open.isEmpty())
         }
+    }
+
+    @Test fun showRunDefaultsOffAndPersistsWithoutClearingChat() {
+        val store = LocalShellStore(compose.activity)
+        assertFalse(store.aiConfig().showRun)
+        store.saveAi(AiConfig(enabled = true, model = "test"), null)
+        val vm = AssistantViewModel(store)
+        val chat = vm.conversation()
+        chat.draft = "keep me"
+        chat.turns.add(Exchange("Question", "", "Answer", true))
+        compose.setContent { ShellyTheme { AiSettingsScreen(vm) {} } }
+        compose.onNodeWithText("Show Run button").performScrollTo().performClick()
+        compose.onNodeWithText("Save").performClick()
+        assertTrue(AssistantViewModel(LocalShellStore(compose.activity)).config.showRun)
+        assertEquals("keep me", chat.draft)
+        assertEquals("Answer", chat.turns.single().answer)
+        compose.onNodeWithText("Show Run button").performClick()
+        compose.onNodeWithText("Save").performClick()
+        assertFalse(LocalShellStore(compose.activity).aiConfig().showRun)
+        assertEquals("Answer", chat.turns.single().answer)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun runIsOptInAndSendsJustOneEnter() {
+        val tab = TerminalTab("test").apply { status(TerminalStatus(connected = true, connecting = false)) }
+        val records = mutableListOf<Pair<String, CommandSource>>()
+        tab.recorder = { command, source -> records.add(command to source) }
+        val sheet = AssistantSheet()
+        sheet.open({ _, receive -> receive("") }, { true }, {})
+        val chat = Conversation(CoroutineScope(Dispatchers.Main.immediate)) { _, _ -> }
+        val answer = "Use this command to print your current directory.\n```sh\npwd\n```\n\n" +
+            "To display it with a label, use two lines.\n```sh\necho 'Folder'\npwd\n```"
+        chat.turns.add(Exchange("Which directory am I in?", "", answer, true))
+        var enabled by mutableStateOf(false)
+        val submit: (String) -> Boolean = { code ->
+            sheet.submit(code, tab, tab) { tab.run(it, CommandSource.AI) }
+        }
+        compose.setContent {
+            ShellyTheme {
+                androidx.compose.material3.Surface(color = com.shelly.app.ui.theme.ShellColors.Ink) {
+                    if (sheet.visible) Chat(chat, "Dev box", insert = { error("Insert should be independent") },
+                        onRun = if (enabled) submit else null)
+                }
+            }
+        }
+        compose.onNodeWithText("Insert").assertIsDisplayed()
+        compose.onNodeWithText("Run").assertDoesNotExist()
+        compose.runOnIdle {
+            enabled = true
+            chat.turns[0] = chat.turns[0].copy(complete = false)
+        }
+        compose.onNodeWithText("Run").assertDoesNotExist()
+        compose.runOnIdle { chat.turns[0] = chat.turns[0].copy(complete = true) }
+        compose.onNodeWithText("Run").assertIsDisplayed()
+        val insert = compose.onNodeWithText("Insert").getUnclippedBoundsInRoot()
+        val run = compose.onNodeWithText("Run").getUnclippedBoundsInRoot()
+        assertTrue(insert.right <= run.left && insert.bottom > run.top)
+        capture("run-command")
+        compose.onNodeWithText("Run").performClick()
+        assertFalse(sheet.visible)
+        assertFalse(submit("pwd"))
+        val event = tab.commands.tryReceive().getOrThrow() as TerminalTab.Command.Input
+        assertEquals("pwd\r", event.bytes.decodeToString())
+        assertTrue(tab.commands.tryReceive().isFailure)
+        assertEquals(listOf("pwd" to CommandSource.AI), records)
+    }
+
+    @Test fun invalidCommandOrChangedTabCannotRun() {
+        val tab = TerminalTab("same-host").apply { status(TerminalStatus(connected = true, connecting = false)) }
+        val other = TerminalTab("same-host").apply { status(TerminalStatus(connected = true, connecting = false)) }
+        val sheet = AssistantSheet()
+        sheet.open({ _, receive -> receive("") }, { true }, {})
+        val submit: (String) -> Boolean = { tab.run(it, CommandSource.AI) }
+        assertFalse(sheet.submit("pwd", tab, other, submit))
+        assertFalse(sheet.submit("pwd", tab, null, submit))
+        listOf(" ", "pwd\nls", "echo\r", "pwd\u001b", "pwd\u202e").forEach {
+            assertFalse(sheet.submit(it, tab, tab, submit))
+        }
+        tab.status(TerminalStatus(connected = false))
+        assertFalse(sheet.submit("pwd", tab, tab, submit))
+        assertTrue(tab.commands.tryReceive().isFailure)
+        tab.status(TerminalStatus(connected = true))
+        tab.commands.close()
+        tab.recorder = { _, _ -> error("Unsent commands must not be recorded") }
+        assertFalse(sheet.submit("pwd", tab, tab, submit))
+        assertTrue(sheet.visible)
+    }
+
+    @Test fun selectionIsReviewedBeforeAttachmentEvenIfKeyboardResizeClearsIt() {
+        val sheet = AssistantSheet()
+        var current = "Build failed on line 42.\nToken: private"
+        lateinit var captureSelection: (String) -> Unit
+        sheet.open({ selected, receive -> assertTrue(selected); captureSelection = receive }, { true }) {
+            current = ""
+        }
+        assertFalse(sheet.visible)
+        assertTrue(current.isNotEmpty())
+        captureSelection(current)
+        assertEquals("", current)
+        assertTrue(sheet.visible)
+        val messages = mutableListOf<AiMessage>()
+        val chat = Conversation(CoroutineScope(Dispatchers.Main.immediate)) { sent, reply ->
+            messages.addAll(sent)
+            reply("OK")
+        }
+        chat.draft = "What happened?"
+        var expanded by mutableStateOf(false)
+        compose.setContent {
+            ShellyTheme {
+                androidx.compose.material3.Surface(Modifier.fillMaxHeight(if (expanded) 1f else .76f),
+                    color = com.shelly.app.ui.theme.ShellColors.Ink) {
+                    Chat(chat, "Dev box", { _, receive -> receive(current) }, outputReview = sheet.outputReview)
+                }
+            }
+        }
+        compose.onNodeWithText("Review output").assertIsDisplayed()
+        compose.onNodeWithText("Token: private", substring = true).performTextReplacement("Build failed on line 42.")
+        compose.runOnIdle { expanded = true }
+        compose.onNodeWithText("Build failed on line 42.").assertIsDisplayed()
+        capture("selection-review")
+        assertEquals("", chat.attachment)
+        compose.onNodeWithText("Attach").performClick()
+        assertTrue(messages.isEmpty())
+        assertEquals(null, sheet.outputReview.value)
+        assertEquals("Build failed on line 42.", chat.attachment)
+        compose.onNodeWithContentDescription("Send question").performClick()
+        assertTrue(messages.single().text.contains("Build failed on line 42."))
+        assertFalse(messages.single().text.contains("private"))
+    }
+
+    @Test fun closingOrSwitchingDuringReadDropsSelection() {
+        val sheet = AssistantSheet()
+        lateinit var result: (String) -> Unit
+        sheet.open({ _, receive -> result = receive }, { false }) { error("stale tab") }
+        result("stale")
+        assertFalse(sheet.visible)
+        assertEquals(null, sheet.outputReview.value)
+        sheet.open({ _, receive -> result = receive }, { true }) { error("already dismissed") }
+        sheet.dismiss()
+        result("discard")
+        assertFalse(sheet.visible)
+        assertEquals(null, sheet.outputReview.value)
+        sheet.open({ _, receive -> receive("x".repeat(13000)) }, { true }, {})
+        assertEquals(12000, sheet.outputReview.value?.length)
+        sheet.dismiss()
+        assertEquals(null, sheet.outputReview.value)
+        sheet.open({ _, receive -> receive("") }, { true }, {})
+        assertTrue(sheet.visible)
+        assertEquals(null, sheet.outputReview.value)
     }
 
     private fun capture(name: String) {

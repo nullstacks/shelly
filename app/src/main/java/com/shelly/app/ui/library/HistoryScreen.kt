@@ -236,6 +236,7 @@ private fun CommandRow(record: CommandRecord, showHost: Boolean, onClick: () -> 
 @Composable
 private fun SourceTag(source: CommandSource) {
     val tint = when (source) {
+        CommandSource.AI -> ShellColors.Sky
         CommandSource.SNIPPET -> ShellColors.Lilac
         CommandSource.PASTE -> ShellColors.Amber
         CommandSource.STARTUP, CommandSource.HISTORY -> ShellColors.Accent

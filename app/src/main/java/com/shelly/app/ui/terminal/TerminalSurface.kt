@@ -223,8 +223,8 @@ internal class TerminalBridge(private val tab: TerminalTab) {
 
     /** Read a snapshot only after a user chooses the attachment source. */
     fun readOutput(selected: Boolean, receive: (String) -> Unit) {
-        val terminal = view ?: return
-        if (!active || !configured.isCompleted) return
+        val terminal = view
+        if (terminal == null || !active || !configured.isCompleted) return receive("")
         terminal.evaluateJavascript("shellyReadOutput($selected)") { result ->
             if (active && terminal === view) {
                 val text = runCatching { org.json.JSONTokener(result).nextValue() as? String }.getOrNull()

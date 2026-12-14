@@ -20,6 +20,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.theme.*
 
@@ -95,7 +97,7 @@ private fun highlight(code: String) = buildAnnotatedString {
 @Composable
 internal fun Answer(
     text: String, complete: Boolean, onSave: (String) -> Unit,
-    onInsert: ((String) -> Unit)?, notify: (String) -> Unit,
+    onInsert: ((String) -> Unit)?, onRun: ((String) -> Unit)?, notify: (String) -> Unit,
 ) {
     val clipboard = LocalClipboardManager.current
     val accent = ShellColors.Accent
@@ -109,18 +111,29 @@ internal fun Answer(
         } else {
             Surface(shape = ControlShape, color = ShellColors.Surface) {
                 Column {
-                    Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(block.language.ifBlank { "Code" }, Modifier.weight(1f),
-                            color = ShellColors.TextLo, style = MaterialTheme.typography.labelMedium)
-                        if (complete && block.closed) {
-                            IconButton({ clipboard.setText(AnnotatedString(code)); notify("Code copied") }) {
-                                Icon(Icons.Rounded.ContentCopy, "Copy code", Modifier.size(19.dp))
+                    val actions = complete && block.closed
+                    val insert = onInsert?.takeIf { actions && canInsert(code) }
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val compact = insert != null && onRun != null && maxWidth < 315.dp * LocalDensity.current.fontScale
+                        Column {
+                            Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(block.language.ifBlank { "Code" }, Modifier.weight(1f),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = ShellColors.TextLo, style = MaterialTheme.typography.labelMedium)
+                                if (actions) {
+                                    IconButton({ clipboard.setText(AnnotatedString(code)); notify("Code copied") }) {
+                                        Icon(Icons.Rounded.ContentCopy, "Copy code", Modifier.size(19.dp))
+                                    }
+                                    IconButton({ onSave(code) }, enabled = code.isNotBlank()) {
+                                        Icon(Icons.Rounded.BookmarkAdd, "Save as snippet", Modifier.size(21.dp))
+                                    }
+                                }
+                                if (!compact && insert != null) CommandActions(code, insert, onRun)
                             }
-                            IconButton({ onSave(code) }, enabled = code.isNotBlank()) {
-                                Icon(Icons.Rounded.BookmarkAdd, "Save as snippet", Modifier.size(21.dp))
-                            }
-                            if (onInsert != null && canInsert(code)) {
-                                TextButton({ onInsert(code) }) { Text("Insert") }
+                            if (compact) {
+                                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                                    CommandActions(code, insert, onRun)
+                                }
                             }
                         }
                     }
@@ -131,11 +144,26 @@ internal fun Answer(
                             style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
                     }
                     if (complete && onInsert != null && !canInsert(code)) {
-                        Text("Only single-line commands can be inserted.", Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        Text(if (onRun == null) "Only single-line commands can be inserted." else "Only single-line commands can be inserted or run.", Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CommandActions(code: String, insert: (String) -> Unit, run: ((String) -> Unit)?) {
+    TextButton({ insert(code) }) { Text("Insert") }
+    if (run != null) {
+        FilledTonalButton(
+            { run(code) }, Modifier.padding(start = 4.dp, end = 8.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+        ) {
+            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Run")
         }
     }
 }

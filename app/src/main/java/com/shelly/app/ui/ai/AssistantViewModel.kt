@@ -41,7 +41,8 @@ internal class AssistantViewModel(
         } catch (_: Exception) {
             throw AiError("Could not save the assistant settings securely.")
         }
-        if (value != config || replacement != null) clearAll()
+        // The Run button is local UI state. Toggling it must preserve drafts and replies.
+        if (value != config.copy(showRun = value.showRun) || replacement != null) clearAll()
         config = value
         hasKey = store.hasAiKey()
     }

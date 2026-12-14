@@ -57,12 +57,13 @@ class TerminalTab(val id: String) {
         if (currentStatus.value.connected) recorder(command, source)
     }
 
-    /** Sends [command] followed by Enter and records it. */
-    fun run(command: String, source: CommandSource) {
-        val text = command.replace("\r\n", "\n").trimEnd()
-        if (text.isEmpty() || !currentStatus.value.connected) return
-        input((text + "\r").toByteArray())
+    /** Queue one input event including Enter. Only accepted commands belong in history. */
+    fun run(command: String, source: CommandSource): Boolean {
+        val text = if (source == CommandSource.AI) command else command.replace("\r\n", "\n").trimEnd()
+        if (text.isBlank() || !currentStatus.value.connected) return false
+        if (!commands.trySend(Command.Input((text + "\r").toByteArray())).isSuccess) return false
         text.lines().filter(String::isNotBlank).forEach { recordCommand(it, source) }
+        return true
     }
 
     fun input(bytes: ByteArray) {

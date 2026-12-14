@@ -4,7 +4,7 @@
 
 Shelly is a Secure Shell (SSH) client for Android with a tabbed terminal, a file browser, and saved commands. Step away to browse files or check a fingerprint, then return to your live shell from **Connections → Open sessions**.
 
-[Download stable 0.5.2](https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk) · [Try 0.5.3 preview 2](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.2) · Android 8.0+
+[Download stable 0.5.2](https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk) · [Try 0.5.3 preview 3](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.3) · Android 8.0+
 
 The optimized preview installs alongside the stable app. Each has its own hosts, keys, and settings. Keep the stable app installed to retain its data.
 
@@ -45,7 +45,7 @@ The optimized preview installs alongside the stable app. Each has its own hosts,
 
 ## Install and connect
 
-1. Download the APK from the [stable release](https://github.com/nullstacks/shelly/releases/latest) or the [AI preview](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.2) and open it on Android.
+1. Download the APK from the [stable release](https://github.com/nullstacks/shelly/releases/latest) or the [AI preview](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.3) and open it on Android.
 2. In **Connections**, choose **New host** or paste an SSH command such as `ssh user@server.example -p 22` into **Quick connect**.
 3. Enter your credentials and compare the displayed server fingerprint with one from your server administrator before trusting it.
 
@@ -84,8 +84,9 @@ AI is off by default. To set it up in this preview, open **Settings → AI Assis
 1. Enable the assistant and enter the base URL for a provider that supports OpenAI Chat Completions. For example, use `https://api.openai.com/v1` or `https://openrouter.ai/api/v1`. Shelly preserves the path prefix and adds `/v1` if omitted. HTTP works only on the Android device’s own loopback address.
 2. Enter a bearer API key if your provider requires one. Tap **Fetch models** to search the result of `GET /v1/models`, or enter a chat model ID directly.
 3. Tap **Test connection** to send a short request to `POST /v1/chat/completions`. Provider charges may apply. If the server does not support streaming, turn off **Stream responses**. Add any custom instructions, then tap **Save**.
-4. Ask a question in **Library → AI Assistant**, or tap the sparkle icon in a terminal. Use **+** in the terminal chat to review, edit and attach a selection or visible output. Remove secrets before sending.
+4. Ask a question in **Library → AI Assistant**, or tap the sparkle icon in a terminal. If you select terminal text first, the assistant opens **Review output** with that selection, even when the keyboard closes. Review up to 12,000 characters, remove secrets and tap **Attach**. You can also use **+** to choose selected text or visible output. Only **Send** shares the reviewed text with the provider.
 5. Copy a code block or bookmark it as an encrypted snippet. In a connected terminal, **Insert** shows a confirmation for a single line. Check the active prompt first. Shelly pastes the text without pressing Enter. Multiline scripts are available to copy or save.
+6. To run a single line in one tap, enable **Settings → AI Assistant → Show Run button** and tap **Save**. This is off by default. **Run** sends the command and Enter immediately to the connected terminal, without confirmation. Check the full command, active host and prompt first. Any input already at the prompt may be submitted along with the command. If command history is enabled, these entries are labeled **AI**.
 
 Each terminal session has a separate in-memory conversation. The provider receives your instructions, question, up to six earlier exchanges from that chat, and any output you explicitly attach. Retrying resends that attachment. Follow-ups can include details quoted in prior replies. Shelly never automatically attaches terminal output, SSH credentials or command history. Closing a session clears that chat. **Clear conversations** and disabling AI stop replies and clear all local chats. The provider may retain its own records.
 
@@ -105,6 +106,6 @@ Use JDK 17 and Android SDK Platform 35. Open the project in Android Studio or ru
 | Run unit and Compose UI tests | `./gradlew :app:testDebugUnitTest` | `.\gradlew.bat :app:testDebugUnitTest` |
 | Run lint | `./gradlew :app:lintDebug` | `.\gradlew.bat :app:lintDebug` |
 
-Find the APKs under `app/build/outputs/apk/`. The optimized preview uses R8 and resource shrinking with the debug package name and local debug signing key. Android requires the same signing key to update an installed preview. For public distribution, build without the preview flag and sign with your Android release key.
+Find the APKs under `app/build/outputs/apk/`. The optimized preview uses R8 and resource shrinking with the debug package name and local debug signing key. Android requires the same signing key to update an installed preview. For a separate installation named **Shelly Preview** (package `com.shelly.app.preview`), add `-PshellySideBySide=true` alongside `-PshellyPreview=true`. Each installation has its own data. For public distribution, build without the preview flag and sign with your Android release key.
 
 Shelly uses Jetpack Compose for its UI, JSch for SSH and SFTP, and xterm.js for the terminal. [Bundled font and color scheme notices](app/src/main/assets/terminal/)

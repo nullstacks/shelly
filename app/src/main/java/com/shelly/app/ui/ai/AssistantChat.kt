@@ -70,7 +70,8 @@ internal typealias ReadOutput = (selected: Boolean, receive: (String) -> Unit) -
 @Composable
 internal fun TerminalAssistant(
     chat: Conversation, model: String, host: String, readOutput: ReadOutput,
-    insert: ((String) -> Boolean)?, onClose: () -> Unit,
+    insert: ((String) -> Boolean)?, onRun: ((String) -> Boolean)?,
+    outputReview: MutableState<String?>, onClose: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -90,7 +91,7 @@ internal fun TerminalAssistant(
                 IconButton(onClose) { Icon(Icons.Rounded.Close, "Close assistant") }
             }
             HorizontalDivider(color = CardBorder)
-            Chat(chat, host, readOutput, insert)
+            Chat(chat, host, readOutput, insert, onRun, outputReview)
         }
     }
 }
@@ -98,12 +99,14 @@ internal fun TerminalAssistant(
 @Composable
 internal fun Chat(
     chat: Conversation, host: String? = null, readOutput: ReadOutput? = null, insert: ((String) -> Boolean)? = null,
+    onRun: ((String) -> Boolean)? = null,
+    outputReview: MutableState<String?> = remember { mutableStateOf(null) },
 ) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val state = rememberLazyListState()
     var showAttach by remember { mutableStateOf(false) }
-    var preview by remember { mutableStateOf<String?>(null) }
+    var preview by outputReview
     var saving by remember { mutableStateOf<String?>(null) }
     var review by remember { mutableStateOf<String?>(null) }
     var clear by remember { mutableStateOf(false) }
@@ -163,7 +166,11 @@ internal fun Chat(
                     }
                     if (turn.answer.isNotEmpty()) {
                         Answer(turn.answer, turn.complete, { saving = it },
-                            if (insert != null) ({ code -> review = code }) else null, ::notify)
+                            onInsert = if (insert != null) ({ code -> review = code }) else null,
+                            onRun = onRun?.let { submit ->
+                                { code -> if (!submit(code)) notify("Could not send the command. Check the active terminal.") }
+                            },
+                            notify = ::notify)
                     }
                     if (index == size - 1 && chat.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (index == size - 1 && !chat.busy) {

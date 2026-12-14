@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.AutoAwesome
 import com.shelly.app.ui.ai.AssistantViewModel
 import com.shelly.app.ui.ai.TerminalAssistant
+import com.shelly.app.ui.ai.ReadOutput
 import com.shelly.app.ui.ai.canInsert
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material3.*
@@ -47,6 +48,43 @@ import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.components.StatusDot
 import com.shelly.app.ui.components.WorkspaceBack
 import com.shelly.app.ui.theme.*
+
+/** Lives only for this tab and connection. Selection is never stored in a saved-state bundle. */
+internal class AssistantSheet {
+    val outputReview = mutableStateOf<String?>(null)
+    var visible by mutableStateOf(false)
+        private set
+    private var reading = false
+
+    fun open(read: ReadOutput, isCurrent: () -> Boolean, hideKeyboard: () -> Unit) {
+        if (reading || visible) return
+        reading = true
+        // Hiding the IME resizes xterm and can clear its selection. Read before either UI change.
+        read(true) { selection ->
+            if (!reading) return@read
+            reading = false
+            if (isCurrent()) {
+                outputReview.value = selection.takeIf { it.isNotBlank() }?.take(12_000)
+                hideKeyboard()
+                visible = true
+            }
+        }
+    }
+
+    fun dismiss() {
+        reading = false
+        visible = false
+        outputReview.value = null
+    }
+
+    fun submit(code: String, tab: TerminalTab, current: TerminalTab?, send: (String) -> Boolean): Boolean {
+        if (!visible || tab !== current || !tab.status.value.connected || !canInsert(code)) return false
+        if (!send(code)) return false
+        // A second tap can arrive before the next composition removes the buttons.
+        dismiss()
+        return true
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -99,7 +137,17 @@ internal fun TerminalScreen(
     var historyPicker by remember(activeTab) { mutableStateOf(false) }
     var chosenCommand by remember(activeTab) { mutableStateOf<String?>(null) }
     var pendingPaste by remember(activeTab) { mutableStateOf<String?>(null) }
-    var showAssistant by remember(activeTab) { mutableStateOf(false) }
+    val sheet = remember(activeTab, connected, assistant.config.enabled) { AssistantSheet() }
+    DisposableEffect(sheet) { onDispose { sheet.dismiss() } }
+    fun currentTab() = vm.tabs.value.firstOrNull { it.id == vm.active.value }
+
+    fun askAssistant() {
+        if (assistant.config.model.isBlank()) return onAssistantSettings()
+        if (activeTab == null || activeBridge == null) return
+        sheet.open(activeBridge::readOutput, {
+            assistant.config.enabled && currentTab() === activeTab && activeTab.status.value.connected == connected
+        }, activeBridge::hideKeyboard)
+    }
     var confirmClose by remember(activeTab) { mutableStateOf(false) }
     val availableHosts = remember(hosts, tabs) {
         val openIds = tabs.mapTo(hashSetOf(), TerminalTab::id)
@@ -157,7 +205,7 @@ internal fun TerminalScreen(
                     Icon(Icons.Rounded.ContentPaste, "Paste from clipboard")
                 }
                 if (assistant.config.enabled && assistant.config.model.isNotBlank()) {
-                    IconButton({ activeBridge.hideKeyboard(); showAssistant = true }) {
+                    IconButton(::askAssistant) {
                         Icon(Icons.Rounded.AutoAwesome, "AI Assistant", tint = ShellColors.Accent)
                     }
                 }
@@ -190,13 +238,7 @@ internal fun TerminalScreen(
                     }
                 }
                 if (activeTab != null && assistant.config.enabled) {
-                    IconButton({
-                        if (assistant.config.model.isBlank()) onAssistantSettings()
-                        else {
-                            activeBridge?.hideKeyboard()
-                            showAssistant = true
-                        }
-                    }) { Icon(Icons.Rounded.AutoAwesome, "AI Assistant", tint = ShellColors.Accent) }
+                    IconButton(::askAssistant) { Icon(Icons.Rounded.AutoAwesome, "AI Assistant", tint = ShellColors.Accent) }
                 }
                 if (availableHosts.isNotEmpty()) {
                     IconButton({ hostPicker = true }) { Icon(Icons.Rounded.Add, "New terminal tab") }
@@ -253,17 +295,20 @@ internal fun TerminalScreen(
             }
         }
     }
-    if (showAssistant && assistant.config.enabled && activeTab != null && activeBridge != null) {
+    if (sheet.visible && assistant.config.enabled && activeTab != null && activeBridge != null) {
         key(activeTab) {
             TerminalAssistant(
                 assistant.conversation(activeTab), assistant.config.model, activeLabel, activeBridge::readOutput,
                 insert = if (!connected) null else ({ code ->
-                    val inserted = canInsert(code) && vm.active.value == activeTab.id &&
-                        vm.tabs.value.any { it === activeTab } && activeTab.status.value.connected && activeBridge.paste(code)
-                    if (inserted) showAssistant = false
-                    inserted
+                    sheet.submit(code, activeTab, currentTab(), activeBridge::paste)
                 }),
-                onClose = { showAssistant = false },
+                onRun = if (!connected || !assistant.config.showRun) null else ({ code ->
+                    sheet.submit(code, activeTab, currentTab()) {
+                        assistant.config.enabled && assistant.config.showRun && activeTab.run(it, CommandSource.AI)
+                    }
+                }),
+                outputReview = sheet.outputReview,
+                onClose = sheet::dismiss,
             )
         }
     }

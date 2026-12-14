@@ -158,6 +158,11 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
             SurfaceCard {
                 SwitchRow("Stream responses", "Show the reply as it arrives.", draft.stream,
                     { draft = draft.copy(stream = it); notice = null }, enabled = !busy)
+                HorizontalDivider(color = CardBorder)
+                SwitchRow("Show Run button",
+                    "Run sends a single line and presses Enter immediately. Check the command and active prompt first.",
+                    draft.showRun, { draft = draft.copy(showRun = it) }, enabled = !busy,
+                    icon = Icons.Rounded.PlayArrow)
             }
             OutlinedTextField(
                 draft.instructions, { draft = draft.copy(instructions = it.take(4000)) },

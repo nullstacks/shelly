@@ -37,6 +37,7 @@ internal class LocalShellStore(
         model = prefs.getString("ai.model", null).orEmpty(),
         instructions = prefs.getString("ai.instructions", null).orEmpty(),
         stream = prefs.getBoolean("ai.stream", true),
+        showRun = prefs.getBoolean("ai.showRun", false),
     )
 
     override fun hasAiKey() = prefs.contains("ai.key")
@@ -54,6 +55,7 @@ internal class LocalShellStore(
         val edit = prefs.edit().putBoolean("ai.enabled", config.enabled)
             .putString("ai.endpoint", config.endpoint).putString("ai.model", config.model)
             .putString("ai.instructions", config.instructions).putBoolean("ai.stream", config.stream)
+            .putBoolean("ai.showRun", config.showRun)
         if (!replacement.isNullOrBlank()) {
             val bytes = replacement.encodeToByteArray()
             try { edit.putString("ai.key", encrypt("ai.key", bytes)) } finally { bytes.fill(0) }
