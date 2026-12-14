@@ -253,6 +253,91 @@ class WorkspaceTest {
         assertTrue(Tunnels.jobs.isEmpty())
     }
 
+    @Test fun backgroundPickerPersistsAllSixStylesAndPreviews() {
+        val store = LocalShellStore(compose.activity)
+        val base = AppSettings(appearance = "Dark", accent = "Peach", scheme = "Midnight")
+        store.saveSettings(base)
+        launchApp()
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("App background").performClick()
+        compose.onNodeWithText("Default").assertIsSelected()
+        compose.onNodeWithText("Intensity").assertDoesNotExist()
+        assertEquals(6, AppBackground.entries.size)
+        for (style in AppBackground.entries.drop(1)) {
+            compose.onNodeWithText(style.label).performScrollTo().performClick().assertIsSelected()
+            assertEquals(base.copy(background = style), store.settings())
+            if (style == AppBackground.AmbientMesh) capture("background-picker")
+            compose.onNodeWithContentDescription("Preview background").performClick()
+            capture("background-" + style.id)
+            compose.onNodeWithText("Close preview").performClick()
+        }
+        compose.onNodeWithContentDescription("Background intensity").performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(42f) }
+        compose.onNodeWithText("42%").assertIsDisplayed()
+        assertEquals(42, store.settings().backgroundIntensity)
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Circuit pattern").assertIsDisplayed()
+        compose.onNodeWithText("Light").performClick()
+        compose.onNodeWithText("App background").performClick()
+        compose.onNodeWithText("Circuit pattern").assertIsSelected()
+        capture("background-picker-light")
+        compose.onNodeWithText("Default").performScrollTo().performClick().assertIsSelected()
+        assertEquals(base.copy(appearance = "Light", backgroundIntensity = 42), store.settings())
+    }
+
+    @Test fun backgroundOldAndUnknownPreferencesStaySafe() {
+        val store = LocalShellStore(compose.activity)
+        store.prefs.edit().putString("settings", """{"appearance":"Light"}""").commit()
+        assertEquals(AppBackground.Default, store.settings().background)
+        assertEquals(AppBackground.InitialIntensity, store.settings().backgroundIntensity)
+        store.prefs.edit().putString("settings", """{"background":"future","backgroundIntensity":400}""").commit()
+        assertEquals(AppBackground.Default, store.settings().background)
+        assertEquals(100, store.settings().backgroundIntensity)
+        for (style in AppBackground.entries) {
+            val prefs = AppSettings(background = style, backgroundIntensity = 28, recordHistory = false)
+            store.saveSettings(prefs)
+            assertEquals(prefs, store.settings())
+        }
+    }
+
+    @Test fun backgroundWorkspaceChangesWithoutRestart() {
+        val store = LocalShellStore(compose.activity)
+        store.saveSettings(AppSettings(appearance = "Dark", accent = "Violet"))
+        launchApp()
+        val repo = ServiceLocator.repo
+        val seen = mutableSetOf<Int>()
+        for (style in AppBackground.entries) {
+            compose.runOnIdle { repo.updateSettings(repo.settings.value.copy(background = style, backgroundIntensity = 100)) }
+            compose.onNodeWithText("Quick connect").assertIsDisplayed()
+            capture("home-" + style.id)
+            compose.runOnIdle {
+                val view = compose.activity.window.decorView
+                val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+                view.draw(android.graphics.Canvas(bitmap))
+                var hash = 1
+                for (x in 0 until bitmap.width step 5) for (y in 0 until bitmap.height step 7)
+                    hash = hash * 31 + bitmap.getPixel(x, y)
+                bitmap.recycle()
+                assertTrue("No visual change for ${style.label}", seen.add(hash))
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w840dp-h680dp-land-xhdpi")
+    fun backgroundTabletLandscape() {
+        val store = LocalShellStore(compose.activity)
+        store.saveSettings(AppSettings(background = AppBackground.TopographicLines, appearance = "Light"))
+        launchApp()
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("App background").performScrollTo().performClick()
+        compose.onNodeWithText("Topographic lines").assertIsSelected()
+        compose.onNodeWithText("Aurora glow").performClick()
+        capture("background-tablet")
+        compose.onNodeWithContentDescription("Preview background").performClick()
+        compose.onNodeWithText("Close preview").performClick()
+        assertEquals(AppBackground.AuroraGlow, store.settings().background)
+    }
+
     @Test fun previousSettingsKeepTheirAppearance() {
         val store = LocalShellStore(compose.activity)
         store.prefs.edit().putString("settings", """{"accent":"Mint","fontSize":18}""").commit()

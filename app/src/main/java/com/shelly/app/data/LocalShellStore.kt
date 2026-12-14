@@ -123,6 +123,8 @@ internal class LocalShellStore(
             accent = json.optString("accent", if (json.length() == 0) "Wallpaper" else "Violet"),
             appearance = json.optString("appearance", if (json.length() == 0) "System" else "Dark"),
             workspace = WorkspaceSettings.decode(json.optJSONObject("workspace")),
+            background = AppBackground.from(json.optString("background")),
+            backgroundIntensity = json.optInt("backgroundIntensity", AppBackground.InitialIntensity).coerceIn(10, 100),
         )
     }
 
@@ -133,6 +135,8 @@ internal class LocalShellStore(
         .put("fontId", settings.fontId).put("backgroundSessions", settings.backgroundSessions)
         .put("recordHistory", settings.recordHistory).put("accent", settings.accent)
         .put("appearance", settings.appearance)
+        .put("background", settings.background.id)
+        .put("backgroundIntensity", settings.backgroundIntensity)
         .put("workspace", settings.workspace.encode()).toString()))
 
     fun saveHosts(hosts: List<Host>, credentialId: String? = null, password: String? = null, removePassword: Boolean = false) {

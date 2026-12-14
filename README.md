@@ -4,11 +4,19 @@
 
 Shelly is an Android SSH client for managing servers from a phone or tablet. Keep multiple shells and files open, inspect Linux servers, and run reviewed commands across selected hosts.
 
-**[What changed in 0.13.0](CHANGELOG.md)** · Android 8.0+ · The downloads below are earlier published builds.
+**[What changed in 0.14.0](CHANGELOG.md)** · Android 8.0+ · The downloads below are earlier published builds.
 
 [Download stable 0.5.2](https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk) · [Try 0.5.3 preview 3](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.3)
 
 The optimized preview installs alongside the stable app. Each has its own hosts, keys, and settings. Keep the stable app installed to retain its data.
+
+## App backgrounds
+
+Choose **Settings → Appearance → App background** to switch between Default, Ambient mesh, Aurora glow, Dotted grid, Topographic lines and Circuit pattern. Tap a tile to apply it, use the slider to adjust its intensity, then tap the expand icon to see it full screen. The backgrounds adapt to light and dark mode. Terminal colors and file previews stay independent.
+
+| Dark appearance | Light appearance | Aurora glow on Home |
+| --- | --- | --- |
+| <img src="docs/workspace/background-picker.png" width="240" alt="The six backgrounds with Ambient mesh selected"> | <img src="docs/workspace/background-picker-light.png" width="240" alt="Circuit pattern selected with intensity controls"> | <img src="docs/workspace/home-aurora.png" width="240" alt="Warm gradient around the Home heading and rounded navigation"> |
 
 ## Customize Shelly
 

@@ -29,7 +29,7 @@ import com.shelly.app.ui.terminal.terminalPalette
 import com.shelly.app.ui.theme.*
 
 @Composable
-fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStatus: String, onAssistant: () -> Unit, onBackup: () -> Unit, onFeatures: () -> Unit, onAppearance: () -> Unit) {
+fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStatus: String, onAssistant: () -> Unit, onBackup: () -> Unit, onFeatures: () -> Unit, onBackground: () -> Unit, onAppearance: () -> Unit) {
     val repo = ServiceLocator.repo
     val settings by repo.settings.collectAsStateWithLifecycle()
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -54,7 +54,7 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                AppearancePicker(settings,
+                AppearancePicker(settings, onBackground,
                     onTheme = { mode -> update { it.copy(appearance = mode) } },
                     onAccent = { accent -> update { it.copy(accent = accent.name) } },
                 )
@@ -163,7 +163,7 @@ internal fun SettingDivider() = HorizontalDivider(Modifier.padding(horizontal = 
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun AppearancePicker(settings: AppSettings, onTheme: (String) -> Unit, onAccent: (AppAccent) -> Unit) {
+private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, onTheme: (String) -> Unit, onAccent: (AppAccent) -> Unit) {
     val palette = ShellColors
     val wallpaper = wallpaperScheme(palette.dark)
     val current = AppAccent.from(settings.accent).let {
@@ -225,6 +225,8 @@ private fun AppearancePicker(settings: AppSettings, onTheme: (String) -> Unit, o
                     }
                 }
             }
+            HorizontalDivider(color = CardBorder)
+            BackgroundLink(settings, onBackground)
         }
     }
 }

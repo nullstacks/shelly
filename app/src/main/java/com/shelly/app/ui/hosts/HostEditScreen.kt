@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -50,7 +51,8 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
     val identifier = KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
 
     Scaffold(
-        containerColor = ShellColors.Ink,
+        containerColor = Color.Transparent,
+        contentColor = ShellColors.TextHi,
         topBar = {
             // The divider has to share a Column with the bar: Scaffold places every topBar child at the same origin.
             Column {
@@ -65,7 +67,7 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
                             enabled = valid && !vm.saving && vm.savedHostId == null,
                         ) { Text(if (vm.saving) "Saving…" else if (target != null) "Save & connect" else "Save") }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = ShellColors.Ink),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 )
                 HorizontalDivider(color = CardBorder)
             }

@@ -134,11 +134,12 @@ fun ScreenScaffold(
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = if (compact) modifier.fillMaxSize() else modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
-        containerColor = ShellColors.Ink,
+        containerColor = Color.Transparent,
+        contentColor = ShellColors.TextHi,
         contentWindowInsets = WindowInsets(0),
         topBar = {
             val colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = ShellColors.Ink, scrolledContainerColor = ShellColors.Surface,
+                containerColor = Color.Transparent, scrolledContainerColor = ShellColors.Surface,
                 navigationIconContentColor = ShellColors.TextHi, titleContentColor = ShellColors.TextHi,
                 actionIconContentColor = ShellColors.TextLo,
             )

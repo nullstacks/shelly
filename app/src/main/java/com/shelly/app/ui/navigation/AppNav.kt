@@ -64,6 +64,9 @@ import com.shelly.app.data.Feature
 import com.shelly.app.data.WorkspaceSettings
 import com.shelly.app.ui.components.LocalWorkspace
 import com.shelly.app.ui.settings.FeaturesScreen
+import com.shelly.app.ui.settings.BackgroundScreen
+import com.shelly.app.ui.theme.BackgroundArt
+import com.shelly.app.data.AppBackground
 import com.shelly.app.data.SshTarget
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.di.vmFactory
@@ -242,7 +245,14 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     }
     LaunchedEffect(route, blocked) { if (blocked) select(Tab.Connections) }
 
-    DockScaffold(currentTab, tabs.size, wide, ::select, workspace) {
+    val draftIntensity = remember(route) { mutableStateOf<Int?>(null) }
+    // Avoid drawing complex paths underneath opaque readers and the terminal WebView.
+    val solid = route == TerminalRoute || (route == FilesRoute && filePreview != null)
+    DockScaffold(
+        currentTab, tabs.size, wide, ::select, workspace,
+        background = if (solid) AppBackground.Default else settings.background,
+        intensity = draftIntensity.value ?: settings.backgroundIntensity,
+    ) {
         NavHost(
             nav, startDestination = Tab.Connections.route, modifier = Modifier.weight(1f).fillMaxHeight(),
             enterTransition = { enterForward(initialState.destination.route, targetState.destination.route) },
@@ -308,7 +318,10 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                 val ai = assistant.config
                 SettingsScreen(enableBiometric, if (ai.enabled) ai.model.ifBlank { "Choose a model" } else "Off",
                     { nav.navigate("ai_settings") }, { nav.navigate("backup") },
-                    { nav.navigate("features") }) { nav.navigate("terminal_appearance") }
+                    { nav.navigate("features") }, { nav.navigate("background") }) { nav.navigate("terminal_appearance") }
+            }
+            composable("background") {
+                BackgroundScreen(repo, draftIntensity) { nav.popBackStack() }
             }
             composable("features") { FeaturesScreen { nav.popBackStack() } }
             composable("backup"){com.shelly.app.ui.settings.BackupPage(tabs.isNotEmpty()||files.open.isNotEmpty()||Transfers.running||tunnelNames.isNotEmpty()){nav.popBackStack()}}
@@ -346,29 +359,35 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
 internal fun DockScaffold(
     tab: Tab?, sessions: Int, wide: Boolean, select: (Tab) -> Unit,
     workspace: WorkspaceSettings = WorkspaceSettings(),
+    background: AppBackground = AppBackground.Default,
+    intensity: Int = AppBackground.InitialIntensity,
     content: @Composable RowScope.() -> Unit,
 ) {
     val destinations = Tab.entries.filter(workspace::visible)
     val badge = if (workspace.shows(Feature.SessionCount)) sessions else 0
     val showDock = tab != null && !wide && !WindowInsets.isImeVisible
-    Scaffold(
-        modifier = Modifier.fillMaxSize(), containerColor = ShellColors.Ink, contentWindowInsets = WindowInsets(0),
-        bottomBar = { if (tab != null && showDock) ShellDock(tab, badge, false, destinations, select) },
-    ) { padding ->
-        // Scaffold draws its bottom slot last. Keep the entire page underneath the rounded surface.
-        val bottom = when {
-            showDock -> padding.calculateBottomPadding()
-            tab != null && wide -> WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            else -> 0.dp
-        }
-        CompositionLocalProvider(LocalDockInset provides bottom, LocalWorkspace provides workspace) {
-            Row(
-                Modifier.fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .then(if (tab != null) Modifier.imePadding() else Modifier),
-            ) {
-                if (tab != null && wide) ShellDock(tab, badge, true, destinations, select)
-                content()
+    Box(Modifier.fillMaxSize()) {
+        BackgroundArt(background, intensity, Modifier.matchParentSize())
+        Scaffold(
+            modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent,
+            contentColor = ShellColors.TextHi, contentWindowInsets = WindowInsets(0),
+            bottomBar = { if (tab != null && showDock) ShellDock(tab, badge, false, destinations, select, background == AppBackground.AuroraGlow) },
+        ) { padding ->
+            // Scaffold draws its bottom slot last. Keep the entire page underneath the rounded surface.
+            val bottom = when {
+                showDock -> padding.calculateBottomPadding()
+                tab != null && wide -> WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                else -> 0.dp
+            }
+            CompositionLocalProvider(LocalDockInset provides bottom, LocalWorkspace provides workspace) {
+                Row(
+                    Modifier.fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .then(if (tab != null) Modifier.imePadding() else Modifier),
+                ) {
+                    if (tab != null && wide) ShellDock(tab, badge, true, destinations, select)
+                    content()
+                }
             }
         }
     }
@@ -408,12 +427,14 @@ private fun exitBack(from: String?, to: String?): ExitTransition = when {
 
 /** An inset dock on phones and a scrollable rail in short landscape windows. */
 @Composable
-private fun ShellDock(current: Tab, sessions: Int, wide: Boolean, destinations: List<Tab>, select: (Tab) -> Unit) {
+private fun ShellDock(current: Tab, sessions: Int, wide: Boolean, destinations: List<Tab>, select: (Tab) -> Unit, glow: Boolean = false) {
+    // Preserve the lower arc of Aurora around the opaque dock.
+    val edge = ShellColors.Ink.copy(alpha = if (glow) .22f else 1f)
     val insets = if (wide) {
         Modifier.systemBarsPadding().padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
     } else {
         Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, ShellColors.Ink.copy(alpha=.88f), ShellColors.Ink)))
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, edge.copy(alpha = edge.alpha * .88f), edge)))
             .padding(horizontal = 12.dp, vertical = 8.dp)
     }
     Box(insets.then(if (wide) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()), contentAlignment = Alignment.Center) {

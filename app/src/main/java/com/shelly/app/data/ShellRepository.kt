@@ -19,6 +19,8 @@ data class AppSettings(
     val accent: String = "Wallpaper",
     val appearance: String = "System",
     val workspace: WorkspaceSettings = WorkspaceSettings(),
+    val background: AppBackground = AppBackground.Default,
+    val backgroundIntensity: Int = AppBackground.InitialIntensity,
 )
 
 data class HostTrust(

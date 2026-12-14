@@ -44,7 +44,7 @@ class LoopbackTest {
             store.saveAi(AiConfig(enabled = true), "api-demo")
             store.saveHosts(listOf(h), h.id, "test-password")
             val workspace = WorkspaceSettings(hidden = setOf(Feature.Monitor), parallel = false)
-            store.saveSettings(AppSettings(workspace = workspace))
+            store.saveSettings(AppSettings(workspace = workspace, background = AppBackground.CircuitPattern, backgroundIntensity = 66))
             val basic = store.prepareBackup(store.export(false, false, false))
             assertFalse(
                 basic.keys.any {
@@ -58,6 +58,8 @@ class LoopbackTest {
             store.saveSettings(AppSettings())
             store.applyBackup(basic)
             assertEquals(workspace, store.settings().workspace)
+            assertEquals(AppBackground.CircuitPattern, store.settings().background)
+            assertEquals(66, store.settings().backgroundIntensity)
             assertNull(store.hosts().single().keyId)
             assertTrue(store.keys().isEmpty())
             assertFalse(store.hasPassword(h.id))

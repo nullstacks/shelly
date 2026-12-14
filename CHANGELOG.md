@@ -1,3 +1,12 @@
+# Shelly 0.14.0 · App backgrounds
+
+Open **Settings → Appearance → App background**. Select **Default**, **Ambient mesh**, **Aurora glow**, **Dotted grid**, **Topographic lines** or **Circuit pattern**. Shelly draws each style in Compose. No wallpaper downloads, photo permissions or new libraries are needed.
+
+- Tap a tile to apply it immediately. The expand icon previews the entire background. Back or **Close preview** returns to the picker.
+- Set the intensity from 10% to 100% for any custom style. The slider is shared between styles. Restoring **Default** brings back the original solid background and keeps your preferred intensity for next time.
+- Backgrounds follow System, Light and Dark appearance. The app accent, terminal palette and file preview colors stay independent.
+- Existing installations keep **Default** until you choose a pattern. Encrypted settings backups include the style and intensity. Resetting feature visibility leaves both unchanged.
+
 # Shelly 0.13.0 · Customize your workspace
 
 Open **Settings → Features & navigation**. Existing installations keep their current layout until you change it.

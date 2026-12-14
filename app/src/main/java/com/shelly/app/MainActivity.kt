@@ -36,6 +36,8 @@ import com.shelly.app.di.ServiceLocator
 import com.shelly.app.ui.components.BrandMark
 import com.shelly.app.ui.components.HostTrustDialog
 import com.shelly.app.ui.navigation.AppNav
+import com.shelly.app.data.AppSettings
+import com.shelly.app.ui.theme.BackgroundArt
 import com.shelly.app.ui.theme.ActionPadding
 import com.shelly.app.ui.theme.ControlShape
 import com.shelly.app.ui.theme.ShellColors
@@ -120,7 +122,7 @@ class MainActivity : FragmentActivity() {
                     HostTrustDialog(ServiceLocator.hostTrust)
                     com.shelly.app.data.ChallengeDialog()
                 } else {
-                    UnlockScreen()
+                    UnlockScreen(settings)
                 }
             }
         }
@@ -159,8 +161,9 @@ class MainActivity : FragmentActivity() {
     }
 
     @Composable
-    private fun UnlockScreen() {
+    private fun UnlockScreen(settings: AppSettings) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            BackgroundArt(settings.background, settings.backgroundIntensity, Modifier.fillMaxSize())
             Column(
                 Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
