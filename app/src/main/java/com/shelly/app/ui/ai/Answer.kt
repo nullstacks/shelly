@@ -1,12 +1,11 @@
 package com.shelly.app.ui.ai
 
+import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -80,15 +79,15 @@ private fun prose(text: String, accent: Color) = buildAnnotatedString {
 
 private val tokens = Regex("""#[^\n]*|"[^"\n]*"|'[^'\n]*'|[$][\w{}]+|--?[\w-]+|\b(if|then|else|fi|for|in|do|done|while|function|export|return|def|import|true|false)\b|[|&;<>]+""")
 
-private fun highlight(code: String) = buildAnnotatedString {
+private fun highlight(code: String, palette: ShellPalette) = buildAnnotatedString {
     append(code)
     tokens.findAll(code).forEach {
         val tint = when (it.value.first()) {
-            '#' -> ShellColors.Offline
-            '\'', '"' -> ShellColors.Online
-            '$' -> ShellColors.Amber
-            '-' -> ShellColors.Sky
-            else -> ShellColors.Lilac
+            '#' -> palette.Offline
+            '\'', '"' -> palette.Online
+            '$' -> palette.Amber
+            '-' -> palette.Sky
+            else -> palette.Lilac
         }
         addStyle(SpanStyle(color = tint), it.range.first, it.range.last + 1)
     }
@@ -100,7 +99,8 @@ internal fun Answer(
     onInsert: ((String) -> Unit)?, onRun: ((String) -> Unit)?, notify: (String) -> Unit,
 ) {
     val clipboard = LocalClipboardManager.current
-    val accent = ShellColors.Accent
+    val palette = ShellColors
+    val accent = palette.Accent
     val blocks = remember(text) { answerBlocks(text) }
     blocks.forEach { block ->
         val code = block.text
@@ -109,7 +109,7 @@ internal fun Answer(
                 Text(remember(code, accent) { prose(code, accent) }, style = MaterialTheme.typography.bodyLarge)
             }
         } else {
-            Surface(shape = ControlShape, color = ShellColors.Surface) {
+            Surface(shape = ControlShape, color = ShellColors.Surface, border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder)) {
                 Column {
                     val actions = complete && block.closed
                     val insert = onInsert?.takeIf { actions && canInsert(code) }
@@ -122,10 +122,10 @@ internal fun Answer(
                                     color = ShellColors.TextLo, style = MaterialTheme.typography.labelMedium)
                                 if (actions) {
                                     IconButton({ clipboard.setText(AnnotatedString(code)); notify("Code copied") }) {
-                                        Icon(Icons.Rounded.ContentCopy, "Copy code", Modifier.size(19.dp))
+                                        Icon(ShellIcons.ContentCopy, "Copy code", Modifier.size(19.dp))
                                     }
                                     IconButton({ onSave(code) }, enabled = code.isNotBlank()) {
-                                        Icon(Icons.Rounded.BookmarkAdd, "Save as snippet", Modifier.size(21.dp))
+                                        Icon(ShellIcons.BookmarkAdd, "Save as snippet", Modifier.size(21.dp))
                                     }
                                 }
                                 if (!compact && insert != null) CommandActions(code, insert, onRun)
@@ -139,7 +139,7 @@ internal fun Answer(
                     }
                     HorizontalDivider(color = CardBorder)
                     SelectionContainer {
-                        Text(remember(code) { highlight(code) },
+                        Text(remember(code, palette) { highlight(code, palette) },
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(14.dp),
                             style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
                     }
@@ -161,7 +161,7 @@ private fun CommandActions(code: String, insert: (String) -> Unit, run: ((String
             { run(code) }, Modifier.padding(start = 4.dp, end = 8.dp),
             contentPadding = PaddingValues(horizontal = 12.dp),
         ) {
-            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
+            Icon(ShellIcons.PlayArrow, null, Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
             Text("Run")
         }

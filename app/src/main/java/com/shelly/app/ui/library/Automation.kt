@@ -1,10 +1,9 @@
 package com.shelly.app.ui.library
 
+import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -183,7 +182,7 @@ internal fun Automation(back: () -> Unit) {
     }
     Page("Automation", back) {
         if (running == null) {
-            Panel("Command library") {
+            Panel("Command library", symbol = ShellIcons.DataObject) {
                 val starters = starter.entries.toList()
                 for ((i, pair) in starters.chunked(2).withIndex()) {
                     if (!showAll && i > 0) break
@@ -213,7 +212,7 @@ internal fun Automation(back: () -> Unit) {
                         if (showAll) "Show fewer"
                         else "All commands · ${starters.size+snippets.size}"
                     )
-                    Icon(if (showAll) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+                    Icon(if (showAll) ShellIcons.ExpandLess else ShellIcons.ExpandMore, null)
                 }
                 if (showAll)
                     for (s in snippets) {
@@ -249,7 +248,7 @@ internal fun Automation(back: () -> Unit) {
                     }
                 }
             }
-            Panel("Runbook", "One command per line. Review each step before it runs.") {
+            Panel("Runbook", "One command per line. Review each step before it runs.", ShellIcons.PlayCircle) {
                 OutlinedTextField(
                     code,
                     {
@@ -289,7 +288,7 @@ internal fun Automation(back: () -> Unit) {
                         }
                     }
                 TextButton({ details = !details }) {
-                    Icon(if (details) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+                    Icon(if (details) ShellIcons.ExpandLess else ShellIcons.ExpandMore, null)
                     Text("Notes & saving")
                 }
                 if (details) {
@@ -430,7 +429,7 @@ internal fun Automation(back: () -> Unit) {
                         }
                     }
                     TextButton({ options = !options }) {
-                        Icon(Icons.Rounded.Tune, null)
+                        Icon(ShellIcons.Tune, null)
                         Spacer(Modifier.width(8.dp))
                         Text(
                             (if (parallel) "Parallel" else "Sequential") + " · ${seconds}s timeout"

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.ui.platform.LocalContext
 import com.shelly.app.data.*
 import com.shelly.app.di.ServiceLocator
@@ -220,11 +222,21 @@ internal fun FileTools(
                     }
                 }
         }
-    Actions {
-        TextButton({ dialog = true }) { Text("File tools") }
-        TextButton(terminal) { Text("Shell here") }
-        for ((path, f) in vm.documents) OutlinedButton({ vm.resume(path) }) {
-            Text(f.file.name + if (f.position.draft != null) " •" else "")
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Actions {
+            FilledTonalButton({ dialog = true }) {
+                Icon(ShellIcons.Tune, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("File tools")
+            }
+            TextButton(terminal) {
+                Icon(ShellIcons.Terminal, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Shell here")
+            }
+            for ((path, f) in vm.documents) OutlinedButton({ vm.resume(path) }) {
+                Text(f.file.name + if (f.position.draft != null) " •" else "")
+            }
         }
     }
     QueueView()
@@ -273,7 +285,9 @@ internal fun FileTools(
                         vm.open(paths.getString(i))
                         dialog = false
                     }) {
-                        Text("★ " + paths.getString(i))
+                        Icon(ShellIcons.Star, "Favorite", Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(paths.getString(i))
                     }
                     for (path in vm.recent) TextButton({
                         vm.open(path)

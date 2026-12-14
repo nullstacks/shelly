@@ -14,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.shelly.app.data.Host
@@ -51,7 +52,80 @@ class WorkspaceTest {
         ServiceLocator.initialize(compose.activity)
         compose.setContent {
             val settings by ServiceLocator.repo.settings.collectAsState()
-            ShellyTheme(settings.accent) { AppNav {} }
+            ShellyTheme(settings.accent, settings.appearance) { AppNav {} }
+        }
+    }
+
+    @Test fun appearanceFollowsUserAndPreservesTerminalColors() {
+        val store = LocalShellStore(compose.activity)
+        val original = store.settings()
+        launchApp()
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("System").assertIsSelected()
+        compose.onNodeWithContentDescription("Wallpaper").assertIsSelected()
+        compose.onNodeWithText("Dark").performClick().assertIsSelected()
+        compose.onNodeWithContentDescription("Violet").performClick().assertIsSelected()
+        assertEquals(original.copy(appearance = "Dark", accent = "Violet"), store.settings())
+        capture("settings-dark")
+        compose.onNodeWithText("Library").performClick()
+        capture("library-dark")
+        compose.onNodeWithText("Home").performClick()
+        capture("welcome-dark")
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Light").performClick().assertIsSelected()
+        assertEquals(original.copy(appearance = "Light", accent = "Violet"), store.settings())
+    }
+
+    @Test fun previousSettingsKeepTheirAppearance() {
+        val store = LocalShellStore(compose.activity)
+        store.prefs.edit().putString("settings", """{"accent":"Mint","fontSize":18}""").commit()
+        assertEquals("Dark", store.settings().appearance)
+        assertEquals("Mint", store.settings().accent)
+        assertEquals(18f, store.settings().fontSize)
+    }
+
+    @Test fun accentContrastOnBothThemes() {
+        for (dark in listOf(true, false)) {
+            for (accent in com.shelly.app.ui.theme.AppAccent.entries) {
+                val p = com.shelly.app.ui.theme.ShellPalette(dark, accent)
+                for (fg in listOf(p.Accent, p.TextHi, p.TextLo, p.Online, p.Sky, p.Amber, p.Danger)) {
+                    for (bg in listOf(p.Ink, p.Surface)) {
+                        val ratio = androidx.core.graphics.ColorUtils.calculateContrast(fg.toArgb(), bg.toArgb())
+                        assertTrue("Contrast $ratio for $accent with dark=$dark", ratio >= 4.5)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w320dp-h740dp-xhdpi")
+    fun accessibilityScaleKeepsEveryDestinationAvailable() {
+        ServiceLocator.initialize(compose.activity)
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, 2f)
+            ) {
+                ShellyTheme { AppNav {} }
+            }
+        }
+        for (label in listOf("Home", "Sessions", "Monitor", "Library", "Settings")) {
+            compose.onNode(hasText(label) and hasClickAction()).assertIsDisplayed()
+        }
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Appearance").assertIsDisplayed()
+        capture("large-type")
+    }
+
+    @Test fun allWorkspaceSymbolsLoad() {
+        val symbols = com.shelly.app.ui.components.ShellIcons
+        val getters = symbols.javaClass.declaredMethods.filter {
+            it.parameterCount == 0 && it.returnType == androidx.compose.ui.graphics.vector.ImageVector::class.java
+        }
+        assertTrue(getters.size >= 80)
+        for (getter in getters) {
+            val icon = getter.invoke(symbols) as androidx.compose.ui.graphics.vector.ImageVector
+            assertTrue(icon.name, icon.root.size > 0)
         }
     }
 
@@ -113,7 +187,8 @@ class WorkspaceTest {
         launchApp()
         compose.onNodeWithText("Dev box").performClick()
         compose.onNodeWithContentDescription("New terminal tab").performClick()
-        compose.onNodeWithText("Dev box").performClick()
+        // The active tab and the picker share the host label. Only the picker lists the endpoint.
+        compose.onNode(hasText("Dev box") and hasText("root@dev.test:22")).performClick()
         compose.onNodeWithText("Dev box #2").assertExists()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Sessions").performClick()

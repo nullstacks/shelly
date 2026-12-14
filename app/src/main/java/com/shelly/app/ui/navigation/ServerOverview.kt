@@ -2,12 +2,14 @@ package com.shelly.app.ui.navigation
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shelly.app.data.Host
@@ -30,7 +32,7 @@ internal fun HostSelector(hosts: List<Host>, active: Host?, select: (Host) -> Un
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            IconTile(Icons.Rounded.Dns, ShellColors.Sky)
+            IconTile(ShellIcons.Dns, ShellColors.Sky)
             Column(Modifier.weight(1f)) {
                 Text(
                     active?.label ?: "Select a host",
@@ -46,7 +48,7 @@ internal fun HostSelector(hosts: List<Host>, active: Host?, select: (Host) -> Un
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(Icons.Rounded.ExpandMore, "Change host", tint = ShellColors.TextLo)
+            Icon(ShellIcons.ExpandMore, "Change host", tint = ShellColors.TextLo)
         }
     }
     if (open) {
@@ -78,7 +80,7 @@ internal fun HostSelector(hosts: List<Host>, active: Host?, select: (Host) -> Un
                                 supportingContent = { Text(h.endpoint) },
                                 trailingContent = {
                                     if (h.id == active?.id)
-                                        Icon(Icons.Rounded.Check, null, tint = ShellColors.Accent)
+                                        Icon(ShellIcons.Check, null, tint = ShellColors.Accent)
                                 },
                                 modifier =
                                     Modifier.clickable {
@@ -128,11 +130,10 @@ internal fun Overview(output: String, samples: List<Float>) {
                         Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        Text(
-                            m.name,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = ShellColors.TextLo,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(if (m.name == "Memory") ShellIcons.Ram else ShellIcons.Storage, null, Modifier.size(20.dp), tint)
+                            Text(m.name, style = MaterialTheme.typography.labelLarge, color = ShellColors.TextLo)
+                        }
                         Text("${m.percent}%", style = MaterialTheme.typography.headlineMedium)
                         LinearProgressIndicator(
                             progress = { m.percent / 100f },
@@ -150,29 +151,34 @@ internal fun Overview(output: String, samples: List<Float>) {
             }
         }
     if (samples.isNotEmpty())
-        Panel("CPU · ${samples.last().toInt()}%", "Last ${samples.size} readings") {
+        Panel("CPU · ${samples.last().toInt()}%", "Last ${samples.size} readings", ShellIcons.Memory) {
+            val grid = ShellColors.Outline
             val color = ShellColors.Accent
-            Canvas(Modifier.fillMaxWidth().height(72.dp)) {
-                val dx = size.width / 60
-                val baseline = size.height
-                for (i in 0..2) {
-                    val y = baseline * i / 2
-                    drawLine(
-                        ShellColors.Outline.copy(alpha = .6f),
-                        androidx.compose.ui.geometry.Offset(0f, y),
-                        androidx.compose.ui.geometry.Offset(size.width, y),
-                    )
+            Canvas(Modifier.fillMaxWidth().height(104.dp).padding(vertical = 4.dp)) {
+                for (i in 0..4) {
+                    val y = size.height * i / 4
+                    drawLine(grid.copy(alpha = .6f), Offset(0f, y), Offset(size.width, y))
                 }
-                samples.forEachIndexed { i, n ->
-                    val x = size.width - dx * (samples.size - i - .5f)
-                    val h = (n / 100f * baseline).coerceAtLeast(1f)
-                    drawLine(
-                        color,
-                        androidx.compose.ui.geometry.Offset(x, baseline),
-                        androidx.compose.ui.geometry.Offset(x, baseline - h),
-                        dx * .65f,
-                    )
+                val readings = samples.takeLast(60)
+                val dx = (size.width - 8.dp.toPx()) / 59
+                val end = size.width - 4.dp.toPx()
+                val start = end - dx * (readings.size - 1)
+                val line = Path()
+                var lastY = 0f
+                readings.forEachIndexed { i, n ->
+                    val x = start + i * dx
+                    lastY = size.height * (1 - n.coerceIn(0f, 100f) / 100)
+                    if (i == 0) line.moveTo(x, lastY) else line.lineTo(x, lastY)
                 }
+                val area = Path().apply {
+                    addPath(line)
+                    lineTo(end, size.height)
+                    lineTo(start, size.height)
+                    close()
+                }
+                drawPath(area, Brush.verticalGradient(listOf(color.copy(.35f), color.copy(.02f))))
+                drawPath(line, color, style = Stroke(2.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                drawCircle(color, 4.dp.toPx(), Offset(end, lastY))
             }
         }
 }

@@ -4,7 +4,7 @@
 
 Shelly is an Android SSH client for managing servers from a phone or tablet. Keep multiple shells and files open, inspect Linux servers, and run reviewed commands across selected hosts.
 
-**[What changed in 0.11.1](CHANGELOG.md)** · Android 8.0+ · The downloads below are earlier published builds.
+**[What changed in 0.12.0](CHANGELOG.md)** · Android 8.0+ · The downloads below are earlier published builds.
 
 [Download stable 0.5.2](https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk) · [Try 0.5.3 preview 3](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.3)
 
@@ -26,7 +26,7 @@ The optimized preview installs alongside the stable app. Each has its own hosts,
 - In **Home**, paste a host address with the clipboard button, review it, then tap the arrow. The shortcuts below it open Hosts, Files, Snippets, and History. Closing a session here asks for confirmation.
 - Choose **Browse files** from a host menu or from **Terminal actions** to go directly to that server in SFTP. Tap the terminal icon to open or resume that host’s shell. Tap the folder icon in the shell to return to your file.
 - In **Hosts**, filter by **Pinned** or **Connected**, or search by group, tag, name, username, address, or port. When adding a host, open **Add an SSH key** or **Manage keys** and return with Back to keep the draft.
-- Choose **Settings → App accent** to change the interface color independently of the terminal palette.
+- Choose **Settings → Appearance** for System, Light or Dark. Choose a fixed app accent or use your Android wallpaper colors on Android 12 and newer. Terminal colors stay independent. See the [dark workspace](docs/workspace/welcome-dark.png) and [server metrics](docs/workspace/health-summary.png).
 
 <details>
 <summary>Screenshots from the 0.5.2 release</summary>

@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -72,7 +71,7 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
         actions = {
             if (snippets.isNotEmpty()) {
                 IconButton({ searching = !searching; if (!searching) query = "" }) {
-                    Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search,
+                    Icon(if (searching) ShellIcons.Close else ShellIcons.Search,
                         if (searching) "Close search" else "Search snippets")
                 }
                 Box {
@@ -84,11 +83,11 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                 }
             }
         },
-        floatingActionButton = { ShellFab("New snippet", Icons.Rounded.Add, { edit(null) }) },
+        floatingActionButton = { ShellFab("New snippet", ShellIcons.Add, { edit(null) }) },
         snackbarHost = { SnackbarHost(snackbars) },
     ) {
         if (snippets.isEmpty()) {
-            WorkspaceEmpty(Icons.Rounded.DataObject, "Save your first snippet",
+            WorkspaceEmpty(ShellIcons.DataObject, "Save your first snippet",
                 "Keep a command handy so you can copy it or run it from a terminal session.",
                 Modifier.align(Alignment.Center).padding(bottom = 64.dp))
         } else {
@@ -101,7 +100,7 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                 }
                 if (searching) item { SearchField(query, { query = it }, "Search snippets") }
                 if (shown.isEmpty()) item {
-                    WorkspaceEmpty(Icons.Rounded.SearchOff, "No matching snippets", "Try a different name or command.")
+                    WorkspaceEmpty(ShellIcons.SearchOff, "No matching snippets", "Try a different name or command.")
                 }
                 items(shown, key = Snippet::id) { snippet ->
                     SurfaceCard {
@@ -109,20 +108,25 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                             Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
                         ) {
-                            IconTile(Icons.Rounded.DataObject, ShellColors.Lilac, 39.dp)
+                            IconTile(ShellIcons.DataObject, ShellColors.Lilac, 39.dp)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(snippet.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if(snippet.favorite||snippet.tags.isNotBlank()||snippet.folder.isNotBlank()) Text((if(snippet.favorite)"★ " else "")+snippet.folder+" "+snippet.tags,style=MaterialTheme.typography.labelSmall)
+                                if (snippet.favorite || snippet.tags.isNotBlank() || snippet.folder.isNotBlank()) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        if (snippet.favorite) Icon(ShellIcons.Star, "Favorite", Modifier.size(16.dp), tint = ShellColors.Amber)
+                                        Text((snippet.folder + " " + snippet.tags).trim(), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
                                 Text(snippet.command, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
                                     color = ShellColors.TextLo, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             IconButton({
                                 clipboard.setPrimaryClip(ClipData.newPlainText(snippet.title, snippet.command))
                                 scope.launch { snackbars.showSnackbar("Command copied.") }
-                            }) { Icon(Icons.Rounded.ContentCopy, "Copy ${snippet.title}") }
+                            }) { Icon(ShellIcons.ContentCopy, "Copy ${snippet.title}") }
                             var menu by remember { mutableStateOf(false) }
                             Box {
-                                IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Options for ${snippet.title}") }
+                                IconButton({ menu = true }) { Icon(ShellIcons.MoreVert, "Options for ${snippet.title}") }
                                 DropdownMenu(menu, { menu = false }) {
                                     DropdownMenuItem({ Text("Edit") }, { menu = false; edit(snippet) })
                                     DropdownMenuItem({ Text("Delete", color = ShellColors.Danger) }, { menu = false; deleting = snippet })
@@ -199,7 +203,7 @@ fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     ScreenScaffold("Known hosts", compact = true, navigationIcon = { WorkspaceBack(onBack) }, snackbarHost = { SnackbarHost(snackbars) }) {
         if (known.isEmpty()) {
-            WorkspaceEmpty(Icons.Rounded.Fingerprint, "No trusted fingerprints",
+            WorkspaceEmpty(ShellIcons.Fingerprint, "No trusted fingerprints",
                 "Fingerprints appear here after you verify a server for the first time.", Modifier.align(Alignment.Center))
         } else {
             LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = LocalDockInset.current + 20.dp),
@@ -208,7 +212,7 @@ fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
                     SurfaceCard {
                         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            IconTile(Icons.Rounded.Fingerprint, ShellColors.Accent, 40.dp)
+                            IconTile(ShellIcons.Fingerprint, ShellColors.Accent, 40.dp)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(host.endpoint, style = MaterialTheme.typography.titleMedium)
                                 SelectionContainer {
@@ -216,7 +220,7 @@ fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
                                 }
                             }
-                            IconButton({ forgetting = host }) { Icon(Icons.Rounded.DeleteOutline, "Forget ${host.endpoint}") }
+                            IconButton({ forgetting = host }) { Icon(ShellIcons.DeleteOutline, "Forget ${host.endpoint}") }
                         }
                     }
                 }
@@ -249,13 +253,13 @@ fun RecentActivityScreen(hosts: List<Host>, onConnect: (String) -> Unit, onBack:
     }
     ScreenScaffold("Recent activity", compact = true, navigationIcon = { WorkspaceBack(onBack) }) {
         if (recent.isEmpty()) {
-            WorkspaceEmpty(Icons.Rounded.History, "No connections yet",
+            WorkspaceEmpty(ShellIcons.History, "No connections yet",
                 "Your saved hosts will appear here after you connect.", Modifier.align(Alignment.Center))
         } else {
             LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = LocalDockInset.current + 20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(recent, key = Host::id) { host ->
-                    WorkspaceRow(host.label, "Last connected ${host.lastConnected}", Icons.Rounded.History) { onConnect(host.id) }
+                    WorkspaceRow(host.label, "Last connected ${host.lastConnected}", ShellIcons.History) { onConnect(host.id) }
                 }
             }
         }

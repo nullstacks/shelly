@@ -9,8 +9,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,22 +48,23 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                 WorkspaceTitle("Settings", mark = true, horizontalPadding = 0.dp)
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                AccentPicker(AppAccent.from(settings.accent)) { accent ->
-                    update { it.copy(accent = accent.name) }
-                }
+                AppearancePicker(settings,
+                    onTheme = { mode -> update { it.copy(appearance = mode) } },
+                    onAccent = { accent -> update { it.copy(accent = accent.name) } },
+                )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 WorkspaceRow(
                     "Terminal appearance", "${terminalPalette(settings.scheme).label} · ${terminalFont(settings.fontId).label}",
-                    Icons.Rounded.Palette, tint = ShellColors.Sky, onClick = onAppearance,
+                    ShellIcons.Palette, tint = ShellColors.Sky, onClick = onAppearance,
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                WorkspaceRow("AI Assistant", aiStatus, Icons.Rounded.AutoAwesome, tint = ShellColors.Lilac,
+                WorkspaceRow("AI Assistant", aiStatus, ShellIcons.AutoAwesome, tint = ShellColors.Lilac,
                     onClick = onAssistant)
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                WorkspaceRow("Backup & restore","Encrypted archives and recovery",Icons.Rounded.Backup,tint=ShellColors.Amber,onClick=onBackup)
+                WorkspaceRow("Backup & restore","Encrypted archives and recovery",ShellIcons.Backup,tint=ShellColors.Amber,onClick=onBackup)
             }
             item {
                 Group("Security") {
@@ -77,19 +76,19 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                                 if (success) update { it.copy(biometric = true) } else error = message
                             }
                         },
-                        icon = Icons.Rounded.Fingerprint,
+                        icon = ShellIcons.Fingerprint,
                     )
                     SettingDivider()
                     SwitchRow(
                         "Command history", "Save commands you run, encrypted on this device", settings.recordHistory,
                         { enabled -> update { it.copy(recordHistory = enabled) } },
-                        icon = Icons.Rounded.History,
+                        icon = ShellIcons.History,
                     )
                     SettingDivider()
                     SwitchRow(
                         "Strict host key checking", "Block connections if the server key changes", settings.strictHostKeys,
                         { enabled -> update { it.copy(strictHostKeys = enabled) } },
-                        icon = Icons.Rounded.GppGood,
+                        icon = ShellIcons.GppGood,
                     )
                 }
             }
@@ -99,19 +98,19 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                         "Background sessions", "Stay connected after you leave Shelly, with a notification",
                         settings.backgroundSessions,
                         { enabled -> update { it.copy(backgroundSessions = enabled) } },
-                        icon = Icons.Rounded.Layers,
+                        icon = ShellIcons.Layers,
                     )
                     SettingDivider()
                     SwitchRow(
                         "Keep screen on", "While a session is open", settings.keepAwake,
                         { enabled -> update { it.copy(keepAwake = enabled) } },
-                        icon = Icons.Rounded.LightMode,
+                        icon = ShellIcons.LightMode,
                     )
                     SettingDivider()
                     SwitchRow(
                         "Haptic feedback", "Vibrate on terminal shortcut taps", settings.haptics,
                         { enabled -> update { it.copy(haptics = enabled) } },
-                        icon = Icons.Rounded.Vibration,
+                        icon = ShellIcons.Vibration,
                     )
                 }
             }
@@ -157,26 +156,66 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
 private fun SettingDivider() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = CardBorder)
 
 @Composable
-private fun AccentPicker(current: AppAccent, onSelect: (AppAccent) -> Unit) {
+@OptIn(ExperimentalLayoutApi::class)
+private fun AppearancePicker(settings: AppSettings, onTheme: (String) -> Unit, onAccent: (AppAccent) -> Unit) {
+    val palette = ShellColors
+    val wallpaper = wallpaperScheme(palette.dark)
+    val current = AppAccent.from(settings.accent).let {
+        if (it == AppAccent.Wallpaper && wallpaper == null) AppAccent.Violet else it
+    }
     SurfaceCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("App accent", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text(current.name, color = current.color, style = MaterialTheme.typography.labelLarge)
+            Text("Appearance", style = MaterialTheme.typography.titleMedium)
+            BoxWithConstraints {
+                val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                val large = maxWidth < 276.dp * scale
+                FlowRow(
+                    Modifier.fillMaxWidth().background(palette.Ink, ControlShape).padding(4.dp).selectableGroup(),
+                    maxItemsInEachRow = if (maxWidth < 192.dp * scale) 1 else 3,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    for ((label, icon) in listOf("System" to ShellIcons.System, "Light" to ShellIcons.LightMode, "Dark" to ShellIcons.Moon)) {
+                        val active = label == settings.appearance
+                        val tint = if (active) palette.Accent else palette.TextLo
+                        val item = Modifier.weight(1f).heightIn(min = 48.dp).clip(MaterialTheme.shapes.extraSmall)
+                            .background(if (active) palette.AccentSurface else androidx.compose.ui.graphics.Color.Transparent)
+                            .selectable(active, role = Role.RadioButton) { onTheme(label) }
+                        Row(item, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            if (!large) {
+                                Icon(icon, null, Modifier.size(16.dp), tint)
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Text(label, color = tint, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
             }
-            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween) {
-                AppAccent.entries.forEach { accent ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("App accent", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text(current.name, color = palette.Accent, style = MaterialTheme.typography.labelLarge)
+            }
+            val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
+            FlowRow(
+                Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween,
+                maxItemsInEachRow = if (narrow && wallpaper != null) 3 else 6,
+            ) {
+                val options = AppAccent.entries.filter { it != AppAccent.Wallpaper || wallpaper != null }
+                for (accent in options) {
                     val selected = accent == current
+                    val color = if (accent == AppAccent.Wallpaper) wallpaper!!.primary
+                        else if (palette.dark) accent.color else accent.light
                     Box(
                         Modifier.size(48.dp).clip(CircleShape)
                             .semantics { contentDescription = accent.name }
-                            .selectable(selected, role = Role.RadioButton) { onSelect(accent) }
+                            .selectable(selected, role = Role.RadioButton) { onAccent(accent) }
                             .padding(2.dp)
-                            .then(if (selected) Modifier.border(2.dp, accent.color, CircleShape) else Modifier)
-                            .padding(5.dp).background(accent.color, CircleShape),
+                            .then(if (selected) Modifier.border(2.dp, color, CircleShape) else Modifier)
+                            .padding(5.dp).background(color, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = ShellColors.Ink)
+                        if (selected || accent == AppAccent.Wallpaper)
+                            Icon(if (selected) ShellIcons.Check else ShellIcons.Wallpaper, null,
+                                Modifier.size(20.dp), tint = palette.Ink)
                     }
                 }
             }

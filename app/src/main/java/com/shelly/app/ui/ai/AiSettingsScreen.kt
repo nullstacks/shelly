@@ -7,8 +7,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -97,10 +95,10 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                         key = null
                         fetched = null
                     } catch (e: AiError) { failure = e.message }
-                }, icon = Icons.Rounded.AutoAwesome)
+                }, icon = ShellIcons.AutoAwesome)
             }
             if (!saved.enabled) {
-                WorkspaceEmpty(Icons.Rounded.PrivacyTip, "AI is off",
+                WorkspaceEmpty(ShellIcons.PrivacyTip, "AI is off",
                     "No requests will be sent. Your provider settings stay on this device.")
                 if (vm.hasKey) OutlinedButton({
                     try { vm.save(saved, "") } catch (e: AiError) { failure = e.message }
@@ -117,17 +115,17 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                     draft = draft.copy(endpoint = it, model = "")
                     notice = null
                 }
-            }, "API base URL", enabled = !busy, leadingIcon = Icons.Rounded.Link,
+            }, "API base URL", enabled = !busy, leadingIcon = ShellIcons.Link,
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
                 supportingText = "HTTPS or localhost. The /v1 suffix is optional.")
             ShellTextField(key.orEmpty(), { key = it; notice = null },
                 if (storedKey) "API key saved · type to replace" else "API key (optional)",
-                enabled = !busy, leadingIcon = Icons.Rounded.Key,
+                enabled = !busy, leadingIcon = ShellIcons.Key,
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
                 visualTransformation = PasswordVisualTransformation(),
                 trailingIcon = {
                     if (storedKey || !key.isNullOrEmpty()) IconButton({ key = ""; notice = null }, enabled = !busy) {
-                        Icon(Icons.Rounded.DeleteOutline, "Remove API key")
+                        Icon(ShellIcons.DeleteOutline, "Remove API key")
                     }
                 },
                 supportingText = when {
@@ -135,7 +133,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                     else -> "Encrypted on this device. Changing the URL clears the key."
                 })
             ShellTextField(draft.model, { draft = draft.copy(model = it); notice = null }, "Model ID",
-                enabled = !busy, leadingIcon = Icons.Rounded.Memory,
+                enabled = !busy, leadingIcon = ShellIcons.Memory,
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii))
             if (busy) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -145,7 +143,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton({ probe(false) }) {
-                        Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
+                        Icon(ShellIcons.Refresh, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Fetch models")
                     }
@@ -163,7 +161,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                 SwitchRow("Show Run button",
                     "Run sends a single line and presses Enter immediately. Check the command and active prompt first.",
                     draft.showRun, { draft = draft.copy(showRun = it) }, enabled = !busy,
-                    icon = Icons.Rounded.PlayArrow)
+                    icon = ShellIcons.PlayArrow)
             }
             OutlinedTextField(
                 draft.instructions, { draft = draft.copy(instructions = it.take(4000)) },
@@ -192,7 +190,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                         DropdownMenuItem(
                             text = { Text(model, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                             onClick = { draft = draft.copy(model = model); fetched = null; notice = null },
-                            trailingIcon = { if (model == draft.model) Icon(Icons.Rounded.Check, "Selected") },
+                            trailingIcon = { if (model == draft.model) Icon(ShellIcons.Check, "Selected") },
                         )
                     }
                 }

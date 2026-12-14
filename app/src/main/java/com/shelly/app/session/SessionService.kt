@@ -93,7 +93,7 @@ class SessionService : Service() {
         val immutable = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val title = if (labels.size == 1) "Connected to ${labels.first()}" else "${labels.size} SSH sessions open"
         return NotificationCompat.Builder(this, ChannelId)
-            .setSmallIcon(R.drawable.ic_nav_connections)
+            .setSmallIcon(R.drawable.ic_nav_sessions)
             .setContentTitle(title)
             .setContentText(if (labels.size == 1) "Tap to return to the terminal." else labels.joinToString(", "))
             .setContentIntent(PendingIntent.getActivity(this, 0, open, immutable))

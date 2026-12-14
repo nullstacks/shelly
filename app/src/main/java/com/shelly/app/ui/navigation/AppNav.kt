@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -87,12 +88,12 @@ private const val WideBreakpointDp = 600
 private const val FilesRoute = "sftp"
 private const val HistoryRoute = "history?host={host}"
 
-internal enum class Tab(val route: String, val label: String, val icon: Int) {
-    Connections("connections","Home",R.drawable.ic_nav_connections),
-    Sessions("sessions","Sessions",R.drawable.ic_nav_sessions),
-    MonitorTab("monitor","Monitor",R.drawable.ic_nav_monitor),
-    Library("library","Library",R.drawable.ic_nav_library),
-    Settings("settings", "Settings", R.drawable.ic_nav_settings),
+internal enum class Tab(val route: String, val label: String, val icon: Int, val activeIcon: Int) {
+    Connections("connections","Home",R.drawable.ic_nav_connections, R.drawable.ic_nav_connections_active),
+    Sessions("sessions","Sessions",R.drawable.ic_nav_sessions, R.drawable.ic_nav_sessions_active),
+    MonitorTab("monitor","Monitor",R.drawable.ic_nav_monitor, R.drawable.ic_nav_monitor_active),
+    Library("library","Library",R.drawable.ic_nav_library, R.drawable.ic_nav_library_active),
+    Settings("settings", "Settings", R.drawable.ic_nav_settings, R.drawable.ic_nav_settings_active),
 }
 
 private fun tabFor(route: String?): Tab? = when (route) {
@@ -382,17 +383,17 @@ internal fun ShellDock(current: Tab, sessions: Int, wide: Boolean, select: (Tab)
     } else {
         Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, ShellColors.Ink.copy(alpha=.88f), ShellColors.Ink)))
-            .padding(horizontal = 12.dp, vertical = 9.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     }
     Box(insets.then(if (wide) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()), contentAlignment = Alignment.Center) {
         Surface(
-            shape = RoundedCornerShape(32.dp), color = ShellColors.Surface,
+            shape = RoundedCornerShape(36.dp), color = ShellColors.Surface,
             border = BorderStroke(1.dp, ShellColors.Outline), shadowElevation = 0.dp,
         ) {
-            val group = Modifier.selectableGroup().padding(6.dp)
+            val group = Modifier.selectableGroup().padding(4.dp)
             if (wide) {
                 Column(
-                    group.width(100.dp).verticalScroll(rememberScrollState()),
+                    group.width(88.dp).verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     BrandMark(Modifier.padding(vertical = 10.dp), size = 36.dp)
@@ -401,9 +402,18 @@ internal fun ShellDock(current: Tab, sessions: Int, wide: Boolean, select: (Tab)
                     }
                 }
             } else {
-                Row(group.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Tab.entries.forEach { tab ->
-                        DockItem(tab, current, sessions, Modifier.weight(1f), select)
+                BoxWithConstraints(group.fillMaxWidth()) {
+                    // Reflow before the longer labels are cut off at accessibility font sizes.
+                    val columns = if (maxWidth < 262.dp * LocalDensity.current.fontScale) 3 else 5
+                    Column {
+                        for (tabs in Tab.entries.chunked(columns)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                for (tab in tabs) {
+                                    val weight = if (columns == 3 && tab == Tab.Connections) .78f else 1f
+                                    DockItem(tab, current, sessions, Modifier.weight(weight), select)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -415,26 +425,28 @@ internal fun ShellDock(current: Tab, sessions: Int, wide: Boolean, select: (Tab)
 private fun DockItem(tab: Tab, current: Tab, sessions: Int, modifier: Modifier, select: (Tab) -> Unit) {
     val selected = tab == current
     val background by animateColorAsState(
-        if (selected) ShellColors.AccentSurface else Color.Transparent, tween(130, easing = EaseOut), label = "Tab surface",
+        if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, tween(130, easing = EaseOut), label = "Tab surface",
     )
     val tint = if (selected) ShellColors.Accent else ShellColors.TextLo
     Column(
-        modifier.clip(RoundedCornerShape(24.dp)).background(background)
+        modifier.clip(RoundedCornerShape(28.dp))
             .selectable(selected, role = Role.Tab, onClick = { select(tab) })
-            .heightIn(min = 54.dp).padding(vertical = 6.dp),
+            .heightIn(min = 60.dp).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         BadgedBox(badge = {
             if (tab == Tab.Sessions && sessions > 0) {
-                Badge(Modifier.offset(x = 6.dp).semantics { contentDescription = if (sessions == 1) "1 open session" else "$sessions open sessions" },
+                Badge(Modifier.offset(x = (-4).dp, y = 3.dp).semantics { contentDescription = if (sessions == 1) "1 open session" else "$sessions open sessions" },
                     containerColor = ShellColors.Accent, contentColor = ShellColors.Ink) { Text(sessions.toString()) }
             }
         }) {
-            Icon(painterResource(tab.icon), null, Modifier.size(22.dp), tint = tint)
+            Box(Modifier.size(52.dp, 30.dp).background(background, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(painterResource(if (selected) tab.activeIcon else tab.icon), null, Modifier.size(23.dp), tint = tint)
+            }
         }
         Text(tab.label, color = tint, style = MaterialTheme.typography.labelSmall,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }

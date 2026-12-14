@@ -32,12 +32,12 @@ import java.util.UUID
 
 private data class Prompt(val label: String, val icon: ImageVector, val prefix: String)
 private val prompts = listOf(
-    Prompt("Get a command", Icons.Rounded.Terminal, "Give me a shell command to "),
-    Prompt("Explain command", Icons.Rounded.School, "Explain this command and its flags:\n"),
-    Prompt("Fix an error", Icons.Rounded.BugReport, "Help me diagnose this error:\n"),
-    Prompt("Analyze output", Icons.Rounded.Analytics, "What does this terminal output mean?\n"),
-    Prompt("Write a script", Icons.Rounded.DataObject, "Write a shell script to "),
-    Prompt("Improve command", Icons.Rounded.AutoFixHigh, "Suggest a simpler or safer version of this command:\n"),
+    Prompt("Get a command", ShellIcons.Terminal, "Give me a shell command to "),
+    Prompt("Explain command", ShellIcons.School, "Explain this command and its flags:\n"),
+    Prompt("Fix an error", ShellIcons.BugReport, "Help me diagnose this error:\n"),
+    Prompt("Analyze output", ShellIcons.Analytics, "What does this terminal output mean?\n"),
+    Prompt("Write a script", ShellIcons.DataObject, "Write a shell script to "),
+    Prompt("Improve command", ShellIcons.AutoFixHigh, "Suggest a simpler or safer version of this command:\n"),
 )
 
 @Composable
@@ -46,7 +46,7 @@ internal fun LibraryAssistant(vm: AssistantViewModel, onSettings: () -> Unit, on
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
             WorkspaceBack(onBack)
             AssistantHeading(vm.forHost(vm.monitorHost).let{it.model+" · "+it.endpoint})
-            IconButton(onSettings) { Icon(Icons.Rounded.Tune, "Assistant settings") }
+            IconButton(onSettings) { Icon(ShellIcons.Tune, "Assistant settings") }
         }
         HorizontalDivider(color = CardBorder)
         ConstrainedContent {
@@ -81,14 +81,14 @@ internal fun TerminalAssistant(
                 .size(36.dp, 4.dp).background(ShellColors.Outline, CircleShape))
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).heightIn(min = 60.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.AutoAwesome, null, tint = ShellColors.Accent)
+                Icon(ShellIcons.AutoAwesome, null, tint = ShellColors.Accent)
                 Spacer(Modifier.width(12.dp))
                 AssistantHeading("$host · $model")
                 IconButton({ expanded = !expanded }) {
-                    Icon(if (expanded) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                    Icon(if (expanded) ShellIcons.FullscreenExit else ShellIcons.Fullscreen,
                         if (expanded) "Collapse assistant" else "Expand assistant")
                 }
-                IconButton(onClose) { Icon(Icons.Rounded.Close, "Close assistant") }
+                IconButton(onClose) { Icon(ShellIcons.Close, "Close assistant") }
             }
             HorizontalDivider(color = CardBorder)
             Chat(chat, host, readOutput, insert, onRun, outputReview)
@@ -123,7 +123,7 @@ internal fun Chat(
                 Text("Review output", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 if (chat.attachment.isNotEmpty()) {
                     IconButton({ chat.attachment = ""; dismiss() }) {
-                        Icon(Icons.Rounded.DeleteOutline, "Remove attachment", tint = ShellColors.Danger)
+                        Icon(ShellIcons.DeleteOutline, "Remove attachment", tint = ShellColors.Danger)
                     }
                 }
             }
@@ -178,7 +178,7 @@ internal fun Chat(
                         chat.error?.let { StatusBanner(it, failed = true) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             TextButton(chat::retry) {
-                                Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
+                                Icon(ShellIcons.Refresh, null, Modifier.size(18.dp))
                                 Text(if (turn.complete) " Regenerate" else " Retry")
                             }
                             TextButton({ clear = true }) { Text("Clear chat") }
@@ -190,19 +190,19 @@ internal fun Chat(
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 10.dp)) {
             if (chat.attachment.isNotEmpty()) {
                 InputChip(selected = true, onClick = { preview = chat.attachment },
-                    label = { Text("Review attached output") }, leadingIcon = { Icon(Icons.Rounded.AttachFile, null) })
+                    label = { Text("Review attached output") }, leadingIcon = { Icon(ShellIcons.AttachFile, null) })
             }
             if(masked(chat.draft)!=chat.draft) TextButton({chat.draft=masked(chat.draft)}){Text("Mask possible secrets")}
             OutlinedTextField(chat.draft, { chat.touched();chat.draft = it.take(16000) },
                 modifier = Modifier.fillMaxWidth(), shape = CardShape, maxLines = 5,
                 placeholder = { Text("Ask a question…", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = if (readOutput == null) null else ({
-                    IconButton({ showAttach = true }) { Icon(Icons.Rounded.Add, "Attach terminal output") }
+                    IconButton({ showAttach = true }) { Icon(ShellIcons.Add, "Attach terminal output") }
                 }),
                 trailingIcon = {
                     if (chat.busy) FilledTonalIconButton(chat::stop) { Icon(Icons.Rounded.Stop, "Stop response") }
                     else FilledIconButton({ focus.clearFocus(); chat.send() }, enabled = chat.draft.isNotBlank()) {
-                        Icon(Icons.Rounded.ArrowUpward, "Send question")
+                        Icon(ShellIcons.ArrowUpward, "Send question")
                     }
                 })
         }
@@ -220,7 +220,7 @@ internal fun Chat(
                 for (selected in listOf(true, false)) {
                     DropdownMenuItem(
                         text = { Text(if (selected) "Selected text" else "Visible output") },
-                        leadingIcon = { Icon(if (selected) Icons.Rounded.TextFields else Icons.Rounded.Terminal, null) },
+                        leadingIcon = { Icon(if (selected) ShellIcons.TextFields else ShellIcons.Terminal, null) },
                         onClick = {
                             showAttach = false
                             readOutput(selected) { text ->
@@ -258,7 +258,7 @@ private fun Suggestions(onPick: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Spacer(Modifier.height(4.dp))
         Box(Modifier.size(56.dp).background(ShellColors.AccentSurface, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(28.dp), tint = ShellColors.Accent)
+            Icon(ShellIcons.AutoAwesome, null, Modifier.size(28.dp), tint = ShellColors.Accent)
         }
         Text("How can I help?", style = MaterialTheme.typography.headlineSmall)
         prompts.chunked(2).forEach { pair ->
@@ -266,8 +266,12 @@ private fun Suggestions(onPick: (String) -> Unit) {
                 pair.forEach { prompt ->
                     Surface({ onPick(prompt.prefix) }, Modifier.weight(1f).fillMaxHeight(), shape = ControlShape,
                         color = ShellColors.Surface) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(prompt.icon, null, Modifier.size(21.dp), tint = ShellColors.Accent)
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            IconTile(prompt.icon, when (prompt.icon) {
+                                ShellIcons.Terminal, ShellIcons.Analytics -> ShellColors.Online
+                                ShellIcons.School, ShellIcons.DataObject -> ShellColors.Sky
+                                else -> ShellColors.Accent
+                            }, 36.dp)
                             Text(prompt.label, style = MaterialTheme.typography.titleSmall)
                         }
                     }

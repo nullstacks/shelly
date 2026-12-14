@@ -1,5 +1,6 @@
 package com.shelly.app.ui.terminal
 
+import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,26 +10,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.SelectAll
-import androidx.compose.material.icons.rounded.DataObject
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.FormatSize
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.KeyboardHide
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -67,22 +55,22 @@ internal fun TerminalActions(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.MoreVert, "Terminal actions") }
+        IconButton(onClick = { expanded = true }) { Icon(ShellIcons.MoreVert, "Terminal actions") }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             Row(
                 Modifier.padding(start = 12.dp, end = 4.dp).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.FormatSize, null, tint = ShellColors.TextLo)
+                Icon(ShellIcons.FormatSize, null, tint = ShellColors.TextLo)
                 Text("Text size", Modifier.padding(start = 12.dp).weight(1f, fill = false).widthIn(min = 80.dp),
                     style = MaterialTheme.typography.bodyLarge)
                 IconButton({ onFontSize((fontSize - 1).coerceAtLeast(MinTerminalFont)) }, enabled = fontSize > MinTerminalFont) {
-                    Icon(Icons.Rounded.Remove, "Smaller text")
+                    Icon(ShellIcons.Remove, "Smaller text")
                 }
                 Text(fontSize.toInt().toString(), Modifier.widthIn(min = 22.dp), textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono))
                 IconButton({ onFontSize((fontSize + 1).coerceAtMost(MaxTerminalFont)) }, enabled = fontSize < MaxTerminalFont) {
-                    Icon(Icons.Rounded.Add, "Larger text")
+                    Icon(ShellIcons.Add, "Larger text")
                 }
             }
             HorizontalDivider(color = CardBorder)
@@ -90,24 +78,24 @@ internal fun TerminalActions(
             DropdownMenuItem({Text("Select last output")},{expanded=false;onLast()})
             DropdownMenuItem(
                 text = { Text("Select visible text") },
-                leadingIcon = { Icon(Icons.Rounded.SelectAll, null) },
+                leadingIcon = { Icon(ShellIcons.SelectAll, null) },
                 onClick = { expanded = false; onSelect() },
             )
             DropdownMenuItem(
                 text = { Text("Paste from clipboard") },
-                leadingIcon = { Icon(Icons.Rounded.ContentPaste, null) },
+                leadingIcon = { Icon(ShellIcons.ContentPaste, null) },
                 enabled = connected,
                 onClick = { expanded = false; onPaste() },
             )
             DropdownMenuItem(
                 text = { Text("Browse files") },
-                leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
+                leadingIcon = { Icon(ShellIcons.FolderOpen, null) },
                 onClick = { expanded = false; onFiles() },
             )
             if (hasSnippets) {
                 DropdownMenuItem(
                     text = { Text("Run a snippet") },
-                    leadingIcon = { Icon(Icons.Rounded.DataObject, null) },
+                    leadingIcon = { Icon(ShellIcons.DataObject, null) },
                     enabled = connected,
                     onClick = { expanded = false; onSnippets() },
                 )
@@ -115,14 +103,14 @@ internal fun TerminalActions(
             if (hasHistory) {
                 DropdownMenuItem(
                     text = { Text("Run from history") },
-                    leadingIcon = { Icon(Icons.Rounded.History, null) },
+                    leadingIcon = { Icon(ShellIcons.History, null) },
                     enabled = connected,
                     onClick = { expanded = false; onHistory() },
                 )
             }
             DropdownMenuItem(
                 text = { Text(if (shortcutsVisible) "Hide shortcut keys" else "Show shortcut keys") },
-                leadingIcon = { Icon(Icons.Rounded.MoreHoriz, null) },
+                leadingIcon = { Icon(ShellIcons.MoreHoriz, null) },
                 onClick = { expanded = false; onToggleShortcuts() },
             )
             if (!shortcutsVisible) {
@@ -135,7 +123,7 @@ internal fun TerminalActions(
             HorizontalDivider(color = CardBorder)
             DropdownMenuItem(
                 text = { Text("Close session", color = ShellColors.Danger) },
-                leadingIcon = { Icon(Icons.Rounded.Close, null, tint = ShellColors.Danger) },
+                leadingIcon = { Icon(ShellIcons.Close, null, tint = ShellColors.Danger) },
                 onClick = { expanded = false; onClose() },
             )
         }
@@ -161,7 +149,7 @@ internal fun TerminalKeyBar(selected: String, imeVisible: Boolean, onKeyboard: (
                     Text("Alt", Modifier.semantics { contentDescription = "More keys, Alt armed" }, color = ShellColors.Accent,
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
                 } else {
-                    Icon(Icons.Rounded.MoreHoriz, "More keys", tint = ShellColors.TextLo)
+                    Icon(ShellIcons.MoreHoriz, "More keys", tint = ShellColors.TextLo)
                 }
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -205,17 +193,29 @@ private fun TerminalKey(label: String, selected: Boolean, onClick: () -> Unit) {
             .semantics { contentDescription = description }.padding(horizontal = 2.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            label, Modifier.widthIn(min = 40.dp).clip(ControlShape)
-                .background(if (selected) ShellColors.Accent else ShellColors.Raised)
-                .padding(horizontal = 6.dp, vertical = 9.dp),
-            color = if (selected) ShellColors.Ink else ShellColors.TextHi,
-            style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono), textAlign = TextAlign.Center,
-        )
+        val tint = if (selected) ShellColors.Ink else ShellColors.TextHi
+        val key = Modifier.widthIn(min = 40.dp).clip(ControlShape)
+            .background(if (selected) ShellColors.Accent else ShellColors.Raised)
+            .padding(horizontal = 6.dp, vertical = 8.dp)
+        val rotation = when (label) {
+            "←" -> -90f
+            "↑" -> 0f
+            "↓" -> 180f
+            "→" -> 90f
+            else -> null
+        }
+        if (rotation != null) {
+            Box(key, contentAlignment = Alignment.Center) {
+                Icon(ShellIcons.ArrowUpward, null, Modifier.size(18.dp).rotate(rotation), tint)
+            }
+        } else {
+            Text(label, key, color = tint, style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono),
+                textAlign = TextAlign.Center)
+        }
     }
 }
 
-private fun keyboardIcon(visible: Boolean) = if (visible) Icons.Rounded.KeyboardHide else Icons.Rounded.Keyboard
+private fun keyboardIcon(visible: Boolean) = if (visible) ShellIcons.KeyboardHide else ShellIcons.Keyboard
 private fun keyboardLabel(visible: Boolean) = if (visible) "Hide keyboard" else "Show keyboard"
 
 @Composable
@@ -251,7 +251,7 @@ internal fun <T> TerminalPicker(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(title, Modifier.weight(1f), style=MaterialTheme.typography.titleLarge)
-                        IconButton(onDismiss) { Icon(Icons.Rounded.Close, "Close picker") }
+                        IconButton(onDismiss) { Icon(ShellIcons.Close, "Close picker") }
                     }
                 SearchField(query, { query = it }, searchLabel)
                 if (results.isEmpty()) {

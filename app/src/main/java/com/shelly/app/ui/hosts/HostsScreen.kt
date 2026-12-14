@@ -13,8 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,32 +69,32 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
         } else null,
         actions = {
             if (!search && all.isNotEmpty()) IconButton({ search = true }) {
-                Icon(Icons.Rounded.Search, "Search hosts")
+                Icon(ShellIcons.Search, "Search hosts")
             }
             Box {
                 IconButton({ sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort hosts") }
                 DropdownMenu(sortMenu, { sortMenu = false }) {
                     DropdownMenuItem({ Text("Name") }, { recentFirst = false; sortMenu = false },
-                        trailingIcon = { if (!recentFirst) Icon(Icons.Rounded.Check, "Selected") })
+                        trailingIcon = { if (!recentFirst) Icon(ShellIcons.Check, "Selected") })
                     DropdownMenuItem({ Text("Last connected") }, { recentFirst = true; sortMenu = false },
-                        trailingIcon = { if (recentFirst) Icon(Icons.Rounded.Check, "Selected") })
+                        trailingIcon = { if (recentFirst) Icon(ShellIcons.Check, "Selected") })
                 }
             }
         },
         floatingActionButton = {
-            if (all.isNotEmpty()) ShellFab("New host", Icons.Rounded.Add, { onEdit(null) }, expanded = fabExpanded)
+            if (all.isNotEmpty()) ShellFab("New host", ShellIcons.Add, { onEdit(null) }, expanded = fabExpanded)
         },
     ) {
         LazyColumn(state = listState, contentPadding = PaddingValues(bottom = LocalDockInset.current + 96.dp)) {
             if (all.isEmpty()) {
                 item {
                     EmptyState(
-                        Icons.Rounded.Dns, "Add your first host",
+                        ShellIcons.Dns, "Add your first host",
                         "Save an SSH server to open a terminal or browse its files.",
                         Modifier.padding(top = 32.dp),
                     ) {
                         Spacer(Modifier.height(24.dp))
-                        PrimaryAction("New host", Icons.Rounded.Add, { onEdit(null) })
+                        PrimaryAction("New host", ShellIcons.Add, { onEdit(null) })
                     }
                 }
             } else {
@@ -151,7 +149,7 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
                 }
                 if (groups.isEmpty() && (query.isNotBlank() || filter != HostFilter.All)) {
                     item {
-                        EmptyState(Icons.Rounded.SearchOff, "No matching hosts", "Try a different search or filter.") {
+                        EmptyState(ShellIcons.SearchOff, "No matching hosts", "Try a different search or filter.") {
                             TextButton({ closeSearch(); vm.filter.value = HostFilter.All }) { Text("Show all hosts") }
                         }
                     }
@@ -204,28 +202,28 @@ private fun HostCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(host.label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (host.favorite) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(15.dp), tint = ShellColors.Amber)
+                    if (host.favorite) Icon(ShellIcons.PushPin, "Pinned", Modifier.size(15.dp), tint = ShellColors.Amber)
                 }
                 Text(host.endpoint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono), color = ShellColors.TextLo,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 HostMeta(host)
             }
             Box {
-                IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
+                IconButton({ menu = true }) { Icon(ShellIcons.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
                 DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text("Connect") }, { menu = false; onConnect() }, leadingIcon = { Icon(Icons.Rounded.Terminal, null) })
+                    DropdownMenuItem({ Text("Connect") }, { menu = false; onConnect() }, leadingIcon = { Icon(ShellIcons.Terminal, null) })
                     DropdownMenuItem({ Text("Browse files") }, { menu = false; onFiles() },
-                        leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) })
+                        leadingIcon = { Icon(ShellIcons.FolderOpen, null) })
                     DropdownMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onFavorite() },
-                        leadingIcon = { Icon(if (host.favorite) Icons.Rounded.PushPin else Icons.Outlined.PushPin, null,
+                        leadingIcon = { Icon(if (host.favorite) ShellIcons.Unpin else ShellIcons.PushPin, null,
                             tint = if (host.favorite) ShellColors.Amber else LocalContentColor.current) })
                     DropdownMenuItem({ Text("Command history") }, { menu = false; onHistory() },
-                        leadingIcon = { Icon(Icons.Rounded.History, null) })
+                        leadingIcon = { Icon(ShellIcons.History, null) })
                     HorizontalDivider(color = CardBorder)
-                    DropdownMenuItem({ Text("Edit") }, { menu = false; onEdit() }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })
-                    DropdownMenuItem({ Text("Duplicate") }, { menu = false; onDuplicate() }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
+                    DropdownMenuItem({ Text("Edit") }, { menu = false; onEdit() }, leadingIcon = { Icon(ShellIcons.Edit, null) })
+                    DropdownMenuItem({ Text("Duplicate") }, { menu = false; onDuplicate() }, leadingIcon = { Icon(ShellIcons.ContentCopy, null) })
                     DropdownMenuItem({ Text("Delete", color = ShellColors.Danger) }, { menu = false; onDelete() },
-                        leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = ShellColors.Danger) })
+                        leadingIcon = { Icon(ShellIcons.Delete, null, tint = ShellColors.Danger) })
                 }
             }
         }

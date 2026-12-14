@@ -1,5 +1,6 @@
 package com.shelly.app.ui.connections
 
+import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,12 +11,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -42,17 +43,17 @@ internal fun QuickConnect(
     var pasteError by remember(input) { mutableStateOf(false) }
     val message = if (pasteError) "Copy an SSH command or host address first." else error
     Surface(
-        shape = CardShape, color = ShellColors.Surface,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), color = ShellColors.Surface,
         border = BorderStroke(1.dp, accent.copy(alpha = .22f)),
     ) {
         Column(
             Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(ShellColors.Surface, ShellColors.AccentSurface)))
-                .signalLines(accent).padding(16.dp),
+                .shellContours(accent, ShellColors.Sky).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Rounded.Bolt, null, Modifier.size(21.dp), tint = accent)
-                Text("Quick connect", style = MaterialTheme.typography.titleMedium)
+                Icon(ShellIcons.Bolt, null, Modifier.size(20.dp), tint = accent)
+                Text("Quick connect", style = MaterialTheme.typography.titleLarge)
             }
             BasicTextField(
                 value = input, onValueChange = update,
@@ -69,17 +70,22 @@ internal fun QuickConnect(
                     val border = when {
                         message != null -> ShellColors.Danger
                         focused -> accent
-                        else -> ShellColors.FieldOutline.copy(alpha = .65f)
+                        else -> ShellColors.Outline
                     }
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 56.dp).background(ShellColors.Ink, ControlShape)
                             .border(1.dp, border, ControlShape).padding(start = 14.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Rounded.Terminal, null, Modifier.size(21.dp), tint = accent)
+                        Icon(ShellIcons.Prompt, null, Modifier.size(24.dp), tint = accent)
                         Box(Modifier.weight(1f).padding(start = 10.dp), contentAlignment = Alignment.CenterStart) {
                             if (input.isEmpty()) Text(
-                                if (focused) "ssh user@host -p 22" else "Search hosts or enter user@host",
+                                when {
+                                    androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 ||
+                                        androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f -> "user@host"
+                                    focused -> "ssh user@host -p 22"
+                                    else -> "Find host or enter user@host"
+                                },
                                 style = MaterialTheme.typography.bodyMedium, color = ShellColors.TextLo,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
@@ -90,9 +96,9 @@ internal fun QuickConnect(
                                 val text = runCatching { clipboard.getText()?.text.orEmpty().trim() }.getOrDefault("")
                                 if (parseSshTarget(text) != null && text.none { it.isISOControl() }) update(text)
                                 else pasteError = true
-                            }) { Icon(Icons.Rounded.ContentPaste, "Paste SSH address", Modifier.size(20.dp), tint = ShellColors.TextLo) }
+                            }) { Icon(ShellIcons.ContentPaste, "Paste SSH address", Modifier.size(20.dp), tint = ShellColors.TextLo) }
                         } else {
-                            IconButton({ update("") }) { Icon(Icons.Rounded.Close, "Clear connection input", Modifier.size(18.dp)) }
+                            IconButton({ update("") }) { Icon(ShellIcons.Close, "Clear connection input", Modifier.size(18.dp)) }
                             FilledIconButton(connect, enabled = input.isNotBlank(), shape = CircleShape) {
                                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, action, Modifier.size(22.dp))
                             }
@@ -106,22 +112,22 @@ internal fun QuickConnect(
     }
 }
 
-/** Static vector lines on the right of the header, cached until its size or tint changes. */
-private fun Modifier.signalLines(accent: Color) = drawWithCache {
-    val width = minOf(size.width * .55f, 260.dp.toPx())
-    val start = size.width - width
-    val height = 64.dp.toPx()
-    val paths = (0..19).map { index ->
-        val t = index / 19f
+/** The shell motif is decorative and cached. Keep it away from the text and touch targets. */
+private fun Modifier.shellContours(accent: Color, sky: Color) = drawWithCache {
+    val radius = minOf(size.width * .25f, 100.dp.toPx())
+    val pivot = Offset(size.width - radius * .55f, radius * .74f)
+    val paths = (0..26).map { i ->
+        val t = i / 26f
+        val r = radius * (.38f + .92f * t)
+        val shift = Offset(-radius * t * .38f, radius * .24f * t)
         Path().apply {
-            moveTo(start, height * (.62f + t * .32f))
-            cubicTo(start + width * .43f, height * (1.4f - t),
-                start + width * .48f, height * (-.92f + t * 1.65f), size.width, height * (.36f + t * .6f))
+            addOval(androidx.compose.ui.geometry.Rect(pivot + shift, r))
         }
     }
     val brush = Brush.horizontalGradient(
-        listOf(Color.Transparent, accent.copy(alpha = .28f), accent.copy(alpha = .7f)), start, size.width,
+        listOf(Color.Transparent, accent.copy(alpha = .42f), sky.copy(alpha = .88f)),
+        size.width - radius * 2.1f, size.width,
     )
-    val stroke = Stroke(width = .85.dp.toPx())
+    val stroke = Stroke(width = 1.dp.toPx())
     onDrawBehind { paths.forEach { drawPath(it, brush, style = stroke) } }
 }

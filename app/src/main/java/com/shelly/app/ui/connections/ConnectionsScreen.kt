@@ -9,9 +9,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -22,13 +19,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.shelly.app.R
 import com.shelly.app.data.Host
 import com.shelly.app.data.SshTarget
 import com.shelly.app.data.parseSshTarget
@@ -139,15 +134,20 @@ fun ConnectionsScreen(
             if (query.isNotEmpty()) {
                 hostRows("Saved matches", matches)
                 if (matches.isEmpty() && target != null) item(span = { GridItemSpan(maxLineSpan) }) {
-                    WorkspaceRow("Set up host", target.displayName(), Icons.Rounded.Add, onClick = { configureTarget(target) })
+                    WorkspaceRow("Set up host", target.displayName(), ShellIcons.Add, onClick = { configureTarget(target) })
                 }
             } else {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Shortcut("Hosts", Icons.Rounded.Dns, ShellColors.Sky, onHosts)
-                        Shortcut("Files", Icons.Rounded.FolderOpen, ShellColors.Amber) { onFiles(null) }
-                        Shortcut("Snippets", Icons.Rounded.DataObject, ShellColors.Lilac, onSnippets)
-                        Shortcut("History", Icons.Rounded.History, ShellColors.Online, onHistory)
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.3f) 2 else 4,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Shortcut("Hosts", ShellIcons.Dns, ShellColors.Sky, onHosts)
+                        Shortcut("Files", ShellIcons.FolderOpen, ShellColors.Amber) { onFiles(null) }
+                        Shortcut("Snippets", ShellIcons.DataObject, ShellColors.Lilac, onSnippets)
+                        Shortcut("History", ShellIcons.History, ShellColors.Online, onHistory)
                     }
                 }
                 if (tabs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -208,7 +208,7 @@ private fun FileSessionCard(host: Host, browser: SftpViewModel, resume: () -> Un
         border = BorderStroke(1.dp, CardBorder)) {
         Row(Modifier.heightIn(min = 68.dp).padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            IconTile(if (preview != null) Icons.Rounded.Description else Icons.Rounded.FolderOpen, ShellColors.Amber, 38.dp)
+            IconTile(if (preview != null) ShellIcons.Description else ShellIcons.FolderOpen, ShellColors.Amber, 38.dp)
             Column(Modifier.weight(1f)) {
                 Text(preview?.file?.name ?: host.label, style = MaterialTheme.typography.titleSmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -221,7 +221,7 @@ private fun FileSessionCard(host: Host, browser: SftpViewModel, resume: () -> Un
                     color = if (dirty) ShellColors.Amber else ShellColors.TextLo)
             }
             IconButton({ if (dirty) confirm = true else close() }, enabled = !busy) {
-                Icon(Icons.Rounded.Close, "Close files for " + host.label)
+                Icon(ShellIcons.Close, "Close files for " + host.label)
             }
         }
     }
@@ -253,14 +253,14 @@ private fun ConnectionHeading(onNew: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp)) {
         val compact = maxWidth < 302.dp * LocalDensity.current.fontScale
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BrandMark(size = 36.dp)
+            BrandMark(size = 40.dp)
             Spacer(Modifier.width(10.dp))
             Text("Shelly", Modifier.weight(1f).semantics { heading() },
                 style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
             if (compact) {
-                FilledIconButton(onNew) { Icon(Icons.Rounded.Add, "New host") }
+                FilledIconButton(onNew) { Icon(ShellIcons.Add, "New host") }
             } else {
-                PrimaryAction("New host", Icons.Rounded.Add, onNew)
+                PrimaryAction("New host", ShellIcons.Add, onNew)
             }
         }
     }
@@ -272,12 +272,12 @@ private fun RowScope.Shortcut(label: String, icon: ImageVector, color: Color, ac
     Column(
         Modifier.weight(1f).pressFeedback(interaction).clip(ControlShape)
             .clickable(interactionSource = interaction, indication = ripple(), onClick = action).padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(46.dp).background(color.copy(alpha = .13f), ControlShape), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(23.dp), tint = color)
+        Box(Modifier.size(52.dp).background(color.copy(alpha = .13f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(25.dp), tint = color)
         }
-        Text(label, style = MaterialTheme.typography.labelMedium, color = ShellColors.TextHi)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextHi, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -289,10 +289,10 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
         border = BorderStroke(1.dp, CardBorder),
     ) {
         Row(
-            Modifier.heightIn(min = 72.dp).padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            Modifier.heightIn(min = 76.dp).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OsAvatar(host.os, 42.dp, host.online)
+            OsAvatar(host.os, 44.dp, host.online)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(host.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -302,16 +302,16 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
                     Text(it,style=MaterialTheme.typography.labelSmall,color=ShellColors.Online)
                 }
             }
-            IconButton(onFiles) { Icon(Icons.Rounded.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
+            IconButton(onFiles) { Icon(ShellIcons.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
             Box {
-                IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
+                IconButton({ menu = true }) { Icon(ShellIcons.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("Browse files") }, { menu = false; onFiles() },
-                        leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) })
+                        leadingIcon = { Icon(ShellIcons.FolderOpen, null) })
                     DropdownMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onPin() },
-                        leadingIcon = { Icon(if (host.favorite) Icons.Rounded.PushPin else Icons.Outlined.PushPin, null) })
+                        leadingIcon = { Icon(if (host.favorite) ShellIcons.Unpin else ShellIcons.PushPin, null) })
                     DropdownMenuItem({ Text("Edit host") }, { menu = false; onEdit() },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, null) })
+                        leadingIcon = { Icon(ShellIcons.Edit, null) })
                 }
             }
         }
@@ -322,13 +322,15 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
 private fun SessionCard(host: Host, status: TerminalStatus, onOpen: () -> Unit, onFiles: () -> Unit, onClose: () -> Unit) {
     Surface(
         onOpen, Modifier.fillMaxWidth(), shape = CardShape,
-        color = ShellColors.Surface, border = BorderStroke(1.dp, CardBorder),
+        color = ShellColors.Surface, border = BorderStroke(1.dp, if (status.connected) ShellColors.Online.copy(alpha = .32f) else CardBorder),
     ) {
         Row(
-            Modifier.padding(start = 13.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
+            Modifier.background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                listOf(ShellColors.Online.copy(alpha = if (status.connected) .08f else 0f), Color.Transparent)
+            )).padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconTile(ImageVector.vectorResource(R.drawable.ic_nav_connections), ShellColors.Accent, 40.dp)
+            IconTile(ShellIcons.Terminal, if (status.connected) ShellColors.Online else ShellColors.Accent, 44.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(host.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
@@ -350,8 +352,8 @@ private fun SessionCard(host: Host, status: TerminalStatus, onOpen: () -> Unit, 
                         style = MaterialTheme.typography.labelMedium)
                 }
             }
-            IconButton(onFiles) { Icon(Icons.Rounded.FolderOpen, "Browse files on ${host.label}", tint = ShellColors.TextLo) }
-            IconButton(onClose) { Icon(Icons.Rounded.Close, "Close session for ${host.label}") }
+            IconButton(onFiles) { Icon(ShellIcons.FolderOpen, "Browse files on ${host.label}", tint = ShellColors.TextLo) }
+            IconButton(onClose) { Icon(ShellIcons.Close, "Close session for ${host.label}") }
         }
     }
 }
@@ -368,7 +370,7 @@ private fun uptime(millis: Long): String {
 
 @Composable
 private fun GetStarted(onNewHost: () -> Unit) {
-    WorkspaceStart(Icons.Rounded.Dns, "Add your first host",
+    WorkspaceStart(ShellIcons.Dns, "Add your first host",
         "Enter an SSH address above or save a server with a password or key.",
         "Add a host", onNewHost)
 }

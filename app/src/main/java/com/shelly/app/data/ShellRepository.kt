@@ -16,7 +16,8 @@ data class AppSettings(
     val backgroundSessions: Boolean = true,
     /** Save commands run in terminal sessions, encrypted on this device. */
     val recordHistory: Boolean = true,
-    val accent: String = "Violet",
+    val accent: String = "Wallpaper",
+    val appearance: String = "System",
 )
 
 data class HostTrust(

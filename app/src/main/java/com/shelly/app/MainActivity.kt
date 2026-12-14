@@ -1,5 +1,6 @@
 package com.shelly.app
 
+import com.shelly.app.ui.components.ShellIcons
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
@@ -17,8 +18,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -109,7 +108,13 @@ class MainActivity : FragmentActivity() {
                 if (settings.biometric) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
-            ShellyTheme(settings.accent) {
+            ShellyTheme(settings.accent, settings.appearance) {
+                val light = !ShellColors.dark
+                SideEffect {
+                    val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                    bars.isAppearanceLightStatusBars = light
+                    bars.isAppearanceLightNavigationBars = light
+                }
                 if (!settings.biometric || unlocked) {
                     AppNav(::enableBiometric)
                     HostTrustDialog(ServiceLocator.hostTrust)
@@ -179,7 +184,7 @@ class MainActivity : FragmentActivity() {
                     }
                 }, enabled = !prompting, shape = ControlShape, contentPadding = ActionPadding,
                     modifier = Modifier.widthIn(min = 200.dp)) {
-                    Icon(Icons.Rounded.Fingerprint, null, Modifier.size(18.dp))
+                    Icon(ShellIcons.Fingerprint, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Unlock")
                 }

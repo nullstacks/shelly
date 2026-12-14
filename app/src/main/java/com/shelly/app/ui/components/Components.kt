@@ -1,7 +1,12 @@
 package com.shelly.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -11,8 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -23,7 +26,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -36,14 +38,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.shelly.app.R
 import com.shelly.app.data.OsType
 import com.shelly.app.ui.theme.*
 
 /** Reserved at the end of scrolling content, never around the viewport. */
 val LocalDockInset = compositionLocalOf { 0.dp }
 
-val CardBorder = ShellColors.Outline.copy(alpha = .62f)
+val CardBorder: Color @Composable get() = ShellColors.Outline.copy(alpha = .62f)
 
 // region Status & identity
 
@@ -64,23 +65,28 @@ fun StatusBadge(modifier: Modifier = Modifier) {
 @Composable
 fun OsAvatar(os: OsType, size: Dp = 44.dp, online: Boolean = false) {
     val icon = when (os) {
-        OsType.UBUNTU -> Icons.Rounded.Dns
-        OsType.DEBIAN -> Icons.Rounded.Storage
-        OsType.LINUX -> Icons.Rounded.Terminal
-        OsType.MACOS -> Icons.Rounded.LaptopMac
-        OsType.WINDOWS -> Icons.Rounded.DesktopWindows
-        OsType.RASPI -> Icons.Rounded.Memory
+        OsType.UBUNTU -> ShellIcons.Dns
+        OsType.DEBIAN -> ShellIcons.Storage
+        OsType.LINUX -> ShellIcons.Terminal
+        OsType.MACOS -> ShellIcons.LaptopMac
+        OsType.WINDOWS -> ShellIcons.DesktopWindows
+        OsType.RASPI -> ShellIcons.Memory
     }
     Box {
-        IconTile(icon, os.tint, size)
+        val tint = if (ShellColors.dark) os.tint else when (os) {
+            OsType.UBUNTU, OsType.DEBIAN -> ShellColors.Danger
+            OsType.RASPI -> ShellColors.Online
+            else -> ShellColors.Sky
+        }
+        IconTile(icon, tint, size)
         if (online) StatusBadge(Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp))
     }
 }
 
 @Composable
 fun IconTile(icon: ImageVector, tint: Color, size: Dp = 40.dp) {
-    Box(Modifier.size(size).background(tint.copy(alpha = .14f), ControlShape), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(size * .52f))
+    Box(Modifier.size(size).background(tint.copy(alpha = if (ShellColors.dark) .14f else .09f), RoundedCornerShape(32)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(size * .54f))
     }
 }
 
@@ -95,7 +101,26 @@ fun TagChip(text: String) {
 
 @Composable
 fun BrandMark(modifier: Modifier = Modifier, size: Dp = 28.dp) {
-    Image(painterResource(R.drawable.ic_shelly), contentDescription = null, modifier = modifier.size(size))
+    val ink = MaterialTheme.colorScheme.onPrimary
+    val accent = ShellColors.Accent
+    val sky = ShellColors.Sky
+    androidx.compose.foundation.Canvas(modifier.size(size).background(
+        Brush.linearGradient(listOf(sky, accent, accent)), RoundedCornerShape(32)
+    )) {
+        // An open shell wrapped around a command prompt. Draw at the final pixel size.
+        val u = this.size.minDimension / 32f
+        val curl = Path().apply {
+            moveTo(16 * u, 26 * u)
+            arcTo(Rect(5 * u, 5 * u, 27 * u, 26 * u), 90f, 270f, false)
+            cubicTo(27 * u, 21 * u, 23 * u, 25 * u, 19 * u, 26 * u)
+            moveTo(11 * u, 12 * u)
+            lineTo(15 * u, 15.5f * u)
+            lineTo(11 * u, 19 * u)
+            moveTo(17 * u, 19 * u)
+            lineTo(21 * u, 19 * u)
+        }
+        drawPath(curl, ink, style = Stroke(2.2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
 }
 
 // endregion
@@ -164,8 +189,8 @@ fun ScreenScaffold(
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, topPadding: Dp = 20.dp, bottomPadding: Dp = 8.dp) {
     Text(
-        text, modifier.padding(top = topPadding, bottom = bottomPadding).semantics { heading() }, color = ShellColors.TextLo,
-        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        text, modifier.padding(top = topPadding, bottom = bottomPadding).semantics { heading() }, color = ShellColors.TextHi,
+        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -261,7 +286,7 @@ fun SearchField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
-    /** A 44 dp field for dense toolbars; the default matches Material's 56 dp text field. */
+    /** A 48 dp field for dense toolbars; the default matches Material's 56 dp text field. */
     compact: Boolean = false,
 ) {
     if (compact) {
@@ -274,9 +299,9 @@ fun SearchField(
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
         placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+        leadingIcon = { Icon(ShellIcons.Search, null) },
         trailingIcon = {
-            if (value.isNotEmpty()) IconButton({ onValueChange("") }) { Icon(Icons.Rounded.Close, "Clear search") }
+            if (value.isNotEmpty()) IconButton({ onValueChange("") }) { Icon(ShellIcons.Close, "Clear search") }
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         shape = RoundedCornerShape(28.dp),
@@ -365,7 +390,7 @@ fun StatusBanner(message: String, failed: Boolean, modifier: Modifier = Modifier
             .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(if (failed) Icons.Rounded.Error else Icons.Rounded.CheckCircle, null, Modifier.size(20.dp), tint = tint)
+        Icon(if (failed) ShellIcons.Error else ShellIcons.CheckCircle, null, Modifier.size(20.dp), tint = tint)
         Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -377,17 +402,17 @@ private fun CompactSearchField(value: String, onValueChange: (String) -> Unit, p
     val shape = RoundedCornerShape(22.dp)
     BasicTextField(
         value, onValueChange,
-        modifier.fillMaxWidth().height(44.dp),
+        modifier.fillMaxWidth().heightIn(min = 48.dp),
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = ShellColors.TextHi),
         cursorBrush = SolidColor(ShellColors.Accent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         decorationBox = { field ->
             Row(
-                Modifier.fillMaxSize().background(ShellColors.Raised, shape).padding(start = 14.dp, end = 4.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).background(ShellColors.Raised, shape).padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Search, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
+                Icon(ShellIcons.Search, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
                 Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) {
                         Text(placeholder, color = ShellColors.TextLo, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -396,8 +421,8 @@ private fun CompactSearchField(value: String, onValueChange: (String) -> Unit, p
                     field()
                 }
                 if (value.isNotEmpty()) {
-                    IconButton({ onValueChange("") }, Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.Close, "Clear search", Modifier.size(18.dp), tint = ShellColors.TextLo)
+                    IconButton({ onValueChange("") }, Modifier.size(48.dp)) {
+                        Icon(ShellIcons.Close, "Clear search", Modifier.size(18.dp), tint = ShellColors.TextLo)
                     }
                 }
             }

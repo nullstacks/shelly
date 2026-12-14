@@ -77,9 +77,9 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
         actions = {
             if (history.isNotEmpty()) {
                 IconButton({ searching = !searching; if (!searching) query = "" }) {
-                    Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, if (searching) "Close search" else "Search commands")
+                    Icon(if (searching) ShellIcons.Close else ShellIcons.Search, if (searching) "Close search" else "Search commands")
                 }
-                IconButton({ confirmClear = true }) { Icon(Icons.Rounded.DeleteSweep, "Clear history") }
+                IconButton({ confirmClear = true }) { Icon(ShellIcons.DeleteSweep, "Clear history") }
             }
         },
         snackbarHost = { SnackbarHost(snackbars) },
@@ -94,7 +94,7 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                         Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Icon(Icons.Rounded.PauseCircle, null, tint = ShellColors.Amber)
+                        Icon(ShellIcons.PauseCircle, null, tint = ShellColors.Amber)
                         Text("Recording is off. New commands are not saved.", Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium)
                         TextButton(onSettings) { Text("Settings") }
@@ -109,17 +109,17 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                             selected = hostFilter != null,
                             onClick = { hostMenu = true },
                             label = { Text(filterLabel ?: "All hosts", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingIcon = { Icon(Icons.Rounded.Dns, null, Modifier.size(18.dp)) },
+                            leadingIcon = { Icon(ShellIcons.Dns, null, Modifier.size(18.dp)) },
                             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(18.dp)) },
                             shape = ControlShape,
                         )
                         DropdownMenu(hostMenu, { hostMenu = false }) {
                             DropdownMenuItem({ Text("All hosts") }, { hostFilter = null; hostMenu = false },
-                                trailingIcon = { if (hostFilter == null) Icon(Icons.Rounded.Check, "Selected") })
+                                trailingIcon = { if (hostFilter == null) Icon(ShellIcons.Check, "Selected") })
                             historyHosts.forEach { (id, label) ->
                                 val name = hosts.firstOrNull { it.id == id }?.label ?: label
                                 DropdownMenuItem({ Text(name) }, { hostFilter = id; hostMenu = false },
-                                    trailingIcon = { if (hostFilter == id) Icon(Icons.Rounded.Check, "Selected") })
+                                    trailingIcon = { if (hostFilter == id) Icon(ShellIcons.Check, "Selected") })
                             }
                         }
                     }
@@ -129,12 +129,12 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
             }
             when {
                 history.isEmpty() -> item {
-                    WorkspaceEmpty(Icons.Rounded.History, "No commands yet",
+                    WorkspaceEmpty(ShellIcons.History, "No commands yet",
                         "Commands you run in a terminal appear here. Start a command with a space to keep it out of history.",
                         Modifier.padding(top = 48.dp))
                 }
                 shown.isEmpty() -> item {
-                    WorkspaceEmpty(Icons.Rounded.SearchOff, "No matching commands", "Try a different search or host.")
+                    WorkspaceEmpty(ShellIcons.SearchOff, "No matching commands", "Try a different search or host.")
                 }
             }
             days.forEach { records ->
@@ -169,13 +169,13 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                 }
                 Spacer(Modifier.height(8.dp))
                 HorizontalDivider(color = CardBorder)
-                SheetRow(Icons.Rounded.ContentCopy, "Copy command") {
+                SheetRow(ShellIcons.ContentCopy, "Copy command") {
                     context.getSystemService(ClipboardManager::class.java)
                         .setPrimaryClip(ClipData.newPlainText("Command", record.command))
                     selected = null
                     scope.launch { snackbars.showSnackbar("Command copied.") }
                 }
-                SheetRow(Icons.Rounded.DataObject, "Save as snippet") {
+                SheetRow(ShellIcons.DataObject, "Save as snippet") {
                     selected = null
                     scope.launch {
                         runCatching {
@@ -185,7 +185,7 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                             .onFailure { failed(it, "Could not save the snippet.") }
                     }
                 }
-                SheetRow(Icons.Rounded.DeleteOutline, "Delete from history", ShellColors.Danger) {
+                SheetRow(ShellIcons.DeleteOutline, "Delete from history", ShellColors.Danger) {
                     selected = null
                     scope.launch {
                         runCatching { repo.deleteCommand(record.id) }.onFailure { failed(it, "Could not delete the command.") }

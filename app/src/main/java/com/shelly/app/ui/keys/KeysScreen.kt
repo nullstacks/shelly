@@ -17,7 +17,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.FileOpen
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -96,7 +95,7 @@ fun KeysScreen(onBack: () -> Unit) {
         navigationIcon = { WorkspaceBack(onBack) },
         actions = {
             IconButton({ searching = !searching; if (!searching) query = "" }) {
-                Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search,
+                Icon(if (searching) ShellIcons.Close else ShellIcons.Search,
                     if (searching) "Close search" else "Search keys")
             }
             Box {
@@ -109,7 +108,7 @@ fun KeysScreen(onBack: () -> Unit) {
         },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (keys.isNotEmpty()) ShellFab("Add key", Icons.Rounded.Add, { sheet = true }, expanded = fabExpanded)
+            if (keys.isNotEmpty()) ShellFab("Add key", ShellIcons.Add, { sheet = true }, expanded = fabExpanded)
         },
     ) {
         LazyColumn(
@@ -127,21 +126,21 @@ fun KeysScreen(onBack: () -> Unit) {
                 }
             }
             if (keys.isEmpty()) item {
-                EmptyState(Icons.Rounded.VpnKey, "Add an SSH key", "Generate a new key or import an existing private key.",
+                EmptyState(ShellIcons.VpnKey, "Add an SSH key", "Generate a new key or import an existing private key.",
                     Modifier.padding(top = 32.dp)) {
                     Spacer(Modifier.height(24.dp))
-                    PrimaryAction("Add key", Icons.Rounded.Add, { sheet = true })
+                    PrimaryAction("Add key", ShellIcons.Add, { sheet = true })
                 }
             }
             if (searching && keys.isNotEmpty()) item {
                 SearchField(query, { query = it }, "Search keys", Modifier.padding(horizontal = PageGutter, vertical = 6.dp))
             }
             if (keys.isNotEmpty() && shownKeys.isEmpty()) item {
-                WorkspaceEmpty(Icons.Rounded.SearchOff, "No matching keys", "Try a different key name or type.")
+                WorkspaceEmpty(ShellIcons.SearchOff, "No matching keys", "Try a different key name or type.")
             }
             items(shownKeys, key = SshKey::id) { key ->
                 WorkspaceRow(
-                    key.name, "${key.type} · ${key.bits} bit", Icons.Rounded.VpnKey,
+                    key.name, "${key.type} · ${key.bits} bit", ShellIcons.VpnKey,
                     Modifier.padding(horizontal = PageGutter), tint = ShellColors.Lilac,
                 ) { selectedId = key.id }
             }
@@ -172,13 +171,13 @@ fun KeysScreen(onBack: () -> Unit) {
                             selectedId = null
                             scope.launch { snackbar.showSnackbar("Public key copied.") }
                         }, Modifier.weight(1f), shape = ControlShape, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp))
+                            Icon(ShellIcons.ContentCopy, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Copy", maxLines = 1)
                         }
                         OutlinedButton({ selectedId = null; installing = key }, Modifier.weight(1f), shape = ControlShape,
                             enabled = hosts.isNotEmpty() && installBusy == null, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            Icon(Icons.Rounded.CloudUpload, null, Modifier.size(18.dp))
+                            Icon(ShellIcons.CloudUpload, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Install", maxLines = 1)
                         }
@@ -232,7 +231,7 @@ fun KeysScreen(onBack: () -> Unit) {
         Column(Modifier.padding(start = PageGutter, end = PageGutter, bottom = 24.dp)) {
             Text("Add an SSH key", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
             ListItem({ Text("Generate new key") }, supportingContent = { Text("Ed25519, RSA or ECDSA") },
-                leadingContent = { IconTile(Icons.Default.AutoAwesome, ShellColors.Accent) },
+                leadingContent = { IconTile(ShellIcons.VpnKey, ShellColors.Accent) },
                 colors = ListItemDefaults.colors(containerColor = ShellColors.Surface),
                 modifier = Modifier.clickable {
                     sheet = false
@@ -243,7 +242,7 @@ fun KeysScreen(onBack: () -> Unit) {
                     editing = true
                 })
             ListItem({ Text("Import from file") }, supportingContent = { Text("PEM / OpenSSH private key") },
-                leadingContent = { IconTile(Icons.Default.FileOpen, ShellColors.Accent) },
+                leadingContent = { IconTile(ShellIcons.FileOpen, ShellColors.Accent) },
                 colors = ListItemDefaults.colors(containerColor = ShellColors.Surface),
                 modifier = Modifier.clickable {
                     sheet = false

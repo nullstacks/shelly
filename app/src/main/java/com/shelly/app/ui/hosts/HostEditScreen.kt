@@ -7,7 +7,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -86,7 +85,7 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
                 )
                 ShellTextField(
                     h.address, { h = h.copy(address = it.trim()) }, "Address (IP or hostname)",
-                    leadingIcon = Icons.Rounded.Language, keyboardOptions = identifier,
+                    leadingIcon = ShellIcons.Language, keyboardOptions = identifier,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                     ShellTextField(
@@ -96,7 +95,7 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
                     )
                     ShellTextField(
                         h.username, { h = h.copy(username = it.trim()) }, "Username", Modifier.weight(.62f),
-                        leadingIcon = Icons.Rounded.Person,
+                        leadingIcon = ShellIcons.Person,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
                     )
                 }
@@ -120,10 +119,10 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
                 if (h.authType == AuthType.PASSWORD) {
                     ShellTextField(
                         password, { password = it }, if (hasSavedPassword) "Password saved · enter to replace" else "Password",
-                        leadingIcon = Icons.Rounded.Lock,
+                        leadingIcon = ShellIcons.Lock,
                         trailingIcon = {
                             IconButton({ showPassword = !showPassword }) {
-                                Icon(if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                Icon(if (showPassword) ShellIcons.VisibilityOff else ShellIcons.Visibility,
                                     if (showPassword) "Hide password" else "Show password")
                             }
                         },
@@ -132,7 +131,7 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
                     )
                 } else if (keys.isEmpty()) {
                     WorkspaceRow("Add an SSH key", "Generate or import a key, then return to this host.",
-                        Icons.Rounded.VpnKey, onClick = onKeys)
+                        ShellIcons.VpnKey, onClick = onKeys)
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         FieldLabel("Key", Modifier.weight(1f))

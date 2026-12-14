@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GppGood
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -50,7 +47,7 @@ fun HostTrustDialog(prompts: HostTrustPrompts) {
         onDismissRequest = { request.decision.complete(false) },
         icon = {
             Icon(
-                if (changed) Icons.Rounded.Warning else Icons.Rounded.GppGood, null,
+                if (changed) ShellIcons.Warning else ShellIcons.GppGood, null,
                 tint = if (changed) ShellColors.Danger else ShellColors.Accent,
             )
         },

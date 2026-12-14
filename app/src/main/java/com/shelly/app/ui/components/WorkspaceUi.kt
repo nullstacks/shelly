@@ -1,6 +1,12 @@
 package com.shelly.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -27,7 +33,7 @@ fun WorkspaceTitle(title: String, description: String? = null, mark: Boolean = f
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-            if (mark) BrandMark(size = 34.dp)
+            if (mark) Icon(ShellIcons.Shell, null, Modifier.size(32.dp), tint = ShellColors.Accent)
         }
         if (description != null) {
             Spacer(Modifier.height(5.dp))
@@ -50,10 +56,10 @@ fun WorkspaceRow(
         border = BorderStroke(1.dp, CardBorder),
     ) {
         Row(
-            Modifier.heightIn(min = 66.dp).padding(horizontal = 13.dp, vertical = 11.dp),
+            Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            IconTile(icon, tint, 39.dp)
+            IconTile(icon, tint, 40.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo,
@@ -87,6 +93,7 @@ fun WorkspaceBack(onBack: () -> Unit) {
 /** Entry point for workspaces that need a saved host. */
 @Composable
 fun WorkspaceStart(icon: ImageVector, title: String, description: String, action: String, onClick: () -> Unit) {
+    val secondary = ShellColors.Sky
     val accent = ShellColors.Accent
     SurfaceCard {
         Column(
@@ -94,24 +101,40 @@ fun WorkspaceStart(icon: ImageVector, title: String, description: String, action
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(Modifier.size(width = 168.dp, height = 74.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
+                // Decorative circuit traces lead the eye to the workspace's main action.
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    val step = 12.dp.toPx()
-                    for (x in -6..6) for (y in -2..2) {
-                        val point = center + androidx.compose.ui.geometry.Offset(x*step,y*step)
-                        drawCircle(accent.copy(alpha = .38f - .04f*kotlin.math.abs(x)), 1.3.dp.toPx(), point)
+                    val unit = minOf(size.width / 300, 1.dp.toPx())
+                    for (side in listOf(-1, 1)) {
+                        fun point(x: Int, y: Int) = center + Offset(side * unit * x, unit * y)
+                        for (lane in -1..1) {
+                            val start = point(20, 11 * lane)
+                            val end = point(if (lane == 0) 136 else 114, 32 * lane)
+                            val trace = Path().apply {
+                                moveTo(start.x, start.y)
+                                for (node in listOf(point(58, 11 * lane), point(79, 32 * lane), end)) {
+                                    lineTo(node.x, node.y)
+                                }
+                            }
+                            val tint = if (lane == 0) secondary else accent
+                            drawPath(trace, tint.copy(alpha = .36f), style = Stroke(1.5.dp.toPx()))
+                            drawCircle(tint.copy(alpha = .2f), 7 * unit, end)
+                            drawCircle(tint, 3 * unit, end)
+                        }
                     }
-                    drawCircle(ShellColors.Surface, 31.dp.toPx())
-                    drawCircle(accent.copy(alpha = .12f), 30.dp.toPx())
-                    drawCircle(accent.copy(alpha = .32f), 30.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
                 }
-                Icon(icon, null, Modifier.size(29.dp), tint = accent)
+                Box(Modifier.size(72.dp).background(
+                    Brush.linearGradient(listOf(ShellColors.AccentSurface, ShellColors.Raised)),
+                    RoundedCornerShape(24.dp),
+                ), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, Modifier.size(36.dp), tint = accent)
+                }
             }
             Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
             Text(description, Modifier.widthIn(max = 310.dp), style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center, color = ShellColors.TextLo)
             Spacer(Modifier.height(2.dp))
-            Button(onClick, contentPadding = ActionPadding) { Text(action) }
+            PrimaryAction(action, ShellIcons.Add, onClick)
         }
     }
 }

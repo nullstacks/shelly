@@ -1,5 +1,6 @@
 package com.shelly.app.ui.sftp
 
+import com.shelly.app.ui.components.ShellIcons
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.BitmapFactory
@@ -26,7 +27,6 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.WrapText
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -227,7 +227,7 @@ internal fun FilePreviewScreen(
                 TopAppBar(
                     navigationIcon = {
                         IconButton(::back, enabled = !preview.saving) {
-                            Icon(Icons.Rounded.Close, if (editing) "Stop editing" else "Close preview")
+                            Icon(ShellIcons.Close, if (editing) "Stop editing" else "Close preview")
                         }
                     },
                     title = {
@@ -247,7 +247,7 @@ internal fun FilePreviewScreen(
                     },
                     actions = {
                         IconButton(onTerminal, enabled = !preview.saving) {
-                            Icon(Icons.Rounded.Terminal, "Switch to terminal", tint = ShellColors.Accent)
+                            Icon(ShellIcons.Terminal, "Switch to terminal", tint = ShellColors.Accent)
                         }
                         if (draft != null) {
                             if (preview.saving) {
@@ -256,15 +256,15 @@ internal fun FilePreviewScreen(
                         } else {
                             if (text?.editable == true) {
                                 IconButton({ position.draft = TextFieldValue(text.source) }) {
-                                    Icon(Icons.Rounded.Edit, "Edit file")
+                                    Icon(ShellIcons.Edit, "Edit file")
                                 }
                             }
                         }
                         Box {
-                            IconButton({ more = true }, enabled = !preview.saving) { Icon(Icons.Rounded.MoreVert, "File actions") }
+                            IconButton({ more = true }, enabled = !preview.saving) { Icon(ShellIcons.MoreVert, "File actions") }
                             DropdownMenu(more, { more = false }) {
                                 DropdownMenuItem({ Text("Minimize to Connections") }, { more = false; onMinimize() },
-                                    leadingIcon = { Icon(Icons.Rounded.KeyboardArrowDown, null) })
+                                    leadingIcon = { Icon(ShellIcons.KeyboardArrowDown, null) })
                                 if(canAsk&&editing) DropdownMenuItem({Text("Edit selection with AI")},{more=false;aiEdit=true})
                                 DropdownMenuItem({Text("Keep open in file tabs")},{more=false;onStash()},enabled=!preview.saving)
                                 if (text != null) {
@@ -279,7 +279,7 @@ internal fun FilePreviewScreen(
                                             context.getSystemService(ClipboardManager::class.java)
                                                 .setPrimaryClip(ClipData.newPlainText((if(protectedHost)"PROD · " else "")+file.name, text.source))
                                             scope.launch { snackbars.showSnackbar(if (text.truncated) "Copied the previewed part." else "Text copied.") }
-                                        }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
+                                        }, leadingIcon = { Icon(ShellIcons.ContentCopy, null) })
                                     }
                                     if (text.lines.size > 1 || text.lines.first().isNotEmpty()) {
                                         DropdownMenuItem({ Text("Jump to bottom") }, {
@@ -287,19 +287,19 @@ internal fun FilePreviewScreen(
                                             scope.launch {
                                                 position.lines.scrollToItem(text.lines.size + if (text.truncated) 1 else 0)
                                             }
-                                        }, leadingIcon = { Icon(Icons.Rounded.VerticalAlignBottom, null) })
+                                        }, leadingIcon = { Icon(ShellIcons.VerticalAlignBottom, null) })
                                         DropdownMenuItem({ Text("Jump to top") }, {
                                             more = false
                                             scope.launch { position.lines.scrollToItem(0) }
-                                        }, leadingIcon = { Icon(Icons.Rounded.VerticalAlignTop, null) })
+                                        }, leadingIcon = { Icon(ShellIcons.VerticalAlignTop, null) })
                                     }
                                     HorizontalDivider()
                                 }
                                 if (!editing) {
                                     DropdownMenuItem({ Text("Reload from server") }, { more = false; onReload() },
-                                        leadingIcon = { Icon(Icons.Rounded.Refresh, null) })
+                                        leadingIcon = { Icon(ShellIcons.Refresh, null) })
                                     DropdownMenuItem({ Text("Download") }, { more = false; onDownload() },
-                                        leadingIcon = { Icon(Icons.Rounded.FileDownload, null) })
+                                        leadingIcon = { Icon(ShellIcons.FileDownload, null) })
                                 }
                             }
                         }
@@ -321,8 +321,8 @@ internal fun FilePreviewScreen(
                     }
                     content is PreviewContent.Text -> TextPreview(content, wrap, position)
                     content is PreviewContent.Picture -> ImagePreview(content, position)
-                    content is PreviewContent.Unavailable -> PreviewMessage(Icons.Rounded.VisibilityOff, content.title, content.reason, onDownload)
-                    content is PreviewContent.Failed -> PreviewMessage(Icons.Rounded.ErrorOutline, "Couldn't load the preview", content.message, onDownload)
+                    content is PreviewContent.Unavailable -> PreviewMessage(ShellIcons.VisibilityOff, content.title, content.reason, onDownload)
+                    content is PreviewContent.Failed -> PreviewMessage(ShellIcons.ErrorOutline, "Couldn't load the preview", content.message, onDownload)
                 }
             }
         }
@@ -340,7 +340,7 @@ internal fun FilePreviewScreen(
         if (preview.conflict && draft != null) {
             AlertDialog(
                 onDismissRequest = onDismissProblem,
-                icon = { Icon(Icons.Rounded.Warning, null, tint = ShellColors.Amber) },
+                icon = { Icon(ShellIcons.Warning, null, tint = ShellColors.Amber) },
                 title = { Text("File changed on the server") },
                 text = { Text("${file.name} was modified after you opened it. Saving now replaces those changes with yours.") },
                 confirmButton = {
@@ -375,10 +375,10 @@ private fun TextEditor(
         if (error != null) {
             Row(Modifier.fillMaxWidth().background(ShellColors.Surface).padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.ErrorOutline, null, Modifier.size(20.dp), tint = ShellColors.Danger)
+                Icon(ShellIcons.ErrorOutline, null, Modifier.size(20.dp), tint = ShellColors.Danger)
                 Text(error, Modifier.weight(1f).padding(horizontal = 12.dp), color = ShellColors.Danger,
                     style = MaterialTheme.typography.bodySmall)
-                IconButton(onDismissError) { Icon(Icons.Rounded.Close, "Dismiss error", tint = ShellColors.TextLo) }
+                IconButton(onDismissError) { Icon(ShellIcons.Close, "Dismiss error", tint = ShellColors.TextLo) }
             }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -394,7 +394,7 @@ private fun TextEditor(
                     enabled = enabled, textStyle = style, cursorBrush = SolidColor(ShellColors.Accent),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false,
                         keyboardType = KeyboardType.Text),
-                    visualTransformation = codeColors,
+                    visualTransformation = codeColors(ShellColors),
                     decorationBox = { field -> Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { field() } },
                 )
             }
@@ -410,7 +410,7 @@ private fun BoxScope.PreviewMessage(icon: androidx.compose.ui.graphics.vector.Im
     EmptyState(icon, title, text, Modifier.align(Alignment.Center)) {
         Spacer(Modifier.height(20.dp))
         FilledTonalButton(onDownload, shape = ControlShape) {
-            Icon(Icons.Rounded.FileDownload, null, Modifier.size(18.dp))
+            Icon(ShellIcons.FileDownload, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Download")
         }
@@ -454,7 +454,7 @@ private fun TextPreview(content: PreviewContent.Text, wrap: Boolean, position: P
                         Surface(color = ShellColors.Surface, shape = ControlShape,
                             modifier = Modifier.padding(16.dp).widthIn(max = 480.dp)) {
                             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Icon(Icons.Rounded.Info, null, tint = ShellColors.Accent)
+                                Icon(ShellIcons.Info, null, tint = ShellColors.Accent)
                                 Text("Showing the first ${content.shownBytes.toLong().readableSize()}. Download the file to see all of it.",
                                     color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
                             }

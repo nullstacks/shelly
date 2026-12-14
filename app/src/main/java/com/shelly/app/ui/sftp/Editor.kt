@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import com.shelly.app.ui.theme.ShellPalette
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.input.*
 import com.shelly.app.data.*
@@ -33,7 +33,7 @@ private val tokens =
     Regex(
         """#[^\n]*|//[^\n]*|"[^"\n]*"|'[^'\n]*'|\b(def|fun|class|function|return|const|let|var|val|import|from|if|elif|then|fi|else|sudo|echo|server|location|listen|proxy_pass|true|false|null|None|[0-9]+)\b|</?[a-zA-Z-]+|(?<![\w.-])[\w.-]++(?=[:=])"""
     )
-internal val codeColors = VisualTransformation { input ->
+internal fun codeColors(palette: ShellPalette) = VisualTransformation { input ->
     val transformed = TabsAsSpaces.filter(input)
     val s = transformed.text.text
     val result = buildAnnotatedString {
@@ -43,10 +43,10 @@ internal val codeColors = VisualTransformation { input ->
                 val color =
                     when (m.value.first()) {
                         '#',
-                        '/' -> Color(0xff92a3af)
+                        '/' -> palette.Offline
                         '"',
-                        '\'' -> Color(0xff8fe5b4)
-                        else -> Color(0xffbfaaff)
+                        '\'' -> palette.Online
+                        else -> palette.Lilac
                     }
                 addStyle(SpanStyle(color = color), m.range.first, m.range.last + 1)
             }

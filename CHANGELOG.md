@@ -1,3 +1,12 @@
+# Shelly 0.12.0 · Appearance and navigation
+
+- Choose **System**, **Light** or **Dark** in Settings. Android 12 and newer can use your wallpaper accent. The five fixed accents work on all supported versions. Saved settings from 0.11.1 keep their dark interface and accent. The terminal palette stays independent.
+- Home has a new in-app mark, a redesigned Quick connect field and a separate highlight for connected shells. Home and Sessions now have distinct symbols. The rounded dock and tablet rail show the selected destination with a filled icon.
+- Find open file workspaces in Sessions, use **Shell here** from Files, and switch back with the folder button. File previews, favorites, terminal shortcuts, AI actions and runbooks use a consistent set of line icons.
+- Monitor shows CPU readings as a line chart and distinguishes memory from root disk use. The Library and Settings screens have clearer action groups and wrap controls on small screens.
+
+The app includes adapted [Lucide](https://lucide.dev/) icons. The license is bundled under `assets/licenses/Lucide.txt`.
+
 # Shelly 0.11.1 · Stability and workspace update
 
 This update addresses a crash when opening a terminal, opening Automation or previewing files. Android uses ICU for regular expressions. The template parser in 0.11.0 used unescaped closing braces that desktop Java accepted and ICU rejected during initialization. The template now escapes both braces. Checking whether a server is marked for production no longer loads the parser.

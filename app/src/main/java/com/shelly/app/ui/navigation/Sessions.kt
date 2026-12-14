@@ -2,8 +2,6 @@ package com.shelly.app.ui.navigation
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -57,6 +55,8 @@ internal fun Page(
 internal fun Panel(
     title: String,
     detail: String = "",
+    symbol: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    tone: androidx.compose.ui.graphics.Color = ShellColors.Accent,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     SurfaceCard {
@@ -64,18 +64,17 @@ internal fun Panel(
             Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (detail.isNotBlank())
-                Text(
-                    detail,
-                    color = ShellColors.TextLo,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (symbol != null) IconTile(symbol, tone)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    if (detail.isNotBlank()) Text(
+                        detail,
+                        color = ShellColors.TextLo,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
             content()
         }
     }
@@ -203,7 +202,7 @@ internal fun Sessions(
             }
         if (hosts.isEmpty())
             WorkspaceStart(
-                Icons.Rounded.Terminal,
+                ShellIcons.Terminal,
                 "Your first shell",
                 "Add a host to open a terminal. Return here to switch shells and resume file edits.",
                 "Add a host",
@@ -215,7 +214,10 @@ internal fun Sessions(
             val h = hosts.find { it.id == t.hostId } ?: continue
             val state by t.status.collectAsState()
             var rename by remember(t) { mutableStateOf(false) }
-            Panel(h.label + " " + t.title, state.message + (t.mux?.let { " · tmux $it" } ?: "")) {
+            Panel(
+                (h.label + " " + t.title).trim(), state.message + (t.mux?.let { " · tmux $it" } ?: ""),
+                ShellIcons.Terminal, if (state.connected) ShellColors.Online else ShellColors.Accent,
+            ) {
                 if (rename)
                     OutlinedTextField(
                         t.title,
@@ -225,15 +227,17 @@ internal fun Sessions(
                     )
                 var menu by remember(t) { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Button({ open(t.id) }, Modifier.weight(1f)) {
+                    FilledTonalButton({ open(t.id) }, Modifier.weight(1f)) {
+                        Icon(ShellIcons.Prompt, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(if (state.connected) "Resume" else "View shell")
                     }
                     IconButton({ showFile(t.hostId) }) {
-                        Icon(Icons.Rounded.FolderOpen, "Browse files", tint = ShellColors.Amber)
+                        Icon(ShellIcons.FolderOpen, "Browse files", tint = ShellColors.Amber)
                     }
                     Box {
                         IconButton({ menu = true }) {
-                            Icon(Icons.Rounded.MoreVert, "Session options")
+                            Icon(ShellIcons.MoreVert, "Session options")
                         }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem(
@@ -289,8 +293,11 @@ internal fun Sessions(
                 Text("Recover · " + h.label + " / " + d.optString("file"))
             }
         }
-        for (id in files) TextButton({ showFile(id) }) {
-            Text("Files · " + hosts.find { it.id == id }?.label)
+        for (id in files) {
+            val host = hosts.find { it.id == id } ?: continue
+            WorkspaceRow("Files · " + host.label, host.endpoint, ShellIcons.FolderOpen, tint = ShellColors.Amber) {
+                showFile(id)
+            }
         }
         var filter by remember { mutableStateOf("") }
         if (hosts.isNotEmpty())
@@ -301,7 +308,7 @@ internal fun Sessions(
                 { filter = it },
                 Modifier.fillMaxWidth(),
                 singleLine = true,
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                leadingIcon = { Icon(ShellIcons.Search, null) },
                 placeholder = { Text("Find a host") },
             )
         for (h in
@@ -312,12 +319,14 @@ internal fun Sessions(
             var name by remember { mutableStateOf("") }
             var list by remember { mutableStateOf("") }
             var kill by remember { mutableStateOf(false) }
-            Panel(h.label, h.endpoint) {
+            Panel(h.label, h.endpoint, ShellIcons.Dns, ShellColors.Sky) {
                 Actions {
                     FilledTonalButton({
                         vm.create(h.id)
                         vm.active.value?.let(open)
                     }) {
+                        Icon(ShellIcons.Add, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text("New shell")
                     }
                     TextButton({
@@ -385,7 +394,7 @@ internal fun Sessions(
                 }
             }
         }
-        Panel("Terminal preferences") {
+        Panel("Terminal preferences", symbol = ShellIcons.Tune) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Auto reconnect",
@@ -404,7 +413,7 @@ internal fun Sessions(
             var customize by remember { mutableStateOf(false) }
             HorizontalDivider(color = CardBorder)
             TextButton({ customize = !customize }) {
-                Icon(Icons.Rounded.Keyboard, null)
+                Icon(ShellIcons.Keyboard, null)
                 Spacer(Modifier.width(8.dp))
                 Text(if (customize) "Hide shortcut keys" else "Customize shortcut keys")
             }

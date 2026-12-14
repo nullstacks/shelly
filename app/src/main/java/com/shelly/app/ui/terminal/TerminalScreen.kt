@@ -1,5 +1,6 @@
 package com.shelly.app.ui.terminal
 
+import com.shelly.app.ui.components.ShellIcons
 import android.content.ClipboardManager
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -8,21 +9,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
 import androidx.activity.compose.BackHandler
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SelectAll
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.AutoAwesome
 import com.shelly.app.ui.ai.AssistantViewModel
 import com.shelly.app.ui.ai.TerminalAssistant
 import com.shelly.app.ui.ai.ReadOutput
 import com.shelly.app.ui.ai.canInsert
-import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -194,25 +185,25 @@ internal fun TerminalScreen(
         ) {
             if (activeBridge != null && activeBridge.hasSelection) {
                 BackHandler { activeBridge.clearSelection() }
-                IconButton(activeBridge::clearSelection) { Icon(Icons.Rounded.Close, "Clear selection") }
+                IconButton(activeBridge::clearSelection) { Icon(ShellIcons.Close, "Clear selection") }
                 val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 ||
                     androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
                 if (compact) IconButton(activeBridge::copySelection) {
-                    Icon(Icons.Rounded.ContentCopy, "Copy", tint = ShellColors.Accent)
+                    Icon(ShellIcons.ContentCopy, "Copy", tint = ShellColors.Accent)
                 } else TextButton(activeBridge::copySelection) {
-                    Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp))
+                    Icon(ShellIcons.ContentCopy, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Copy")
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton({activeBridge.readOutput(true){query=it.take(100)}}){Icon(Icons.Rounded.Search,"Find selection")}
-                IconButton(activeBridge::selectVisible) { Icon(Icons.Rounded.SelectAll, "Select visible text") }
+                IconButton({activeBridge.readOutput(true){query=it.take(100)}}){Icon(ShellIcons.Search,"Find selection")}
+                IconButton(activeBridge::selectVisible) { Icon(ShellIcons.SelectAll, "Select visible text") }
                 IconButton({ activeBridge.clearSelection(); readClipboard() }, enabled = connected) {
-                    Icon(Icons.Rounded.ContentPaste, "Paste from clipboard")
+                    Icon(ShellIcons.ContentPaste, "Paste from clipboard")
                 }
                 if (provider.enabled && provider.model.isNotBlank()) {
                     IconButton(::askAssistant) {
-                        Icon(Icons.Rounded.AutoAwesome, "AI Assistant", tint = ShellColors.Accent)
+                        Icon(ShellIcons.AutoAwesome, "AI Assistant", tint = ShellColors.Accent)
                     }
                 }
             } else {
@@ -222,32 +213,32 @@ internal fun TerminalScreen(
                     items(tabs.size, key = { tabs[it].id }, contentType = { "terminal-tab" }) { index ->
                         val tab = tabs[index]
                         val status = statuses[index]
-                        val label = (hostsById[tab.hostId]?.label ?: "Host")+" "+tab.title
+                        val label = ((hostsById[tab.hostId]?.label ?: "Host") + " " + tab.title).trim()
                         val isActive = tab.id == active
                         Row(
                             Modifier.heightIn(min = TerminalControlHeight).clip(ControlShape)
                                 .selectable(isActive, role = Role.Tab, onClick = { vm.open(tab.id) })
                                 .padding(vertical = 6.dp)
                                 .background(if (isActive) ShellColors.AccentSurface else ShellColors.Surface, ControlShape)
-                                .padding(horizontal = 10.dp),
+                                .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             SessionIndicator(status)
                             Text(label, Modifier.widthIn(max = 135.dp), color = if (isActive) ShellColors.Accent else ShellColors.TextLo,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
                 if (activeTab != null) {
                     IconButton({ activeBridge?.hideKeyboard(); onFiles(activeTab.hostId) }) {
-                        Icon(Icons.Rounded.FolderOpen, "Switch to files", tint = ShellColors.Amber)
+                        Icon(ShellIcons.FolderOpen, "Switch to files", tint = ShellColors.Amber)
                     }
                 }
                 if (activeTab != null && provider.enabled) {
-                    IconButton(::askAssistant) { Icon(Icons.Rounded.AutoAwesome, "AI Assistant", tint = ShellColors.Accent) }
+                    IconButton(::askAssistant) { Icon(ShellIcons.AutoAwesome, "AI Assistant", tint = ShellColors.Accent) }
                 }
                 if (availableHosts.isNotEmpty()) {
-                    IconButton({ hostPicker = true }) { Icon(Icons.Rounded.Add, "New terminal tab") }
+                    IconButton({ hostPicker = true }) { Icon(ShellIcons.Add, "New terminal tab") }
                 }
                 if (activeTab != null) {
                     key(activeTab) {
@@ -278,7 +269,7 @@ internal fun TerminalScreen(
             OutlinedTextField(query.orEmpty(),{query=it},Modifier.weight(1f),singleLine=true,label={Text("Find output")})
             TextButton({activeBridge?.find(query.orEmpty(),-1)}){Text("Prev")}
             TextButton({activeBridge?.find(query.orEmpty(),1)}){Text("Next")}
-            IconButton({query=null}){Icon(Icons.Rounded.Close,"Close search")}
+            IconButton({query=null}){Icon(ShellIcons.Close,"Close search")}
         }
         if (selectedStatus != null && !selectedStatus.connected) {
             ConnectionBanner(selectedStatus) { if(selectedStatus.connecting)activeTab?.let(vm::cancel) else active?.let(vm::reconnect) }
@@ -303,7 +294,7 @@ internal fun TerminalScreen(
                     activeBridge::latestOutput,
                     Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp),
                 ) {
-                    Icon(Icons.Rounded.VerticalAlignBottom, "Jump to latest output")
+                    Icon(ShellIcons.VerticalAlignBottom, "Jump to latest output")
                 }
             }
         }

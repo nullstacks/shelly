@@ -1,5 +1,6 @@
 package com.shelly.app.ui.settings
 
+import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -9,11 +10,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -129,12 +125,12 @@ private fun FontSizeControl(size: Float, onSize: (Float) -> Unit) {
     Surface(shape = ControlShape, color = ShellColors.Surface, border = BorderStroke(1.dp, ShellColors.FieldOutline)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton({ onSize((size - 1).coerceAtLeast(MinTerminalFont)) }, enabled = size > MinTerminalFont) {
-                Icon(Icons.Rounded.Remove, "Decrease font size")
+                Icon(ShellIcons.Remove, "Decrease font size")
             }
             Text("${size.toInt()} sp", style = MaterialTheme.typography.labelLarge,
                 fontFamily = FontFamily.Monospace)
             IconButton({ onSize((size + 1).coerceAtMost(MaxTerminalFont)) }, enabled = size < MaxTerminalFont) {
-                Icon(Icons.Rounded.Add, "Increase font size")
+                Icon(ShellIcons.Add, "Increase font size")
             }
         }
     }
@@ -154,7 +150,7 @@ private fun FontPicker(selected: TerminalFont, family: FontFamily, modifier: Mod
         ) {
             Text(selected.label, Modifier.weight(1f), color = ShellColors.TextHi, fontFamily = family,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.Rounded.ExpandMore, "Choose terminal font", tint = ShellColors.TextLo)
+            Icon(ShellIcons.ExpandMore, "Choose terminal font", tint = ShellColors.TextLo)
         }
         DropdownMenu(expanded, { expanded = false }) {
             TerminalFont.entries.forEach { font ->
@@ -162,7 +158,7 @@ private fun FontPicker(selected: TerminalFont, family: FontFamily, modifier: Mod
                     text = { Text(font.label, fontFamily = remember(font, assets) { font.previewFamily(assets) }) },
                     onClick = { expanded = false; onFont(font) },
                     trailingIcon = if (font == selected) {
-                        { Icon(Icons.Rounded.Check, "Selected", tint = ShellColors.Accent) }
+                        { Icon(ShellIcons.Check, "Selected", tint = ShellColors.Accent) }
                     } else null,
                 )
             }
@@ -193,7 +189,7 @@ private fun PaletteOption(palette: TerminalPalette, selected: Boolean, family: F
             }
             Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(palette.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = ShellColors.Accent)
+                if (selected) Icon(ShellIcons.Check, null, Modifier.size(16.dp), tint = ShellColors.Accent)
             }
         }
     }
