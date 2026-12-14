@@ -2,6 +2,7 @@ package com.shelly.app.ui.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.*
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +72,7 @@ internal fun BackupPage(busy: Boolean, back: () -> Unit) {
             OutlinedTextField(
                 password,
                 { password = it },
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
                 label = { Text("Passphrase · 12+ characters") },
                 singleLine = true,
                 enabled = !running,

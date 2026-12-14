@@ -2,6 +2,7 @@ package com.shelly.app.ui.terminal
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.widget.Toast
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -13,6 +14,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.RenderProcessGoneDetail
+import kotlinx.coroutines.TimeoutCancellationException
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -49,7 +52,13 @@ internal fun TerminalSurface(bridge: TerminalBridge, settings: AppSettings, acti
             bridge.setActive(active)
         },
     )
-    LaunchedEffect(bridge) { bridge.renderOutput() }
+    LaunchedEffect(bridge) {
+        try {
+            bridge.renderOutput()
+        } catch (_: TimeoutCancellationException) {
+            bridge.fail()
+        }
+    }
     LaunchedEffect(bridge, settings.fontSize, settings.scheme, settings.fontId) {
         bridge.configure(settings.fontSize, terminalPalette(settings.scheme), terminalFont(settings.fontId))
     }
@@ -62,6 +71,12 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         private set
     var awayFromBottom by mutableStateOf(false)
         private set
+    var failed by mutableStateOf(false)
+        private set
+    fun fail() {
+        active = false
+        failed = true
+    }
     private val main = Handler(Looper.getMainLooper())
     private val ready = CompletableDeferred<Unit>()
     private val configured = CompletableDeferred<Unit>()
@@ -89,6 +104,16 @@ internal class TerminalBridge(private val tab: TerminalTab) {
             settings.setSupportMultipleWindows(false)
             settings.javaScriptCanOpenWindowsAutomatically = false
             webViewClient = object : WebViewClient() {
+                // Returning false lets Android terminate the app when a renderer dies.
+                override fun onRenderProcessGone(web: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    if (this@TerminalBridge.view === web) {
+                        this@TerminalBridge.view = null
+                        fail()
+                    }
+                    // Compose removes the AndroidView and calls dispose on the next frame.
+                    return true
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
 
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
@@ -172,7 +197,7 @@ internal class TerminalBridge(private val tab: TerminalTab) {
     }
 
     suspend fun renderOutput() {
-        configured.await()
+        withTimeout(30_000) { configured.await() }
         val feed = tab.attachOutput()
         val batch = OutputBatch()
         try {
@@ -268,7 +293,12 @@ internal class TerminalBridge(private val tab: TerminalTab) {
                 text.isEmpty() -> "No text selected."
                 else -> {
                     val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Terminal", text))
+                    if (text.length > 100_000 || runCatching {
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Terminal", text))
+                    }.isFailure) {
+                        Toast.makeText(context, "Select less text to copy.", Toast.LENGTH_SHORT).show()
+                        return@evaluateJavascript
+                    }
                     clearSelection()
                     if (android.os.Build.VERSION.SDK_INT >= 33) return@evaluateJavascript
                     "Copied to clipboard."
@@ -299,9 +329,12 @@ internal class TerminalBridge(private val tab: TerminalTab) {
     }
 
     fun dispose(webView: WebView) {
-        view = null
-        webView.removeJavascriptInterface("Shelly")
-        webView.stopLoading()
+        active = false
+        if (view === webView) {
+            view = null
+            webView.removeJavascriptInterface("Shelly")
+            webView.stopLoading()
+        }
         webView.destroy()
     }
 }

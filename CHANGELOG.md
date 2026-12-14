@@ -1,3 +1,20 @@
+# Shelly 0.11.1 · Stability and workspace update
+
+This update addresses a crash when opening a terminal, opening Automation or previewing files. Android uses ICU for regular expressions. The template parser in 0.11.0 used unescaped closing braces that desktop Java accepted and ICU rejected during initialization. The template now escapes both braces. Checking whether a server is marked for production no longer loads the parser.
+
+## Daily use
+
+- Open a host’s files directly from Home. Start a connection from Sessions or Monitor when no servers are saved. On narrow screens the terminal selection toolbar uses compact copy and search controls.
+- Switch tabs with a bounded host picker. Only the active shell keeps a WebView. Background sessions retain their SSH connection and a recent output buffer. Switching can reset selection, scroll position or zoom. Use **Reload terminal** if the display stops responding.
+- Find duplicate, rename, reorder and disconnect actions in the session menu. Use the folder button to jump back into files.
+- Choose a host in Monitor and Access & tunnels using a searchable list. Monitor shows memory and disk use plus CPU history when the server provides those readings. Expand **System details** for the raw values.
+- Automation previews the selected command and selects newly added steps. Open **Notes & saving** to give a runbook a name or save a snippet. Review the target list and expanded command before running. Removal now requires confirmation.
+- Navigation uses a rounded phone dock, tablet rail and consistent back controls. Settings, Library, backup, access and connection screens use the same spacing and typography.
+
+## Engineering checks
+
+Run `python3 app/src/test/icu_regex.py path/to/app-release.apk` on Linux with Python 3 and ICU. This checks literal Kotlin patterns and the template in the APK's DEX files. The JVM and Compose test suite includes opening two tabs for one host, selecting a command with parameters, reviewing a target and canceling. The optional loopback integration test opens an interactive SSH terminal and runs a parameterized command.
+
 # Shelly 0.11.0
 
 Six milestones since 0.5.3 Preview 3. The final build uses version code 19 and supports Android 8.0 and later. This tree builds all six milestones together.

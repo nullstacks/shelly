@@ -71,26 +71,33 @@ internal suspend fun DeviceShellRepository.mobile(
         check(client.canExecute()) { "No compatible Mosh client. Select SSH." }
         val db = File(context.filesDir, "terminfo")
         val term = File(db, "x/xterm-256color")
-        synchronized(Pty) {
-            if (!term.exists()) {
-                term.parentFile!!.mkdirs()
-                context.assets.open("xterm-256color").use { src ->
-                    term.outputStream().use { src.copyTo(it) }
+        try {
+            synchronized(Pty) {
+                if (!term.exists()) {
+                    term.parentFile!!.mkdirs()
+                    context.assets.open("xterm-256color").use { src ->
+                        term.outputStream().use { src.copyTo(it) }
+                    }
                 }
             }
-        }
-        val addr = InetAddress.getByName(host.address).hostAddress!!
-        val result =
-            Pty.launch(
-                arrayOf(
-                    client.path,
-                    addr,
-                    m.groupValues[1],
-                    "MOSH_KEY=" + m.groupValues[2],
-                    "TERMINFO=" + db.path,
+            val addr = InetAddress.getByName(host.address).hostAddress!!
+            val result =
+                Pty.launch(
+                    arrayOf(
+                        client.path,
+                        addr,
+                        m.groupValues[1],
+                        "MOSH_KEY=" + m.groupValues[2],
+                        "TERMINFO=" + db.path,
+                    )
                 )
+            check(result > 0) { "Unable to open Mosh. Select SSH." }
+            MoshTransport(result, release)
+        } catch (e: LinkageError) {
+            throw java.io.IOException(
+                "Mosh is unavailable on this device. Switch to SSH in Access & tunnels.",
+                e,
             )
-        check(result > 0) { "Unable to open Mosh. Select SSH." }
-        MoshTransport(result, release)
+        }
     }
 }

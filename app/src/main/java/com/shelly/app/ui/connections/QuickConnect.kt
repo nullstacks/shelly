@@ -79,7 +79,7 @@ internal fun QuickConnect(
                         Icon(Icons.Rounded.Terminal, null, Modifier.size(21.dp), tint = accent)
                         Box(Modifier.weight(1f).padding(start = 10.dp), contentAlignment = Alignment.CenterStart) {
                             if (input.isEmpty()) Text(
-                                if (focused) "ssh user@host -p 22" else "Search or user@host",
+                                if (focused) "ssh user@host -p 22" else "Search hosts or enter user@host",
                                 style = MaterialTheme.typography.bodyMedium, color = ShellColors.TextLo,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
@@ -87,7 +87,7 @@ internal fun QuickConnect(
                         }
                         if (input.isEmpty()) {
                             IconButton({
-                                val text = clipboard.getText()?.text.orEmpty().trim()
+                                val text = runCatching { clipboard.getText()?.text.orEmpty().trim() }.getOrDefault("")
                                 if (parseSshTarget(text) != null && text.none { it.isISOControl() }) update(text)
                                 else pasteError = true
                             }) { Icon(Icons.Rounded.ContentPaste, "Paste SSH address", Modifier.size(20.dp), tint = ShellColors.TextLo) }

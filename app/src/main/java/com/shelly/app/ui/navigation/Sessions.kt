@@ -2,13 +2,18 @@ package com.shelly.app.ui.navigation
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shelly.app.data.*
+import com.shelly.app.ui.components.*
 import com.shelly.app.ui.terminal.*
-import com.shelly.app.ui.theme.ShellColors
+import com.shelly.app.ui.theme.*
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,18 +24,32 @@ internal fun Page(
     back: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        Modifier.fillMaxSize()
-            .systemBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (back != null) TextButton(back) { Text("‹  Back") }
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-        content()
-        Spacer(Modifier.height(96.dp))
+    val inset = LocalDockInset.current
+    ConstrainedContent(Modifier.statusBarsPadding().imePadding()) {
+        Column(Modifier.fillMaxSize()) {
+            if (back != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    WorkspaceBack(back)
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                }
+                HorizontalDivider(color = CardBorder)
+            }
+            Column(
+                Modifier.fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = PageGutter),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (back == null) WorkspaceTitle(title, mark = true, horizontalPadding = 0.dp)
+                else Spacer(Modifier.height(4.dp))
+                content()
+                Spacer(Modifier.navigationBarsPadding().height(inset + 16.dp))
+            }
+        }
     }
 }
 
@@ -40,15 +59,23 @@ internal fun Panel(
     detail: String = "",
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = ShellColors.Surface,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+    SurfaceCard {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (detail.isNotBlank())
-                Text(detail, color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    detail,
+                    color = ShellColors.TextLo,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             content()
         }
     }
@@ -122,10 +149,14 @@ internal fun Sessions(
     recover: (String, String, String) -> Unit,
     open: (String) -> Unit,
     showFile: (String) -> Unit,
+    newHost: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var retry by remember { mutableStateOf(storage.note("retry") != "off") }
-    var keys by remember { mutableStateOf(storage.note("keys")) }
+    var message by remember { mutableStateOf("") }
+    var retry by remember {
+        mutableStateOf(runCatching { storage.note("retry") != "off" }.getOrDefault(false))
+    }
+    var keys by remember { mutableStateOf(runCatching { storage.note("keys") }.getOrDefault("")) }
     var close by remember { mutableStateOf<TerminalTab?>(null) }
     var saved by remember {
         mutableStateOf(
@@ -142,11 +173,11 @@ internal fun Sessions(
                 Actions {
                     Button({
                         for (i in 0 until saved.length()) {
-                            val s = saved.getJSONObject(i)
+                            val s = saved.optJSONObject(i) ?: continue
                             hosts
                                 .find {
-                                    it.id == s.getString("id") &&
-                                        it.endpoint == s.getString("endpoint")
+                                    it.id == s.optString("id") &&
+                                        it.endpoint == s.optString("endpoint")
                                 }
                                 ?.let {
                                     vm.create(
@@ -162,14 +193,24 @@ internal fun Sessions(
                         Text("Restore")
                     }
                     TextButton({
-                        saved = JSONArray()
-                        storage.note("sessions", "")
+                        runCatching { storage.note("sessions", "") }
+                            .onSuccess { saved = JSONArray() }
+                            .onFailure { message = "Could not dismiss saved sessions." }
                     }) {
                         Text("Dismiss")
                     }
                 }
             }
-        if (hosts.isEmpty()) Text("Add a host on Home to start a shell.")
+        if (hosts.isEmpty())
+            WorkspaceStart(
+                Icons.Rounded.Terminal,
+                "Your first shell",
+                "Add a host to open a terminal. Return here to switch shells and resume file edits.",
+                "Add a host",
+                newHost,
+            )
+        if (tabs.isNotEmpty())
+            SectionLabel("Open shells · ${tabs.size}", topPadding = 0.dp, bottomPadding = 0.dp)
         for (t in tabs) {
             val h = hosts.find { it.id == t.hostId } ?: continue
             val state by t.status.collectAsState()
@@ -182,18 +223,59 @@ internal fun Sessions(
                         label = { Text("Tab name") },
                         singleLine = true,
                     )
-                Actions {
-                    Button({ open(t.id) }) { Text("Resume") }
-                    TextButton({
-                        vm.create(h.id)
-                        open(vm.active.value!!)
-                    }) {
-                        Text("Duplicate")
+                var menu by remember(t) { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Button({ open(t.id) }, Modifier.weight(1f)) {
+                        Text(if (state.connected) "Resume" else "View shell")
                     }
-                    TextButton({ rename = !rename }) { Text(if (rename) "Done" else "Rename") }
-                    TextButton({ vm.move(t.id, -1) }) { Text("Earlier") }
-                    TextButton({ vm.move(t.id, 1) }) { Text("Later") }
-                    TextButton({ close = t }) { Text("Close") }
+                    IconButton({ showFile(t.hostId) }) {
+                        Icon(Icons.Rounded.FolderOpen, "Browse files", tint = ShellColors.Amber)
+                    }
+                    Box {
+                        IconButton({ menu = true }) {
+                            Icon(Icons.Rounded.MoreVert, "Session options")
+                        }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem(
+                                { Text("Duplicate") },
+                                {
+                                    menu = false
+                                    vm.create(h.id)
+                                    vm.active.value?.let(open)
+                                },
+                            )
+                            DropdownMenuItem(
+                                { Text(if (rename) "Done" else "Rename") },
+                                {
+                                    menu = false
+                                    rename = !rename
+                                },
+                            )
+                            DropdownMenuItem(
+                                { Text("Move earlier") },
+                                {
+                                    menu = false
+                                    vm.move(t.id, -1)
+                                },
+                                enabled = t !== tabs.firstOrNull(),
+                            )
+                            DropdownMenuItem(
+                                { Text("Move later") },
+                                {
+                                    menu = false
+                                    vm.move(t.id, 1)
+                                },
+                                enabled = t !== tabs.lastOrNull(),
+                            )
+                            DropdownMenuItem(
+                                { Text("Close session", color = ShellColors.Danger) },
+                                {
+                                    menu = false
+                                    close = t
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -203,14 +285,29 @@ internal fun Sessions(
                 hosts.find {
                     it.id == d.optString("host") && it.endpoint == d.optString("endpoint")
                 } ?: continue
-            TextButton({ recover(h.id, d.getString("folder"), d.getString("file")) }) {
+            TextButton({ recover(h.id, d.optString("folder"), d.optString("file")) }) {
                 Text("Recover · " + h.label + " / " + d.optString("file"))
             }
         }
         for (id in files) TextButton({ showFile(id) }) {
             Text("Files · " + hosts.find { it.id == id }?.label)
         }
-        for (h in hosts) key(h.id) {
+        var filter by remember { mutableStateOf("") }
+        if (hosts.isNotEmpty())
+            SectionLabel("Start a shell", topPadding = 6.dp, bottomPadding = 0.dp)
+        if (hosts.size > 4)
+            OutlinedTextField(
+                filter,
+                { filter = it },
+                Modifier.fillMaxWidth(),
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                placeholder = { Text("Find a host") },
+            )
+        for (h in
+            hosts.filter {
+                it.label.contains(filter, true) || it.endpoint.contains(filter, true)
+            }) key(h.id) {
             var mux by remember { mutableStateOf(false) }
             var name by remember { mutableStateOf("") }
             var list by remember { mutableStateOf("") }
@@ -219,7 +316,7 @@ internal fun Sessions(
                 Actions {
                     FilledTonalButton({
                         vm.create(h.id)
-                        open(vm.active.value!!)
+                        vm.active.value?.let(open)
                     }) {
                         Text("New shell")
                     }
@@ -254,7 +351,7 @@ internal fun Sessions(
                         Button(
                             {
                                 vm.create(h.id, name, name)
-                                open(vm.active.value!!)
+                                vm.active.value?.let(open)
                             },
                             enabled = muxName.matches(name),
                         ) {
@@ -289,23 +386,49 @@ internal fun Sessions(
             }
         }
         Panel("Terminal preferences") {
-            Actions {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Auto reconnect",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 Switch(
                     retry,
-                    {
-                        retry = it
-                        storage.note("retry", if (it) "on" else "off")
+                    { on ->
+                        runCatching { storage.note("retry", if (on) "on" else "off") }
+                            .onSuccess { retry = on }
+                            .onFailure { message = "Could not save your preference." }
                     },
                 )
-                Text("Auto reconnect")
             }
-            OutlinedTextField(
-                keys,
-                { keys = it },
-                label = { Text("Shortcut keys separated by spaces") },
-                placeholder = { Text("Tab Ctrl ← ↑ ↓ → Esc F1") },
-            )
-            Button({ storage.note("keys", keys.trim()) }) { Text("Save shortcuts") }
+            var customize by remember { mutableStateOf(false) }
+            HorizontalDivider(color = CardBorder)
+            TextButton({ customize = !customize }) {
+                Icon(Icons.Rounded.Keyboard, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (customize) "Hide shortcut keys" else "Customize shortcut keys")
+            }
+            if (customize) {
+                OutlinedTextField(
+                    keys,
+                    { keys = it.take(240) },
+                    Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Keys separated by spaces") },
+                    placeholder = { Text("Tab Ctrl ← ↑ ↓ → Esc F1") },
+                )
+                FilledTonalButton({
+                    runCatching { storage.note("keys", keys.trim()) }
+                        .onSuccess {
+                            message = "Shortcut keys saved"
+                            customize = false
+                        }
+                        .onFailure { message = "Could not save shortcuts." }
+                }) {
+                    Text("Save shortcuts")
+                }
+            }
+            if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodyMedium)
         }
     }
     close?.let { t ->

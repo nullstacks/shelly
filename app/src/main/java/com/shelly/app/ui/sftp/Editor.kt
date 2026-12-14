@@ -31,7 +31,7 @@ internal fun changes(a: String, b: String): String {
 
 private val tokens =
     Regex(
-        """#[^\n]*|//[^\n]*|"[^"\n]*"|'[^'\n]*'|\b(def|fun|class|function|return|const|let|var|val|import|from|if|elif|then|fi|else|sudo|echo|server|location|listen|proxy_pass|true|false|null|None|[0-9]+)\b|</?[a-zA-Z-]+|[\w.-]+(?=[:=])"""
+        """#[^\n]*|//[^\n]*|"[^"\n]*"|'[^'\n]*'|\b(def|fun|class|function|return|const|let|var|val|import|from|if|elif|then|fi|else|sudo|echo|server|location|listen|proxy_pass|true|false|null|None|[0-9]+)\b|</?[a-zA-Z-]+|(?<![\w.-])[\w.-]++(?=[:=])"""
     )
 internal val codeColors = VisualTransformation { input ->
     val transformed = TabsAsSpaces.filter(input)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -101,7 +102,9 @@ internal fun TerminalScreen(
     val active by vm.active.collectAsStateWithLifecycle()
     val hostsById = remember(hosts) { hosts.associateBy { it.id } }
     val statuses = tabs.map { tab -> key(tab) { tab.status.collectAsStateWithLifecycle().value } }
-    val bridges = tabs.map { tab -> key(tab) { remember { TerminalBridge(tab) } } }
+    // Only the active shell needs a renderer. Background tabs keep their transport
+    // and scrollback, without retaining a WebView or sending hidden rendering work.
+    var generation by remember { mutableIntStateOf(0) }
     LaunchedEffect(tabs.isEmpty()) { if (tabs.isEmpty()) onBack() }
     val selectedIndex = tabs.indexOfFirst { it.id == active }
     val tabList = rememberLazyListState()
@@ -115,18 +118,10 @@ internal fun TerminalScreen(
             if (!visible) tabList.scrollToItem(selectedIndex)
         }
     }
-    var visitedTabs by remember { mutableStateOf(emptySet<TerminalTab>()) }
-    val openTabs = remember(tabs) { tabs.toSet() }
-    SideEffect {
-        val current = tabs.getOrNull(selectedIndex)
-        if ((current != null && current !in visitedTabs) || visitedTabs.any { it !in openTabs }) {
-            visitedTabs = visitedTabs.intersect(openTabs) + listOfNotNull(current)
-        }
-    }
     val selectedStatus = statuses.getOrNull(selectedIndex)
     val activeTab = tabs.getOrNull(selectedIndex)
-    val provider=assistant.forHost(activeTab?.hostId)
-    val activeBridge = bridges.getOrNull(selectedIndex)
+    val provider=remember(assistant.config, activeTab) { assistant.forHost(activeTab?.hostId) }
+    val activeBridge = remember(activeTab, generation) { activeTab?.let(::TerminalBridge) }
     val activeLabel = hostsById[activeTab?.hostId]?.label ?: "Host"
     val connected = selectedStatus?.connected == true
     val imeVisible = WindowInsets.isImeVisible
@@ -138,7 +133,7 @@ internal fun TerminalScreen(
     var historyPicker by remember(activeTab) { mutableStateOf(false) }
     var chosenCommand by remember(activeTab) { mutableStateOf<String?>(null) }
     var pendingPaste by remember(activeTab) { mutableStateOf<String?>(null) }
-    val sheet = remember(activeTab, connected, provider.enabled) { AssistantSheet() }
+    val sheet = remember(activeBridge, connected, provider.enabled) { AssistantSheet() }
     DisposableEffect(sheet) { onDispose { sheet.dismiss() } }
     fun currentTab() = vm.tabs.value.firstOrNull { it.id == vm.active.value }
 
@@ -181,9 +176,11 @@ internal fun TerminalScreen(
     }
 
     fun readClipboard() {
-        val text = context.getSystemService(ClipboardManager::class.java)
-            ?.primaryClip?.getItemAt(0)?.text?.toString()
+        val text = runCatching {
+            context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text?.toString()
+        }.getOrNull()
         when {
+            text != null && text.length > 100_000 -> Toast.makeText(context, "Paste less than 100,000 characters at once.", Toast.LENGTH_SHORT).show()
             text.isNullOrEmpty() -> Toast.makeText(context, "No text on the clipboard.", Toast.LENGTH_SHORT).show()
             text.any { it.isISOControl() && it != '\t' } -> pendingPaste = text
             else -> paste(text)
@@ -198,13 +195,17 @@ internal fun TerminalScreen(
             if (activeBridge != null && activeBridge.hasSelection) {
                 BackHandler { activeBridge.clearSelection() }
                 IconButton(activeBridge::clearSelection) { Icon(Icons.Rounded.Close, "Clear selection") }
-                TextButton(activeBridge::copySelection) {
+                val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 ||
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
+                if (compact) IconButton(activeBridge::copySelection) {
+                    Icon(Icons.Rounded.ContentCopy, "Copy", tint = ShellColors.Accent)
+                } else TextButton(activeBridge::copySelection) {
                     Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Copy")
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton({activeBridge.readOutput(true){query=it.take(100)}}){Text("Find")}
+                IconButton({activeBridge.readOutput(true){query=it.take(100)}}){Icon(Icons.Rounded.Search,"Find selection")}
                 IconButton(activeBridge::selectVisible) { Icon(Icons.Rounded.SelectAll, "Select visible text") }
                 IconButton({ activeBridge.clearSelection(); readClipboard() }, enabled = connected) {
                     Icon(Icons.Rounded.ContentPaste, "Paste from clipboard")
@@ -284,9 +285,17 @@ internal fun TerminalScreen(
         }
         HorizontalDivider(color = CardBorder)
         Box(Modifier.weight(1f).fillMaxWidth().background(terminalPalette(settings.scheme).background).clipToBounds()) {
-            tabs.forEachIndexed { index, tab ->
-                if (index == selectedIndex || tab in visitedTabs) {
-                    key(tab) { TerminalSurface(bridges[index], settings, index == selectedIndex, Modifier.fillMaxSize()) }
+            if (activeBridge != null) {
+                if (activeBridge.failed) {
+                    Column(Modifier.align(Alignment.Center).padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Terminal display stopped", style = MaterialTheme.typography.titleMedium)
+                        Text("Reload the display without running your commands again.", style = MaterialTheme.typography.bodyMedium)
+                        Button({ generation++ }) { Text("Reload terminal") }
+                    }
+                } else key(activeBridge) {
+                    TerminalSurface(activeBridge, settings, true, Modifier.fillMaxSize())
                 }
             }
             if (activeBridge?.awayFromBottom == true) {
@@ -410,7 +419,7 @@ private fun ConnectionBanner(status: TerminalStatus, onReconnect: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         SessionIndicator(status)
-        Text(status.message, Modifier.weight(1f).padding(vertical = 8.dp), color = tint,
+        Text(status.message, Modifier.weight(1f).padding(vertical = 8.dp), color = tint, maxLines = 3, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
         TextButton(onReconnect) { Text(if(status.connecting)"Cancel" else "Reconnect") }
     }

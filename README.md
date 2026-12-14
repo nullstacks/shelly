@@ -4,7 +4,7 @@
 
 Shelly is an Android SSH client for managing servers from a phone or tablet. Keep multiple shells and files open, inspect Linux servers, and run reviewed commands across selected hosts.
 
-**[What changed in 0.11.0](CHANGELOG.md)** · Android 8.0+ · The downloads below are earlier published builds.
+**[What changed in 0.11.1](CHANGELOG.md)** · Android 8.0+ · The downloads below are earlier published builds.
 
 [Download stable 0.5.2](https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk) · [Try 0.5.3 preview 3](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.3)
 
@@ -12,7 +12,7 @@ The optimized preview installs alongside the stable app. Each has its own hosts,
 
 ## Workspace preview
 
-| Connections | Library | Settings |
+| Home | Library | Settings |
 | --- | --- | --- |
 | <img src="docs/workspace/connections.png" width="240" alt="Quick connect, shortcuts, and sample hosts with an open session"> | <img src="docs/workspace/library.png" width="240" alt="Library tiles for hosts, keys, snippets, and trusted fingerprints"> | <img src="docs/workspace/settings.png" width="240" alt="App accent selector with Mint selected"> |
 
@@ -22,8 +22,8 @@ The optimized preview installs alongside the stable app. Each has its own hosts,
 
 [Tablet layout](docs/workspace/tablet.png) · Screens captured with sample data in Android UI tests.
 
-- The rounded navigation bar shows how many shells are open. On tablets and wide windows it moves to the side.
-- In **Connections**, paste a host address with the clipboard button, review it, then tap the arrow. The shortcuts below it open Hosts, Files, Snippets, and History. Closing a session here asks for confirmation.
+- The rounded navigation bar shows how many shells are open. On tablets and wide windows it moves to the side. Use the folder icon beside a host to browse its files directly.
+- In **Home**, paste a host address with the clipboard button, review it, then tap the arrow. The shortcuts below it open Hosts, Files, Snippets, and History. Closing a session here asks for confirmation.
 - Choose **Browse files** from a host menu or from **Terminal actions** to go directly to that server in SFTP. Tap the terminal icon to open or resume that host’s shell. Tap the folder icon in the shell to return to your file.
 - In **Hosts**, filter by **Pinned** or **Connected**, or search by group, tag, name, username, address, or port. When adding a host, open **Add an SSH key** or **Manage keys** and return with Back to keep the draft.
 - Choose **Settings → App accent** to change the interface color independently of the terminal palette.
@@ -52,7 +52,7 @@ The optimized preview installs alongside the stable app. Each has its own hosts,
 ## Install and connect
 
 1. Download the APK from the [stable release](https://github.com/nullstacks/shelly/releases/latest) or the [AI preview](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.3) and open it on Android.
-2. In **Connections**, choose **New host** or paste an SSH command such as `ssh user@server.example -p 22` into **Quick connect**.
+2. In **Home**, choose **New host** or paste an SSH command such as `ssh user@server.example -p 22` into **Quick connect**.
 3. Enter your credentials and compare the displayed server fingerprint with one from your server administrator before trusting it.
 
 Stable releases use `com.shelly.app`. The preview uses `com.shelly.app.debug` and a separate debug signing certificate. It can update an earlier preview signed with the same key.
@@ -65,7 +65,7 @@ Stable releases use `com.shelly.app`. The preview uses `com.shelly.app.debug` an
 - **Use terminal shortcuts** for Tab, Ctrl, and the arrow keys. Open **More keys** for Esc, Alt, Home, End, Page Up, and Page Down. **Terminal actions** lets you change the text size, hide the shortcut row, and review multiline clipboard text before pasting.
 - **Browse and transfer files** over SSH File Transfer Protocol (SFTP). Search the current folder, sort by name or size, hide dotfiles, and pull down to refresh. Tap a file to preview text, code, logs, or images without downloading it, and tap **Edit** to change a text file and save it straight back to the server. Open a file's menu to download, rename, copy its path, or delete it. Transfers show their progress and can be canceled.
 - **Review your command history** in **Library → Command history**: every command you run, grouped by day, with search and a host filter. Copy a command, save it as a snippet, or run it again from **Terminal actions → Run from history**. Shelly reads each command from the terminal screen when you press Enter, so completions and recalled commands are recorded as the shell ran them, and input the shell hides, such as passwords, is never saved. Start a command with a space to keep it out of history, or turn recording off in **Settings → Command history**.
-- **Pin and duplicate hosts.** Pinned hosts appear at the top of **Connections**. Duplicate a host to reuse its settings for a similar server.
+- **Pin and duplicate hosts.** Pinned hosts appear at the top of **Home**. Duplicate a host to reuse its settings for a similar server.
 - **Manage keys and commands** in the Library. Generate an Ed25519 key, import a private key, or install a public key on a server's `authorized_keys`, then switch the host to sign in with it. Review trusted fingerprints or save a command. Use **Terminal actions → Run a snippet** to find saved commands from the shell.
 - **Customize the terminal** with 18 color schemes, adjustable text size, and four bundled fonts that work offline. Open **Settings → Terminal appearance**.
 
@@ -75,7 +75,7 @@ Stable releases use `com.shelly.app`. The preview uses `com.shelly.app.debug` an
 
 - Open **Files** and choose a host. Shelly keeps a separate file browser for each host, including the folder, filters, preview, scroll position and unsaved edits.
 - Tap the **terminal** icon from a folder, preview or editor, run commands, then tap the **folder** icon in the shell to return. Use **File actions → Reload from server** to refresh a preview after changing a file elsewhere. **Jump to bottom** and **Jump to top** move through long previews.
-- Choose **File actions → Minimize to Connections** to leave a file open. Resume it from **Connections → Open files**. The close button there ends that file session and asks before discarding unsaved edits. Closing a shell leaves the file browser available.
+- Choose **File actions → Minimize to Connections** to leave a file open. Resume it from **Home → Open files**. The close button there ends that file session and asks before discarding unsaved edits. Closing a shell leaves the file browser available.
 - Sessions offers recovery for encrypted local drafts. Save important edits before quitting or changing a host. Recent keystrokes and open file tabs can be lost if Android stops the app.
 - Long-press terminal output to select a word. Drag a handle to adjust the range and tap **Copy**. **Terminal actions → Select visible text** selects the current screen. For pasting, use **Terminal actions → Paste from clipboard**.
 
@@ -99,6 +99,10 @@ Each terminal session has a separate in-memory conversation. The provider receiv
 ## Data and security
 
 Shelly connects directly to the servers you configure and stores host profiles, fingerprints, and preferences on your device. It encrypts passwords, private keys, passphrases, AI API keys, snippets, and command history with a key backed by Android Keystore. Changing providers removes the old API key when you save. Disabling AI keeps the key available for later use unless you choose **Remove saved key**. You can require device authentication to unlock the app and enable strict host key checking to reject changed fingerprints.
+
+## Verify the terminal and automation fix
+
+Run `python3 app/src/test/icu_regex.py path/to/app-release.apk` with Linux ICU installed. This checks the patterns against ICU, including the exact command template inside the optimized APK. The JVM suite uses a different regex engine.
 
 ## Build from source
 

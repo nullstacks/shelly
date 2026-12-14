@@ -237,22 +237,35 @@ internal fun FileTools(
                     Text(loc.folder)
                     var follow by
                         remember(loc.hostId) {
-                            mutableStateOf(storage.note("follow." + loc.hostId) == "yes")
+                            mutableStateOf(
+                                runCatching { storage.note("follow." + loc.hostId) == "yes" }
+                                    .getOrDefault(false)
+                            )
                         }
                     Actions {
                         Switch(
                             follow,
                             {
-                                follow = it
-                                storage.note("follow." + loc.hostId, if (it) "yes" else "")
+                                val enabled = it
+                                runCatching {
+                                        storage.note(
+                                            "follow." + loc.hostId,
+                                            if (enabled) "yes" else "",
+                                        )
+                                    }
+                                    .onSuccess { follow = enabled }
+                                    .onFailure { vm.showError("Could not save folder preference.") }
                             },
                         )
                         Text("Follow shell folder (OSC 7)")
                     }
                     TextButton({
                         val l = (0 until paths.length()).map { paths.getString(it) }
-                        paths = JSONArray(if (loc.folder in l) l - loc.folder else l + loc.folder)
-                        storage.note(favorite, paths.toString())
+                        val next =
+                            JSONArray(if (loc.folder in l) l - loc.folder else l + loc.folder)
+                        runCatching { storage.note(favorite, next.toString()) }
+                            .onSuccess { paths = next }
+                            .onFailure { vm.showError("Could not save favorites.") }
                     }) {
                         Text("Toggle favorite")
                     }

@@ -21,13 +21,13 @@ import com.shelly.app.ui.theme.*
 
 @Composable
 fun WorkspaceTitle(title: String, description: String? = null, mark: Boolean = false, horizontalPadding: Dp = PageGutter) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 20.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 16.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-            if (mark) BrandMark(size = 32.dp)
+            if (mark) BrandMark(size = 34.dp)
         }
         if (description != null) {
             Spacer(Modifier.height(5.dp))
@@ -82,4 +82,36 @@ fun WorkspaceEmpty(icon: ImageVector, title: String, description: String, modifi
 @Composable
 fun WorkspaceBack(onBack: () -> Unit) {
     IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+}
+
+/** Entry point for workspaces that need a saved host. */
+@Composable
+fun WorkspaceStart(icon: ImageVector, title: String, description: String, action: String, onClick: () -> Unit) {
+    val accent = ShellColors.Accent
+    SurfaceCard {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(Modifier.size(width = 168.dp, height = 74.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    val step = 12.dp.toPx()
+                    for (x in -6..6) for (y in -2..2) {
+                        val point = center + androidx.compose.ui.geometry.Offset(x*step,y*step)
+                        drawCircle(accent.copy(alpha = .38f - .04f*kotlin.math.abs(x)), 1.3.dp.toPx(), point)
+                    }
+                    drawCircle(ShellColors.Surface, 31.dp.toPx())
+                    drawCircle(accent.copy(alpha = .12f), 30.dp.toPx())
+                    drawCircle(accent.copy(alpha = .32f), 30.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                }
+                Icon(icon, null, Modifier.size(29.dp), tint = accent)
+            }
+            Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Text(description, Modifier.widthIn(max = 310.dp), style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center, color = ShellColors.TextLo)
+            Spacer(Modifier.height(2.dp))
+            Button(onClick, contentPadding = ActionPadding) { Text(action) }
+        }
+    }
 }

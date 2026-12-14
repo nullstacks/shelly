@@ -186,8 +186,9 @@ internal fun FilePreviewScreen(
     val content = preview.content
     val context = LocalContext.current
     var aiEdit by remember(preview.position){mutableStateOf(false)}
-    val canAsk=assistant?.forHost(preview.location.hostId)?.enabled==true
-    if(aiEdit&&canAsk&&preview.position.draft!=null)com.shelly.app.ui.ai.AiEdit(preview,assistant){aiEdit=false}
+    val canAsk=remember(assistant, assistant?.config, preview.location.hostId) { assistant?.forHost(preview.location.hostId)?.enabled==true }
+    val protectedHost=remember(preview.location.hostId) { com.shelly.app.ui.library.production(preview.location.hostId) }
+    if(aiEdit&&canAsk&&assistant!=null&&preview.position.draft!=null)com.shelly.app.ui.ai.AiEdit(preview,assistant){aiEdit=false}
     val position = preview.position
     var wrap by position::wrap
     val draft = position.draft
@@ -231,7 +232,7 @@ internal fun FilePreviewScreen(
                     },
                     title = {
                         Column {
-                            Text((if(com.shelly.app.ui.library.production(preview.location.hostId))"PROD · " else "")+file.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                            Text((if(protectedHost)"PROD · " else "")+file.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                             val meta = when {
                                 editing -> listOf(if (preview.saving) "Saving…" else if (dirty) "Edited" else "Editing")
                                 content is PreviewContent.Text -> listOf(
@@ -276,7 +277,7 @@ internal fun FilePreviewScreen(
                                         DropdownMenuItem({ Text("Copy text") }, {
                                             more = false
                                             context.getSystemService(ClipboardManager::class.java)
-                                                .setPrimaryClip(ClipData.newPlainText((if(com.shelly.app.ui.library.production(preview.location.hostId))"PROD · " else "")+file.name, text.source))
+                                                .setPrimaryClip(ClipData.newPlainText((if(protectedHost)"PROD · " else "")+file.name, text.source))
                                             scope.launch { snackbars.showSnackbar(if (text.truncated) "Copied the previewed part." else "Text copied.") }
                                         }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
                                     }
@@ -434,7 +435,9 @@ private fun TextPreview(content: PreviewContent.Text, wrap: Boolean, position: P
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Every line scrolls sideways with one shared state while the line numbers stay put.
-        val lineWidth = maxOf(maxWidth - gutter, charWidth * minOf(longest, 4000) + 24.dp)
+        // Avoid impossible Compose constraints for minified files at high display density.
+        val cap = with(density) { 30000.toDp() }
+        val lineWidth = maxOf(maxWidth - gutter, minOf(cap, charWidth * minOf(longest, 4000) + 24.dp))
         LazyColumn(Modifier.fillMaxSize(), state = position.lines, contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)) {
                 itemsIndexed(content.lines, contentType = { _, _ -> "line" }) { index, line ->
                     Row {

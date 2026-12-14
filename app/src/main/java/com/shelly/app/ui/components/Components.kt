@@ -164,8 +164,8 @@ fun ScreenScaffold(
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, topPadding: Dp = 20.dp, bottomPadding: Dp = 8.dp) {
     Text(
-        text, modifier.padding(top = topPadding, bottom = bottomPadding).semantics { heading() }, color = ShellColors.TextHi,
-        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        text, modifier.padding(top = topPadding, bottom = bottomPadding).semantics { heading() }, color = ShellColors.TextLo,
+        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 

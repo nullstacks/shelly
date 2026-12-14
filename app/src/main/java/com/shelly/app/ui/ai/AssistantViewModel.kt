@@ -64,11 +64,16 @@ internal class AssistantViewModel(
     }
 
     fun forHost(id:String?):AiConfig{
-        if(id==null||store !is LocalShellStore)return config
+        if(id==null||store !is LocalShellStore||!config.enabled)return config
+        return try {
         val wanted=store.note("provider.$id")
         val p=if(wanted.isBlank())config else providers(store).firstOrNull{it.name==wanted}?.config?:return config.copy(enabled=false)
         val policy=store.note("policy.$id")
-        return p.copy(enabled=config.enabled && policy!="Off",showRun=config.showRun && policy.isEmpty() && store.note("prod.$id").isBlank())
+        p.copy(enabled=config.enabled && policy!="Off",showRun=config.showRun && policy.isEmpty() && store.note("prod.$id").isBlank())
+        } catch (_: Exception) {
+            // Never fall back to a different provider when the selected one cannot be read.
+            config.copy(enabled = false, showRun = false)
+        }
     }
 
     private suspend fun hostKey(host:String?,c:AiConfig):String{
@@ -90,8 +95,9 @@ internal class AssistantViewModel(
     fun libraryChat()=conversation(monitorHost?.let{monitor.getOrPut(it){TerminalTab("monitor-$it",it)}})
     val review=mutableStateOf<String?>(null)
     fun conversation(tab: TerminalTab? = null): Conversation = chats.getOrPut(tab) {
-        Conversation(viewModelScope, (store as? LocalShellStore)?.note("context")?.toIntOrNull()?.coerceIn(0,6)?:6,
-            (store as? LocalShellStore)?.note("expiry")?.toLongOrNull()?:0) { messages, receive ->
+        Conversation(viewModelScope,
+            runCatching { (store as? LocalShellStore)?.note("context")?.toIntOrNull()?.coerceIn(0,6) ?: 6 }.getOrDefault(0),
+            runCatching { (store as? LocalShellStore)?.note("expiry")?.toLongOrNull() ?: 0L }.getOrDefault(15L)) { messages, receive ->
             val current = forHost(tab?.hostId)
             if (!current.enabled) throw AiError("Enable AI Assistant first.")
             val system = AiMessage("system", Guidance + "\n" + current.instructions)

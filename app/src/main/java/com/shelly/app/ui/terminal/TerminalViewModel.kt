@@ -196,8 +196,8 @@ class TerminalViewModel(
             try {
                 val start = SystemClock.elapsedRealtime()
                 val terminal = if(repo is DeviceShellRepository) repo.shell(id,confirm,initial,mux,folder) else repo.openTerminal(id,confirm)
-                if(!initial) tab.publishOutput(("\r\n[Sessions] "+(if(mux==null) "Fresh shell" else "Connecting to tmux $mux")+"\r\n").toByteArray())
                 try {
+                    if (!initial) tab.publishOutput(("\r\n[Sessions] "+(if(mux==null) "Fresh shell" else "Connecting to tmux $mux")+"\r\n").toByteArray())
                     val now = SystemClock.elapsedRealtime()
                     tab.status(TerminalStatus(connected = true, connecting = false,
                         message = "Connected in ${now - start} ms", connectedAt = now))
@@ -228,7 +228,7 @@ class TerminalViewModel(
                 throw cancelled
             } catch (failure: Exception) {
                 val retry=if(tab.status.value.connected) 0 else attempt
-                if(networkError(failure) && retry<retrySeconds.size && repo is DeviceShellRepository && repo.aiStore.let { (it as com.shelly.app.data.LocalShellStore).note("retry")!="off" }){
+                if(networkError(failure) && retry<retrySeconds.size && repo is DeviceShellRepository && runCatching { (repo.aiStore as com.shelly.app.data.LocalShellStore).note("retry")!="off" }.getOrDefault(false)){
                     val seconds=retrySeconds[retry]
                     tab.status(TerminalStatus(message="Retrying in $seconds s · ${retry+1}/6"))
                     delay(seconds*1000L)

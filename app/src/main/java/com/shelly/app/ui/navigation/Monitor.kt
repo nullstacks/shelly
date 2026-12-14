@@ -3,13 +3,14 @@ package com.shelly.app.ui.navigation
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
 import com.shelly.app.data.*
-import com.shelly.app.ui.theme.ShellColors
+import com.shelly.app.ui.components.WorkspaceStart
 import kotlinx.coroutines.*
 
 internal val lastHealth = mutableStateMapOf<String, String>()
@@ -94,7 +95,7 @@ internal fun monitorQuery(mode: String, target: String, filter: String): String 
     }
 
 @Composable
-internal fun Monitor(hosts: List<Host>, ask: ((String, String) -> Unit)?) {
+internal fun Monitor(hosts: List<Host>, newHost: () -> Unit, ask: ((String, String) -> Unit)?) {
     var host by remember { mutableStateOf(hosts.firstOrNull()?.id) }
     val h = hosts.find { it.id == host }
     var mode by remember(host) { mutableStateOf("Health") }
@@ -110,7 +111,7 @@ internal fun Monitor(hosts: List<Host>, ask: ((String, String) -> Unit)?) {
     var result by remember(host) { mutableStateOf("") }
     var waiting by remember { mutableStateOf(false) }
     val samples = remember(host) { mutableStateListOf<Float>() }
-    var stamp by remember(host, mode) { mutableStateOf("") }
+    var stamp by remember(host, mode, target) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val state by owner.lifecycle.currentStateFlow.collectAsState()
@@ -159,12 +160,17 @@ internal fun Monitor(hosts: List<Host>, ask: ((String, String) -> Unit)?) {
         }
     }
     Page("Monitor") {
-        if (hosts.isEmpty()) Text("Add a Linux host on Home to monitor it over SSH.")
-        Actions {
-            hosts.forEach { item ->
-                FilterChip(item.id == host, { host = item.id }, { Text(item.label) })
-            }
+        if (hosts.isEmpty()) {
+            WorkspaceStart(
+                Icons.Rounded.MonitorHeart,
+                "Monitor a server",
+                "Add a Linux host to see live resource usage, inspect services and read logs over SSH.",
+                "Add a host",
+                newHost,
+            )
+            return@Page
         }
+        HostSelector(hosts, h) { host = it.id }
         if (h != null) {
             Actions {
                 for (name in
@@ -204,27 +210,19 @@ internal fun Monitor(hosts: List<Host>, ask: ((String, String) -> Unit)?) {
                 }
                 Text(stamp)
             }
-            if (warning.isNotEmpty()) Text(warning, color = ShellColors.Amber)
+            if (warning.isNotEmpty())
+                Panel("Refresh stopped", warning) {
+                    FilledTonalButton({
+                        paused = false
+                        reload++
+                    }) {
+                        Text("Retry")
+                    }
+                }
+            else if (output.isEmpty() && !paused) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (result.isNotEmpty()) Text(result)
             if (mode == "Health") {
-                if (samples.isNotEmpty())
-                    Panel("CPU · ${samples.last().toInt()}%", "Last ${samples.size} readings") {
-                        val color = ShellColors.Accent
-                        Canvas(Modifier.fillMaxWidth().height(62.dp)) {
-                            val step = size.width / 60
-                            samples.forEachIndexed { i, n ->
-                                drawLine(
-                                    color,
-                                    androidx.compose.ui.geometry.Offset(step * i, size.height),
-                                    androidx.compose.ui.geometry.Offset(
-                                        step * i,
-                                        size.height * (1 - n / 100),
-                                    ),
-                                    step * .7f,
-                                )
-                            }
-                        }
-                    }
+                if (output.isNotBlank()) Overview(output, samples)
             } else {
                 if (mode == "Processes")
                     TextButton({ order = if (order == "CPU") "Memory" else "CPU" }) {
@@ -237,7 +235,8 @@ internal fun Monitor(hosts: List<Host>, ask: ((String, String) -> Unit)?) {
                     singleLine = true,
                 )
             }
-            val lines = output.lines().filter { it.contains(filter, true) }
+            val lines =
+                remember(output, filter) { output.lines().filter { it.contains(filter, true) } }
             val shown = lines.joinToString("\n")
             if (ask != null && shown.isNotBlank())
                 TextButton({ ask(h.id, shown.takeLast(12000)) }) { Text("Review with AI") }
@@ -286,17 +285,27 @@ internal fun Monitor(hosts: List<Host>, ask: ((String, String) -> Unit)?) {
                         }
                     }
                 }
-            } else
-                Panel(if (target.isBlank()) h.label else target, h.endpoint) {
-                    SelectionContainer {
-                        Text(
-                            shown.ifEmpty {
-                                if (stamp == "") "Waiting for sample…" else "No matching entries"
-                            },
-                            fontFamily = FontFamily.Monospace,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+            } else if (output.isNotBlank())
+                Panel(
+                    if (target.isBlank()) (if (mode == "Health") "System details" else mode)
+                    else target
+                ) {
+                    var expanded by remember(host, mode) { mutableStateOf(false) }
+                    if (mode == "Health")
+                        TextButton({ expanded = !expanded }) {
+                            Text(if (expanded) "Hide details" else "Show readings")
+                        }
+                    if (expanded || mode != "Health")
+                        SelectionContainer {
+                            Text(
+                                shown.take(32000).ifEmpty {
+                                    if (stamp == "") "Waiting for sample…"
+                                    else "No matching entries"
+                                },
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                 }
             if (action.isNotEmpty()) {
                 val cmd = action

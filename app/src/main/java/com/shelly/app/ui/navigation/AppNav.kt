@@ -193,7 +193,7 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
             files.select(hostId)
             val cwd=tabs.find{it.id==terminal.active.value&&it.hostId==hostId}?.cwd.orEmpty()
             if(route==TerminalRoute && cwd.isNotEmpty() && files.active.preview.value==null &&
-                com.shelly.app.data.storage.note("follow.$hostId")=="yes")files.active.open(cwd)
+                runCatching {com.shelly.app.data.storage.note("follow.$hostId")=="yes"}.getOrDefault(false))files.active.open(cwd)
         }
         if (nav.currentDestination?.route == TerminalRoute && nav.previousBackStackEntry?.destination?.route == FilesRoute) {
             nav.popBackStack()
@@ -234,7 +234,7 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                     openFiles = files.open, onCloseFiles = files::close,
                 )
             }
-            composable(Tab.MonitorTab.route){ Monitor(hosts,if(!assistant.config.enabled)null else {id,text->
+            composable(Tab.MonitorTab.route){ Monitor(hosts,{editHost()},if(!assistant.config.enabled)null else {id,text->
                 val c=assistant.forHost(id)
                 if(c.enabled){
                     assistant.review.value=text
@@ -247,7 +247,7 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                     openFiles(id)
                     files.active.open(folder)
                     files.active.openPreview(com.shelly.app.ui.sftp.SftpLocation(id,folder),com.shelly.app.data.RemoteFile(name,false))
-                },::openHost,::openFiles)
+                },::openHost,::openFiles,{editHost()})
             }
             composable("automation"){Automation{nav.popBackStack()}}
             composable("access"){com.shelly.app.data.AccessPage{nav.popBackStack()}}
@@ -272,7 +272,7 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                 key(browser) {
                     SftpScreen(browser, files::select, ::openHost, assistant=assistant, shellHere={loc->
                         terminal.create(loc.hostId,folder=loc.folder)
-                        openHost(terminal.active.value!!)
+                        terminal.active.value?.let(::openHost)
                     }, onHosts = ::openHosts,
                         onMinimize = { select(Tab.Connections) }, onBack = { nav.popBackStack() })
                 }
@@ -381,12 +381,13 @@ internal fun ShellDock(current: Tab, sessions: Int, wide: Boolean, select: (Tab)
         Modifier.systemBarsPadding().padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
     } else {
         Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, ShellColors.Ink.copy(alpha=.88f), ShellColors.Ink)))
+            .padding(horizontal = 12.dp, vertical = 9.dp)
     }
     Box(insets.then(if (wide) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()), contentAlignment = Alignment.Center) {
         Surface(
-            shape = RoundedCornerShape(34.dp), color = ShellColors.Surface,
-            border = BorderStroke(1.dp, CardBorder), shadowElevation = 6.dp,
+            shape = RoundedCornerShape(32.dp), color = ShellColors.Surface,
+            border = BorderStroke(1.dp, ShellColors.Outline), shadowElevation = 0.dp,
         ) {
             val group = Modifier.selectableGroup().padding(6.dp)
             if (wide) {
@@ -418,9 +419,9 @@ private fun DockItem(tab: Tab, current: Tab, sessions: Int, modifier: Modifier, 
     )
     val tint = if (selected) ShellColors.Accent else ShellColors.TextLo
     Column(
-        modifier.clip(CircleShape).background(background)
+        modifier.clip(RoundedCornerShape(24.dp)).background(background)
             .selectable(selected, role = Role.Tab, onClick = { select(tab) })
-            .heightIn(min = 56.dp).padding(vertical = 6.dp),
+            .heightIn(min = 54.dp).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {

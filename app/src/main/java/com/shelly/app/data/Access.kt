@@ -195,8 +195,10 @@ internal object Tunnels {
                         coroutineScope {
                             val listener =
                                 if (t.type == "SOCKS")
-                                    ServerSocket(t.port, 16, InetAddress.getByName("127.0.0.1"))
-                                        .apply { soTimeout = 500 }
+                                    withContext(Dispatchers.IO) {
+                                        ServerSocket(t.port, 16, InetAddress.getByName("127.0.0.1"))
+                                            .apply { soTimeout = 500 }
+                                    }
                                 else null
                             try {
                                 state[t.name] = "Active"
@@ -331,119 +333,149 @@ internal fun AccessPage(back: () -> Unit) {
     var selected by remember { mutableStateOf(hosts.firstOrNull()?.id) }
     val h = hosts.find { it.id == selected }
     var status by remember { mutableStateOf("") }
-    var tunnels by remember { mutableStateOf(forwards()) }
+    val savedTunnels = remember { runCatching { forwards() } }
+    var tunnels by remember { mutableStateOf(savedTunnels.getOrDefault(emptyList())) }
     var editing by remember { mutableStateOf<Forward?>(null) }
     var creating by remember { mutableStateOf(false) }
     var raw by remember { mutableStateOf("") }
     var imported by remember { mutableStateOf(emptyList<Host>()) }
     var identity by remember { mutableStateOf(keys.firstOrNull()?.id) }
     fun save(list: List<Forward>) {
-        storage.note("tunnels", JSONArray(list.map { it.encode() }).toString())
-        tunnels = list
+        runCatching {
+                check(savedTunnels.isSuccess)
+                storage.note("tunnels", JSONArray(list.map { it.encode() }).toString())
+            }
+            .onSuccess { tunnels = list }
+            .onFailure { status = "Could not save tunnels. Existing profiles have been kept." }
     }
     Page("Access & tunnels", back) {
-        Actions {
-            hosts.forEach { host ->
-                FilterChip(
-                    host.id == selected,
-                    {
-                        selected = host.id
-                        status = ""
-                    },
-                    { Text(host.label) },
-                )
-            }
+        HostSelector(hosts, h) {
+            selected = it.id
+            status = ""
         }
+        if (savedTunnels.isFailure) Text("Saved tunnels could not be read.")
         if (status.isNotEmpty()) Text(status)
         if (h != null)
             key(h.id) {
-                var proxy by remember { mutableStateOf(storage.note("proxy." + h.id)) }
-                var env by remember { mutableStateOf(storage.note("env." + h.id)) }
-                var mfa by remember { mutableStateOf(storage.note("auth." + h.id)) }
-                var mobile by remember { mutableStateOf(storage.note("mosh." + h.id) == "yes") }
-                Panel(h.label, h.endpoint) {
-                    Actions {
-                        Switch(mobile, { mobile = it })
-                        Text("Mosh · direct UDP and mosh-server required")
-                    }
-                    Text("Interactive authentication")
-                    Actions {
-                        for (a in listOf("", "MFA", "Interactive")) FilterChip(
-                            mfa == a,
-                            { mfa = a },
-                            { Text(a.ifBlank { "Default" }) },
-                        )
-                    }
-                    OutlinedTextField(
-                        proxy,
-                        { proxy = it },
-                        label = { Text("Proxy URL · http or socks5") },
-                        singleLine = true,
-                    )
-                    OutlinedTextField(
-                        env,
-                        { env = it },
-                        label = { Text("Nonsecret SSH variables · NAME=value") },
-                    )
-                    Actions {
-                        Button({
-                            runCatching {
-                                    if (proxy.isNotBlank()) {
-                                        val uri = URI(proxy)
-                                        require(
-                                            uri.scheme in listOf("http", "socks5") &&
-                                                uri.port in 1..65535 &&
-                                                uri.host != null &&
-                                                uri.userInfo == null
-                                        ) {
-                                            "Use http://host:port or socks5://host:port"
-                                        }
-                                        require(h.jumpHostId == null) {
-                                            "Set the proxy on the first hop"
-                                        }
-                                    }
-                                    require(
-                                        env.lines().all {
-                                            it.isBlank() ||
-                                                it.matches(Regex("[A-Za-z_][a-zA-Z_0-9]*=.*"))
-                                        }
-                                    ) {
-                                        "Check environment variables"
-                                    }
-                                    storage.note("proxy." + h.id, proxy.trim())
-                                    storage.note("env." + h.id, env)
-                                    storage.note("auth." + h.id, mfa)
-                                    storage.note("mosh." + h.id, if (mobile) "yes" else "")
-                                    status = "Saved for new sessions"
+                val profile =
+                    remember(h.id) {
+                        runCatching {
+                                listOf("proxy", "env", "auth", "mosh").map {
+                                    storage.note("$it.${h.id}")
                                 }
-                                .onFailure { status = it.message.orEmpty() }
-                        }) {
-                            Text("Save")
-                        }
-                        TextButton({
-                            scope.launch {
-                                status = "Testing SSH…"
-                                val start = android.os.SystemClock.elapsedRealtime()
-                                status =
-                                    runCatching {
-                                            device.ssh
-                                                .connect(h.id, ServiceLocator.hostTrust::confirm)
-                                                .use {
-                                                    "Authenticated · ${android.os.SystemClock.elapsedRealtime()-start} ms · ${it.session.serverVersion}"
-                                                }
-                                        }
-                                        .getOrElse { it.message ?: "Connection failed" }
                             }
-                        }) {
-                            Text("Test SSH")
+                            .getOrNull()
+                    }
+                if (profile == null) {
+                    Panel(
+                        "Unable to read connection settings",
+                        "Unlock your device and reopen this page.",
+                    )
+                } else {
+                    var proxy by remember { mutableStateOf(profile[0]) }
+                    var env by remember { mutableStateOf(profile[1]) }
+                    var mfa by remember { mutableStateOf(profile[2]) }
+                    var mobile by remember { mutableStateOf(profile[3] == "yes") }
+                    Panel("Connection options") {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Mosh")
+                                Text(
+                                    "Requires direct UDP access and mosh-server.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = com.shelly.app.ui.theme.ShellColors.TextLo,
+                                )
+                            }
+                            Switch(mobile, { mobile = it })
+                        }
+                        HorizontalDivider(color = com.shelly.app.ui.components.CardBorder)
+                        Text("Interactive authentication")
+                        Actions {
+                            for (a in listOf("", "MFA", "Interactive")) FilterChip(
+                                mfa == a,
+                                { mfa = a },
+                                { Text(a.ifBlank { "Default" }) },
+                            )
+                        }
+                        OutlinedTextField(
+                            proxy,
+                            { proxy = it },
+                            Modifier.fillMaxWidth(),
+                            label = { Text("Proxy URL · http or socks5") },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            env,
+                            { env = it },
+                            Modifier.fillMaxWidth(),
+                            label = { Text("Nonsecret SSH variables · NAME=value") },
+                        )
+                        Actions {
+                            Button({
+                                runCatching {
+                                        if (proxy.isNotBlank()) {
+                                            val uri = URI(proxy)
+                                            require(
+                                                uri.scheme in listOf("http", "socks5") &&
+                                                    uri.port in 1..65535 &&
+                                                    uri.host != null &&
+                                                    uri.userInfo == null
+                                            ) {
+                                                "Use http://host:port or socks5://host:port"
+                                            }
+                                            require(h.jumpHostId == null) {
+                                                "Set the proxy on the first hop"
+                                            }
+                                        }
+                                        require(
+                                            env.lines().all {
+                                                it.isBlank() ||
+                                                    it.matches(Regex("[A-Za-z_][a-zA-Z_0-9]*=.*"))
+                                            }
+                                        ) {
+                                            "Check environment variables"
+                                        }
+                                        storage.note("proxy." + h.id, proxy.trim())
+                                        storage.note("env." + h.id, env)
+                                        storage.note("auth." + h.id, mfa)
+                                        storage.note("mosh." + h.id, if (mobile) "yes" else "")
+                                        status = "Saved for new sessions"
+                                    }
+                                    .onFailure { status = it.message.orEmpty() }
+                            }) {
+                                Text("Save")
+                            }
+                            TextButton({
+                                scope.launch {
+                                    status = "Testing SSH…"
+                                    val start = android.os.SystemClock.elapsedRealtime()
+                                    status =
+                                        runCatching {
+                                                device.ssh
+                                                    .connect(
+                                                        h.id,
+                                                        ServiceLocator.hostTrust::confirm,
+                                                    )
+                                                    .use {
+                                                        "Authenticated · ${android.os.SystemClock.elapsedRealtime()-start} ms · ${it.session.serverVersion}"
+                                                    }
+                                            }
+                                            .getOrElse { it.message ?: "Connection failed" }
+                                }
+                            }) {
+                                Text("Test SSH")
+                            }
                         }
                     }
-                }
-                Button({
-                    editing = null
-                    creating = true
-                }) {
-                    Text("New tunnel")
+                    Button({
+                        editing = null
+                        creating = true
+                    }) {
+                        Text("New tunnel")
+                    }
                 }
             }
         for (t in tunnels) {
@@ -482,7 +514,19 @@ internal fun AccessPage(back: () -> Unit) {
                     FilterChip(identity == k.id, { identity = k.id }, { Text(k.name) })
                 }
             }
-            OutlinedTextField(raw, { raw = it }, maxLines = 6, label = { Text("Config text") })
+            if (keys.isEmpty())
+                Text(
+                    "Add an SSH key in Library to enable import.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            OutlinedTextField(
+                raw,
+                { raw = it },
+                Modifier.fillMaxWidth(),
+                minLines = 3,
+                maxLines = 6,
+                label = { Text("Config text") },
+            )
             TextButton(
                 {
                     runCatching {
@@ -497,32 +541,38 @@ internal fun AccessPage(back: () -> Unit) {
             }
         }
         for (k in keys) key(k.id) {
-            var cert by remember { mutableStateOf(storage.note("cert." + k.id)) }
-            Panel(k.name, "OpenSSH user certificate") {
-                OutlinedTextField(
-                    cert,
-                    { cert = it },
-                    maxLines = 3,
-                    label = { Text("Paste certificate or clear") },
-                )
-                TextButton({
-                    status =
-                        runCatching {
-                                val info =
-                                    if (cert.isBlank()) "Certificate removed"
-                                    else certificateInfo(cert, k.publicKey)
-                                storage.note("cert." + k.id, cert.trim())
-                                info
-                            }
-                            .getOrElse { it.message ?: "Invalid certificate" }
-                }) {
-                    Text("Validate & save")
-                }
-                if (cert.isNotBlank())
-                    Text(
-                        runCatching { certificateInfo(cert, k.publicKey) }
-                            .getOrElse { "Invalid or expired certificate" }
+            val current =
+                remember(k.id) { runCatching { storage.note("cert." + k.id) }.getOrNull() }
+            if (current == null) {
+                Panel(k.name, "Certificate unavailable. Unlock your device and try again.")
+            } else {
+                var cert by remember { mutableStateOf(current) }
+                Panel(k.name, "OpenSSH user certificate") {
+                    OutlinedTextField(
+                        cert,
+                        { cert = it },
+                        maxLines = 3,
+                        label = { Text("Paste certificate or clear") },
                     )
+                    TextButton({
+                        status =
+                            runCatching {
+                                    val info =
+                                        if (cert.isBlank()) "Certificate removed"
+                                        else certificateInfo(cert, k.publicKey)
+                                    storage.note("cert." + k.id, cert.trim())
+                                    info
+                                }
+                                .getOrElse { it.message ?: "Invalid certificate" }
+                    }) {
+                        Text("Validate & save")
+                    }
+                    if (cert.isNotBlank())
+                        Text(
+                            runCatching { certificateInfo(cert, k.publicKey) }
+                                .getOrElse { "Invalid or expired certificate" }
+                        )
+                }
             }
         }
     }

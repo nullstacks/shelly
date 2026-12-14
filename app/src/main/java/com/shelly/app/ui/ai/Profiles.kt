@@ -207,7 +207,7 @@ internal fun mergeEdits(old: String, edits: List<Hunk>): String {
 @Composable
 internal fun AiEdit(preview: FilePreviewState, vm: AssistantViewModel, close: () -> Unit) {
     val host = preview.location.hostId
-    val original = remember { preview.position.draft!! }
+    val original = remember(preview.position) { preview.position.draft } ?: return
     val range = original.selection
     val a = if (range.collapsed) 0 else range.min
     val b = if (range.collapsed) original.text.length else range.max

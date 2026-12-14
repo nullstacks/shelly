@@ -254,23 +254,25 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
                 PreviewContent.Failed(error.message ?: "Could not read the file.")
             }
             ensureActive()
-            if (previewing.value?.file == file) {
-                val current=previewing.value!!.copy(content=content)
+            val snapshot = previewing.value
+            if (snapshot != null && snapshot.file == file && snapshot.position === position) {
+                val current=snapshot.copy(content=content)
                 previewing.value=current
                 if(content is PreviewContent.Text && content.editable && repo is com.shelly.app.data.DeviceShellRepository){
                     val key=current.draftKey(endpoint.orEmpty())
                     val store=com.shelly.app.data.storage
                     runCatching {
-                        val raw=store.note(key)
+                        val raw=withContext(Dispatchers.IO) { store.note(key) }
                         if(raw.isNotEmpty()){
                             val saved=org.json.JSONObject(raw)
                             recovered=saved.getString("text")
                             position.editorY.scrollTo(saved.optInt("scroll"))
-                            position.lines.scrollToItem(saved.optInt("line"))
+                            position.lines.scrollToItem(saved.optInt("line").coerceIn(0,content.lines.lastIndex.coerceAtLeast(0)))
                             recoveryWarning=if(saved.optString("hash")==digest(content.source)) "Restore your unsaved changes?" else "Remote contents changed. Compare before saving."
 
                         }
                     }
+                    ensureActive()
                     val writes = kotlinx.coroutines.sync.Mutex()
                     var pending: Job? = null
                     position.persist = { value ->

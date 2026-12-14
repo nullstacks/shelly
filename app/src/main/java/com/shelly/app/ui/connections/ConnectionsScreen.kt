@@ -150,10 +150,6 @@ fun ConnectionsScreen(
                         Shortcut("History", Icons.Rounded.History, ShellColors.Online, onHistory)
                     }
                 }
-                for(h in hosts){
-                    val health=com.shelly.app.ui.navigation.lastHealth[h.id]
-                    if(health!=null)item{Text(h.label+" · Last sample · "+health,style=MaterialTheme.typography.bodySmall)}
-                }
                 if (tabs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     SectionLabel("Open sessions", topPadding = 10.dp, bottomPadding = 0.dp)
                 }
@@ -254,10 +250,12 @@ internal fun matchingHosts(hosts: List<Host>, query: String, target: SshTarget?)
 
 @Composable
 private fun ConnectionHeading(onNew: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp)) {
-        val compact = maxWidth < 330.dp * LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp)) {
+        val compact = maxWidth < 302.dp * LocalDensity.current.fontScale
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Connections", Modifier.weight(1f).semantics { heading() },
+            BrandMark(size = 36.dp)
+            Spacer(Modifier.width(10.dp))
+            Text("Shelly", Modifier.weight(1f).semantics { heading() },
                 style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
             if (compact) {
                 FilledIconButton(onNew) { Icon(Icons.Rounded.Add, "New host") }
@@ -276,7 +274,7 @@ private fun RowScope.Shortcut(label: String, icon: ImageVector, color: Color, ac
             .clickable(interactionSource = interaction, indication = ripple(), onClick = action).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Box(Modifier.size(46.dp).background(color.copy(alpha = .13f), CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(46.dp).background(color.copy(alpha = .13f), ControlShape), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(23.dp), tint = color)
         }
         Text(label, style = MaterialTheme.typography.labelMedium, color = ShellColors.TextHi)
@@ -300,7 +298,11 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
                 Text(host.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(host.endpoint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
                     color = ShellColors.TextLo, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                com.shelly.app.ui.navigation.lastHealth[host.id]?.let {
+                    Text(it,style=MaterialTheme.typography.labelSmall,color=ShellColors.Online)
+                }
             }
+            IconButton(onFiles) { Icon(Icons.Rounded.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
             Box {
                 IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
                 DropdownMenu(menu, { menu = false }) {
@@ -366,26 +368,7 @@ private fun uptime(millis: Long): String {
 
 @Composable
 private fun GetStarted(onNewHost: () -> Unit) {
-    Column {
-        SectionLabel("Get started", topPadding = 10.dp, bottomPadding = 12.dp)
-        SurfaceCard {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Step(Icons.Rounded.Dns, "Add your first host", "Save a server address and sign in with a password or SSH key.")
-                Step(Icons.Rounded.Fingerprint, "Verify the server", "Check the fingerprint with your administrator before trusting it.")
-                Step(Icons.Rounded.Terminal, "Open a shell", "Run commands, switch tabs or browse files over SFTP.")
-                PrimaryAction("Add a host", Icons.Rounded.Add, onNewHost)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Step(icon: ImageVector, title: String, detail: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Icon(icon, null, Modifier.padding(top = 2.dp).size(22.dp), tint = ShellColors.Accent)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(detail, color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
+    WorkspaceStart(Icons.Rounded.Dns, "Add your first host",
+        "Enter an SSH address above or save a server with a password or key.",
+        "Add a host", onNewHost)
 }

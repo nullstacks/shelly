@@ -176,7 +176,7 @@ internal fun TerminalKeyBar(selected: String, imeVisible: Boolean, onKeyboard: (
                 }
             }
         }
-        val quickKeys=remember{com.shelly.app.data.storage.note("keys").split(" ").filter { it in CommonKeys || it in ExtraKeyRows.flatten() }.ifEmpty{CommonKeys}}
+        val quickKeys=remember{runCatching { com.shelly.app.data.storage.note("keys") }.getOrDefault("").split(" ").filter { it in CommonKeys || it in ExtraKeyRows.flatten() }.ifEmpty{CommonKeys}}
         LazyRow(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             items(quickKeys) { label -> TerminalKey(label, label == selected) { onKey(label) } }
         }
@@ -238,17 +238,27 @@ internal fun <T> TerminalPicker(
         val term = query.trim()
         ordered.filter { entryTitle(it).contains(term, ignoreCase = true) || entryDetail(it).contains(term, ignoreCase = true) }
     }
-    AlertDialog(
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+            Surface(
+                modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
+                color = ShellColors.Surface,
+                shape = com.shelly.app.ui.theme.CardShape
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f), style=MaterialTheme.typography.titleLarge)
+                        IconButton(onDismiss) { Icon(Icons.Rounded.Close, "Close picker") }
+                    }
                 SearchField(query, { query = it }, searchLabel)
                 if (results.isEmpty()) {
                     Text(if (entries.isEmpty()) emptyText else "No matches", style = MaterialTheme.typography.bodyMedium,
                         color = ShellColors.TextLo, modifier = Modifier.padding(8.dp))
                 } else {
-                    LazyColumn(Modifier.heightIn(max = 240.dp)) {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
                         items(results, key = entryKey) { entry ->
                             Column(Modifier.fillMaxWidth().clip(ControlShape)
                                 .clickable(role = Role.Button) { onSelect(entry) }
@@ -264,10 +274,10 @@ internal fun <T> TerminalPicker(
                         }
                     }
                 }
+                }
             }
-        },
-        confirmButton = { TextButton(onDismiss) { Text("Cancel") } },
-    )
+        }
+    }
 }
 
 @Composable

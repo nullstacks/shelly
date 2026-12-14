@@ -64,6 +64,17 @@ class LoopbackTest {
             assertTrue(store.hasPassword(h.id))
             assertTrue(store.hasAiKey())
             val trust: ConfirmHost = { it.fingerprint == pin }
+            // Exercise an interactive PTY as well as the independent exec channel used by runbooks.
+            repo.openTerminal(h.id, trust).use { terminal ->
+                terminal.resize(80, 30, 800, 500)
+                terminal.send("printf 'shelly-%s-test\\n' interactive; exit\r".toByteArray())
+                val transcript = withTimeout(10000) {
+                    runInterruptible(Dispatchers.IO) { terminal.input.bufferedReader().readText() }
+                }
+                assertTrue(transcript.contains("shelly-interactive-test"))
+            }
+            val command = com.shelly.app.ui.library.resolve("printf '%s' {{word}}",mapOf("word" to "a'b"))
+            assertEquals("a'b",repo.execute(h.id,command).output)
             val path = File(dir, "test-" + java.util.UUID.randomUUID()).path
             repo.upload(h.id, dir, path, { "first".byteInputStream() }, trust).getOrThrow()
             try {

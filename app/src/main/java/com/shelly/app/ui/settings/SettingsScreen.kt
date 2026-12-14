@@ -57,14 +57,16 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
             item(span = { GridItemSpan(maxLineSpan) }) {
                 WorkspaceRow(
                     "Terminal appearance", "${terminalPalette(settings.scheme).label} · ${terminalFont(settings.fontId).label}",
-                    Icons.Rounded.Palette, onClick = onAppearance,
+                    Icons.Rounded.Palette, tint = ShellColors.Sky, onClick = onAppearance,
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 WorkspaceRow("AI Assistant", aiStatus, Icons.Rounded.AutoAwesome, tint = ShellColors.Lilac,
                     onClick = onAssistant)
             }
-            item { WorkspaceRow("Backup & restore","Encrypted archive",Icons.Rounded.Backup,onClick=onBackup) }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                WorkspaceRow("Backup & restore","Encrypted archives and recovery",Icons.Rounded.Backup,tint=ShellColors.Amber,onClick=onBackup)
+            }
             item {
                 Group("Security") {
                     SwitchRow(

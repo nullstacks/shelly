@@ -69,8 +69,35 @@ class MainActivity : FragmentActivity() {
         })
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        loadWorkspace()
+    }
+
+    private fun loadWorkspace() {
         lifecycleScope.launch {
-            withContext(Dispatchers.IO) { ServiceLocator.initialize(applicationContext) }
+            try {
+                withContext(Dispatchers.IO) { ServiceLocator.initialize(applicationContext) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Preserve encrypted profiles if Android Keystore is temporarily unavailable.
+                setContent {
+                    ShellyTheme {
+                        Surface(Modifier.fillMaxSize(), color=ShellColors.Ink) {
+                            Column(
+                                Modifier.safeDrawingPadding().padding(24.dp),
+                                verticalArrangement=Arrangement.spacedBy(16.dp,Alignment.CenterVertically),
+                                horizontalAlignment=Alignment.CenterHorizontally
+                            ) {
+                                BrandMark(size=48.dp)
+                                Text("Couldn’t open your workspace", style=MaterialTheme.typography.titleLarge)
+                                Text("Shelly couldn’t read its saved data. Unlock your device and try again. Your saved profiles have been kept.",textAlign=TextAlign.Center,color=ShellColors.TextLo)
+                                Button(onClick=::loadWorkspace) { Text("Try again") }
+                            }
+                        }
+                    }
+                }
+                return@launch
+            }
             showContent()
         }
     }

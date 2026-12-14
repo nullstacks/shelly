@@ -62,23 +62,72 @@ class WorkspaceTest {
         compose.onNodeWithText("Disk usage").performClick()
         compose.onNodeWithText("Command library").assertExists()
         capture("automation")
-        compose.onNodeWithText("‹  Back").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Access & tunnels").performScrollTo().performClick()
         compose.onNodeWithText("OpenSSH config").assertExists()
         capture("access")
-        compose.onNodeWithText("‹  Back").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("Backup & restore").performScrollTo().performClick()
         compose.onNodeWithText("Encrypted archive").assertExists()
         capture("backup")
     }
+    @Test fun automationReviewAndCancel() {
+        LocalShellStore(compose.activity).saveHosts(listOf(Host("one","Build server","build.test",username="dev")))
+        launchApp()
+        compose.onNodeWithText("Library").performClick()
+        compose.onNodeWithText("Automation").performScrollTo().performClick()
+        compose.onNodeWithText("Disk usage").performClick()
+        compose.onNodeWithText("Directory size").performClick()
+        compose.onNodeWithText("Step 2").assertIsSelected()
+        compose.onNodeWithText("folder path").performScrollTo().performTextInput("/tmp/app logs")
+        compose.onNodeWithText("$ du -sh -- '/tmp/app logs'").assertExists()
+        compose.onNodeWithText("Step 1").performScrollTo().performClick()
+        compose.onNodeWithText("Ungrouped").performScrollTo().performClick()
+        compose.onNodeWithText("Targets · 1").assertExists()
+        compose.onNodeWithText("Review step 1").performScrollTo().performClick()
+        compose.onNodeWithText("dev@build.test:22\n\ndf -h").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Review step 1").assertExists()
+    }
+
+    @Test fun healthSummary() {
+        val sample = "Mem: 4096 1024 100 0 0 3072\n/dev/vda 50G 20G 30G 40% /"
+        val metrics=com.shelly.app.ui.navigation.resources(sample)
+        assertEquals(listOf(25,40),metrics.map{it.percent})
+        assertTrue(com.shelly.app.ui.navigation.resources("Mem: 0 -1").isEmpty())
+        compose.setContent {
+            ShellyTheme {
+                com.shelly.app.ui.navigation.Page("Monitor") {
+                    com.shelly.app.ui.navigation.HostSelector(listOf(),null){}
+                    com.shelly.app.ui.navigation.Overview(sample,List(60){i->(25+14*kotlin.math.sin(i.toDouble()/3)+i%8*4).toFloat()})
+                }
+            }
+        }
+        compose.onNodeWithText("40%").assertIsDisplayed()
+        capture("health-summary")
+    }
+
+    @Test fun openTwoShellsAndReturn() {
+        filesFixture()
+        launchApp()
+        compose.onNodeWithText("Dev box").performClick()
+        compose.onNodeWithContentDescription("New terminal tab").performClick()
+        compose.onNodeWithText("Dev box").performClick()
+        compose.onNodeWithText("Dev box #2").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Sessions").performClick()
+        compose.onAllNodesWithContentDescription("Session options").assertCountEquals(2)
+        capture("two-shells")
+    }
+
     @Test fun sections(){
         launchApp()
         compose.onNodeWithText("Sessions").performClick()
         compose.onNodeWithText("Auto reconnect").assertExists()
         capture("sessions")
         compose.onNodeWithText("Monitor").performClick()
-        compose.onNodeWithText("Add a Linux host",substring=true).assertExists()
+        compose.onNodeWithText("Monitor a server").assertExists()
         capture("monitor")
     }
     @Test fun navigateAndPersistAccent() {

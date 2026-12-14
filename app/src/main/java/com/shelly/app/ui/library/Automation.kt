@@ -3,59 +3,22 @@ package com.shelly.app.ui.library
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.shelly.app.data.*
+import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.navigation.*
+import com.shelly.app.ui.theme.*
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.*
 import org.json.*
-
-internal val variable = Regex("""\{\{([a-zA-Z_][a-zA-Z_0-9]*)(?::([^{}]+))?}}""")
-
-internal fun resolve(command: String, values: Map<String, String>): String {
-    val resolved =
-        variable.replace(command) { match ->
-            val key = match.groupValues[1]
-            val type = match.groupValues[2]
-            val value = values[key].orEmpty()
-            require(value.isNotBlank() && value.none { it.isISOControl() }) { "Enter $key" }
-            when (type) {
-                "number" -> require(value.toLongOrNull() != null) { "Enter a whole number" }
-                "path" -> require(value.startsWith("/")) { "Use an absolute path" }
-                "",
-                "text" -> Unit
-                else -> require(value in type.split("|")) { "Choose $key" }
-            }
-            // A shell-quoted value is only safe outside quoting and command substitutions.
-            val prefix = command.take(match.range.first)
-            var quoted: Char? = null
-            var escaped = false
-            for (c in prefix) {
-                when {
-                    escaped -> escaped = false
-                    c == '\\' && quoted != '\'' -> escaped = true
-                    quoted == c -> quoted = null
-                    quoted == null && c in "'\"" -> quoted = c
-                }
-            }
-            require(quoted == null && !escaped && '`' !in prefix && !prefix.contains("$(")) {
-                "Keep parameters outside quotes and command substitutions"
-            }
-            val before = prefix.lastOrNull()
-            val after = command.drop(match.range.last + 1).firstOrNull()
-            require(
-                (before == null || before.isWhitespace()) && (after == null || after.isWhitespace())
-            ) {
-                "Use standalone placeholders outside quotes"
-            }
-            quote(value)
-        }
-    require(resolved.isNotBlank() && !resolved.contains("{{")) { "Check command template" }
-    return resolved
-}
 
 @Composable
 internal fun Inputs(template: String, values: MutableMap<String, String>) {
@@ -118,8 +81,6 @@ internal suspend fun batch(
     }
 }
 
-internal fun production(id: String) = storage.note("prod.$id") == "yes"
-
 @Composable
 internal fun Automation(back: () -> Unit) {
     val hosts by device.hosts.collectAsState()
@@ -140,12 +101,37 @@ internal fun Automation(back: () -> Unit) {
     var recovery by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var step by remember { mutableIntStateOf(0) }
-    var books by remember { mutableStateOf(JSONArray(storage.note("runbooks").ifBlank { "[]" })) }
+    val loaded = remember {
+        runCatching {
+            val rows = JSONArray(storage.note("runbooks").ifBlank { "[]" })
+            repeat(rows.length()) { i ->
+                rows.getJSONObject(i).apply {
+                    getString("name")
+                    getString("code")
+                }
+            }
+            rows
+        }
+    }
+    var books by remember { mutableStateOf(loaded.getOrDefault(JSONArray())) }
+    var details by remember { mutableStateOf(false) }
+    var options by remember { mutableStateOf(false) }
+    var showAll by remember { mutableStateOf(false) }
+    var pendingRemove by remember { mutableIntStateOf(-1) }
+    var saveError by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var completed by remember { mutableStateOf("") }
     val commands = code.lines().filter { it.isNotBlank() }
     val template = commands.getOrNull(step).orEmpty()
     val resolved = runCatching { resolve(template, values) }
+    fun persist(next: JSONArray) {
+        runCatching { storage.note("runbooks", next.toString()) }
+            .onSuccess {
+                books = next
+                status = "Runbooks updated"
+            }
+            .onFailure { saveError = "Could not save runbooks on this device." }
+    }
     fun request(targets: List<Host>, cmd: String) {
         pending = targets.toList()
         reviewed = cmd
@@ -197,28 +183,56 @@ internal fun Automation(back: () -> Unit) {
     }
     Page("Automation", back) {
         if (running == null) {
-            Panel("Command library", "Use a snippet or add a starter to the current runbook.") {
-                Actions {
-                    starter.forEach { (label, cmd) ->
-                        OutlinedButton({
-                            code = listOf(code, cmd).filter(String::isNotBlank).joinToString("\n")
-                            step = 0
-                        }) {
-                            Text(label)
+            Panel("Command library") {
+                val starters = starter.entries.toList()
+                for ((i, pair) in starters.chunked(2).withIndex()) {
+                    if (!showAll && i > 0) break
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for ((label, cmd) in pair) {
+                            FilledTonalButton(
+                                {
+                                    step = commands.size
+                                    code =
+                                        listOf(code, cmd)
+                                            .filter(String::isNotBlank)
+                                            .joinToString("\n")
+                                },
+                                Modifier.weight(1f),
+                                contentPadding = PaddingValues(8.dp),
+                            ) {
+                                Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }
-                Actions {
-                    snippets.forEach { s ->
+                TextButton({ showAll = !showAll }, Modifier.fillMaxWidth()) {
+                    Text(
+                        if (showAll) "Show fewer"
+                        else "All commands · ${starters.size+snippets.size}"
+                    )
+                    Icon(if (showAll) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+                }
+                if (showAll)
+                    for (s in snippets) {
                         TextButton({
-                            code = s.command
-                            step = 0
-                            name = s.title
+                            step = commands.size
+                            code =
+                                listOf(code, s.command)
+                                    .filter(String::isNotBlank)
+                                    .joinToString("\n")
+                            if (name.isBlank()) name = s.title
                         }) {
                             Text(s.title)
                         }
                     }
-                }
+                if (loaded.isFailure)
+                    Text(
+                        "Saved runbooks are unavailable. Your data has been kept.",
+                        color = ShellColors.Amber,
+                    )
                 for (i in 0 until books.length()) {
                     val book = books.getJSONObject(i)
                     Actions {
@@ -231,152 +245,222 @@ internal fun Automation(back: () -> Unit) {
                         }) {
                             Text(book.getString("name"))
                         }
-                        TextButton({
-                            val new = JSONArray(books.toString())
-                            new.remove(i)
-                            books = new
-                            storage.note("runbooks", new.toString())
-                        }) {
-                            Text("Remove")
-                        }
+                        TextButton({ pendingRemove = i }) { Text("Remove") }
                     }
                 }
             }
-            Panel(
-                "Runbook",
-                "Each nonempty line runs independently. Review and approve each step. Use {{name}}, {{file:path}}, {{n:number}} or {{choice:a|b}} as standalone arguments.",
-            ) {
-                OutlinedTextField(name, { name = it }, label = { Text("Title") })
+            Panel("Runbook", "One command per line. Review each step before it runs.") {
                 OutlinedTextField(
                     code,
                     {
                         code = it
                         step = 0
                     },
+                    Modifier.fillMaxWidth(),
                     label = { Text("Steps") },
+                    placeholder = { Text("Enter a command") },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono),
                     minLines = 2,
+                    maxLines = 7,
                 )
-                OutlinedTextField(
-                    notes,
-                    { notes = it },
-                    label = { Text("Notes and expected results") },
-                )
-                OutlinedTextField(
-                    recovery,
-                    { recovery = it },
-                    label = { Text("Recovery instructions") },
-                )
-                Actions {
-                    TextButton(
-                        {
-                            val next = JSONArray(books.toString())
-                            for (i in next.length() - 1 downTo 0) if (
-                                next.getJSONObject(i).getString("name") == name
-                            )
-                                next.remove(i)
-                            next.put(
-                                JSONObject()
-                                    .put("name", name)
-                                    .put("code", code)
-                                    .put("notes", notes)
-                                    .put("recovery", recovery)
-                            )
-                            storage.note("runbooks", next.toString())
-                            books = next
-                            status = "Saved"
-                        },
-                        enabled = name.isNotBlank() && commands.isNotEmpty(),
-                    ) {
-                        Text("Save runbook")
+                if (commands.size > 1)
+                    Actions {
+                        commands.forEachIndexed { i, _ ->
+                            FilterChip(i == step, { step = i }, { Text("Step ${i+1}") })
+                        }
                     }
-                    TextButton(
-                        {
-                            scope.launch {
-                                device.saveSnippet(
-                                    Snippet(UUID.randomUUID().toString(), name, code)
-                                )
-                                status = "Snippet saved"
-                            }
-                        },
-                        enabled = name.isNotBlank() && code.isNotBlank(),
-                    ) {
-                        Text("Save snippet")
-                    }
-                }
-                Actions {
-                    commands.forEachIndexed { i, _ ->
-                        FilterChip(i == step, { step = i }, { Text("Step ${i+1}") })
-                    }
-                }
                 Inputs(template, values)
-                SelectionContainer {
-                    Text(resolved.getOrNull() ?: resolved.exceptionOrNull()?.message.orEmpty())
+                if (commands.isNotEmpty())
+                    Surface(
+                        Modifier.fillMaxWidth(),
+                        color = ShellColors.Ink,
+                        shape = ControlShape,
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                resolved.getOrNull()?.let { "$ " + it }
+                                    ?: resolved.exceptionOrNull()?.message.orEmpty(),
+                                Modifier.padding(14.dp),
+                                color =
+                                    if (resolved.isSuccess) ShellColors.Online
+                                    else ShellColors.Amber,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono),
+                            )
+                        }
+                    }
+                TextButton({ details = !details }) {
+                    Icon(if (details) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+                    Text("Notes & saving")
+                }
+                if (details) {
+                    Text(
+                        "Use {{name}}, {{file:path}}, {{n:number}} or {{choice:a|b}} as separate arguments.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ShellColors.TextLo,
+                    )
+                    OutlinedTextField(
+                        name,
+                        { name = it },
+                        Modifier.fillMaxWidth(),
+                        label = { Text("Title") },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        notes,
+                        { notes = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Notes and expected results") },
+                    )
+                    OutlinedTextField(
+                        recovery,
+                        { recovery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Recovery instructions") },
+                    )
+                    Actions {
+                        TextButton(
+                            {
+                                val next = JSONArray(books.toString())
+                                for (i in next.length() - 1 downTo 0) if (
+                                    next.getJSONObject(i).getString("name") == name
+                                )
+                                    next.remove(i)
+                                next.put(
+                                    JSONObject()
+                                        .put("name", name)
+                                        .put("code", code)
+                                        .put("notes", notes)
+                                        .put("recovery", recovery)
+                                )
+                                persist(next)
+                            },
+                            enabled = loaded.isSuccess && name.isNotBlank() && commands.isNotEmpty(),
+                        ) {
+                            Text("Save runbook")
+                        }
+                        TextButton(
+                            {
+                                scope.launch {
+                                    try {
+                                        device.saveSnippet(
+                                            Snippet(UUID.randomUUID().toString(), name, code)
+                                        )
+                                        status = "Snippet saved"
+                                    } catch (e: Exception) {
+                                        currentCoroutineContext().ensureActive()
+                                        saveError = "Could not save this snippet."
+                                    }
+                                }
+                            },
+                            enabled = name.isNotBlank() && code.isNotBlank(),
+                        ) {
+                            Text("Save snippet")
+                        }
+                    }
                 }
             }
             Panel(
                 "Targets · ${picked.size}",
-                "Production hosts require individual selection and additional confirmation.",
+                if (hosts.isEmpty()) "Add a host on Home to run commands."
+                else
+                    "Select hosts individually or choose a group. Production hosts require separate approval.",
             ) {
-                Actions {
-                    hosts
-                        .flatMap { it.tags + it.group }
-                        .distinct()
-                        .forEach { tag ->
-                            TextButton({
-                                picked.clear()
-                                picked.addAll(
-                                    hosts.filter {
-                                        (it.group == tag || tag in it.tags) && !production(it.id)
-                                    }
-                                )
-                            }) {
-                                Text(tag)
-                            }
-                        }
-                }
-                for (h in hosts) key(h.id) {
-                    var protected by remember { mutableStateOf(production(h.id)) }
+                if (hosts.isNotEmpty()) {
                     Actions {
-                        Checkbox(
-                            picked.any { it.id == h.id },
-                            { selected ->
-                                picked.removeAll { it.id == h.id }
-                                if (selected) picked.add(h)
-                            },
-                        )
-                        Text(h.label)
-                        FilterChip(
-                            protected,
-                            {
-                                protected = !protected
-                                storage.note("prod." + h.id, if (protected) "yes" else "")
-                                picked.removeAll { it.id == h.id }
-                            },
-                            { Text(if (protected) "PRODUCTION" else "Mark production") },
+                        hosts
+                            .flatMap { it.tags + it.group }
+                            .distinct()
+                            .forEach { tag ->
+                                TextButton({
+                                    picked.clear()
+                                    picked.addAll(
+                                        hosts.filter {
+                                            (it.group == tag || tag in it.tags) &&
+                                                !production(it.id)
+                                        }
+                                    )
+                                }) {
+                                    Text(tag)
+                                }
+                            }
+                    }
+                    for (h in hosts) key(h.id) {
+                        var protected by remember { mutableStateOf(production(h.id)) }
+                        HorizontalDivider(color = CardBorder)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                picked.any { it.id == h.id },
+                                { selected ->
+                                    picked.removeAll { it.id == h.id }
+                                    if (selected) picked.add(h)
+                                },
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(h.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    h.endpoint,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ShellColors.TextLo,
+                                )
+                            }
+                            FilterChip(
+                                protected,
+                                {
+                                    runCatching {
+                                            storage.note(
+                                                "prod." + h.id,
+                                                if (!protected) "yes" else "",
+                                            )
+                                        }
+                                        .onSuccess {
+                                            protected = !protected
+                                            picked.removeAll { it.id == h.id }
+                                        }
+                                        .onFailure {
+                                            saveError = "Could not change production protection."
+                                        }
+                                },
+                                { Text(if (protected) "Production" else "Mark prod") },
+                            )
+                        }
+                    }
+                    TextButton({ options = !options }) {
+                        Icon(Icons.Rounded.Tune, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            (if (parallel) "Parallel" else "Sequential") + " · ${seconds}s timeout"
                         )
                     }
-                }
-                Actions {
-                    Switch(parallel, { parallel = it })
-                    Text(if (parallel) "Parallel · up to 3" else "Sequential")
-                }
-                Actions {
-                    Switch(stop, { stop = it })
-                    Text("Stop scheduling on error")
-                }
-                OutlinedTextField(
-                    seconds,
-                    { seconds = it },
-                    label = { Text("Timeout · 1–300 seconds") },
-                )
-                Button(
-                    { request(picked, resolved.getOrThrow()) },
-                    enabled =
-                        picked.isNotEmpty() &&
-                            resolved.isSuccess &&
-                            (seconds.toIntOrNull() ?: 0) in 1..300,
-                ) {
-                    Text("Review step")
+                    if (options) {
+                        Actions {
+                            Switch(parallel, { parallel = it })
+                            Text(if (parallel) "Parallel · up to 3" else "Sequential")
+                        }
+                        Actions {
+                            Switch(stop, { stop = it })
+                            Text("Stop scheduling on error")
+                        }
+                        OutlinedTextField(
+                            seconds,
+                            { seconds = it },
+                            label = { Text("Timeout · 1–300 seconds") },
+                        )
+                    }
+                    Button(
+                        { resolved.getOrNull()?.let { request(picked, it) } },
+                        Modifier.fillMaxWidth(),
+                        enabled =
+                            picked.isNotEmpty() &&
+                                resolved.isSuccess &&
+                                (seconds.toIntOrNull() ?: 0) in 1..300,
+                    ) {
+                        Text(if (commands.size > 1) "Review step ${step+1}" else "Review step")
+                    }
                 }
             }
         } else
@@ -394,6 +478,22 @@ internal fun Automation(back: () -> Unit) {
                 TextButton({ request(listOf(r.host), completed) }) { Text("Review retry") }
         }
     }
+    if (pendingRemove >= 0) {
+        val i = pendingRemove
+        Ask(
+            "Remove runbook?",
+            books.optJSONObject(i)?.optString("name").orEmpty(),
+            { pendingRemove = -1 },
+        ) {
+            persist(JSONArray(books.toString()).apply { remove(i) })
+        }
+    }
+    if (saveError.isNotEmpty())
+        AlertDialog(
+            onDismissRequest = { saveError = "" },
+            text = { Text(saveError) },
+            confirmButton = { TextButton({ saveError = "" }) { Text("OK") } },
+        )
     if (pending.isNotEmpty()) {
         val targets = pending
         val cmd = reviewed

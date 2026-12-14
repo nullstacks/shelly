@@ -56,8 +56,11 @@ fun LibraryScreen(
                     LibraryTile("Known hosts", knownCount, Icons.Rounded.Fingerprint, ShellColors.Online, Modifier.weight(1f), onKnown)
                 }
             }
-            item {WorkspaceRow("Automation","Batch commands and runbooks",Icons.Rounded.PlayCircle,onClick=onAutomation)}
-            item {WorkspaceRow("Access & tunnels","Mosh, MFA, keys and forwarding",Icons.Rounded.Route,onClick=onAccess)}
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SectionLabel("Tools", topPadding = 10.dp, bottomPadding = 0.dp)
+            }
+            item {WorkspaceRow("Automation","Runbooks and multi-host commands",Icons.Rounded.PlayCircle,onClick=onAutomation)}
+            item {WorkspaceRow("Access & tunnels","Mosh, MFA, keys and forwarding",Icons.Rounded.Route,tint=ShellColors.Sky,onClick=onAccess)}
             if (onAssistant != null) item(span = { GridItemSpan(maxLineSpan) }) {
                 WorkspaceRow("AI Assistant", "Ask a question or draft a command", Icons.Rounded.AutoAwesome,
                     tint = ShellColors.Accent, onClick = onAssistant)
@@ -85,12 +88,12 @@ private fun LibraryTile(title: String, count: Int, icon: ImageVector, tint: Colo
         border = BorderStroke(1.dp, tint.copy(alpha = .16f)),
     ) {
         Column(
-            Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = .12f), Color.Transparent)))
+            Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = .08f), Color.Transparent)))
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                IconTile(icon, tint, 40.dp)
+                IconTile(icon, tint, 36.dp)
                 Text(count.toString(), style = MaterialTheme.typography.headlineSmall, color = tint)
             }
             Text(title, style = MaterialTheme.typography.titleMedium)
