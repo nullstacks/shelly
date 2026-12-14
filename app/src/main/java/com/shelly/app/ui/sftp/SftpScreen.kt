@@ -78,6 +78,7 @@ internal enum class ModifiedWindow(val title: String, val chip: String, val mill
 @Composable
 internal fun SftpScreen(
     vm: SftpViewModel, onSelect: (String) -> Unit, onTerminal: (String) -> Unit,
+    assistant:com.shelly.app.ui.ai.AssistantViewModel?=null,
     shellHere:(SftpLocation)->Unit={}, onHosts: () -> Unit, onMinimize: () -> Unit, onBack: () -> Unit,
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
@@ -193,7 +194,7 @@ internal fun SftpScreen(
         if(vm.recovered!=null) AlertDialog(onDismissRequest={vm.recovered=null},title={Text("Recovered draft")},
             text={Text(vm.recoveryWarning)},confirmButton={TextButton(vm::restoreDraft){Text("Review draft")}},
             dismissButton={TextButton({vm.recovered=null}){Text("Later")}})
-        FilePreviewScreen(current,onStash=vm::stash, onDismiss = vm::closePreview, onDownload = {
+        FilePreviewScreen(current,assistant=assistant,onStash=vm::stash, onDismiss = vm::closePreview, onDownload = {
             vm.closePreview()
             startDownload(current.file)
         }, onSave = vm::saveEdit, onDismissProblem = vm::dismissSaveProblem,

@@ -67,7 +67,7 @@ internal fun monitorQuery(mode:String,target:String,filter:String):String=when(m
     "Docker","Podman"->mode.lowercase()+" ps -a --format '{{.ID}} {{.Names}} {{.Status}}'"
     else->(if(mode=="Docker logs")"docker" else "podman")+" logs --tail 150 "+quote(target)
 }
-@Composable internal fun Monitor(hosts:List<Host>,ask:((String)->Unit)?){
+@Composable internal fun Monitor(hosts:List<Host>,ask:((String,String)->Unit)?){
     var host by remember{mutableStateOf(hosts.firstOrNull()?.id)}
     val h=hosts.find{it.id==host}
     var mode by remember(host){mutableStateOf("Health")}
@@ -137,7 +137,7 @@ internal fun monitorQuery(mode:String,target:String,filter:String):String=when(m
             }
             val lines=output.lines().filter{it.contains(filter,true)}
             val shown=lines.joinToString("\n")
-            if(ask!=null&&shown.isNotBlank()) TextButton({ask(shown.takeLast(12000))}){Text("Review with AI")}
+            if(ask!=null&&shown.isNotBlank()) TextButton({ask(h.id,shown.takeLast(12000))}){Text("Review with AI")}
             if(mode in listOf("Services","Processes","Docker","Podman")){
                 for(line in lines.take(100)){
                     val fields=line.trim().split(Regex("\\s+"))

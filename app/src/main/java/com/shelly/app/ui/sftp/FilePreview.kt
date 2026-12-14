@@ -179,11 +179,15 @@ internal fun FilePreviewScreen(
     onTerminal: () -> Unit,
     onMinimize: () -> Unit,
     onReload: () -> Unit,
+    assistant:com.shelly.app.ui.ai.AssistantViewModel?=null,
     onStash:()->Unit={},
 ) {
     val file = preview.file
     val content = preview.content
     val context = LocalContext.current
+    var aiEdit by remember(preview.position){mutableStateOf(false)}
+    val canAsk=assistant?.forHost(preview.location.hostId)?.enabled==true
+    if(aiEdit&&canAsk&&assistant!=null&&preview.position.draft!=null)com.shelly.app.ui.ai.AiEdit(preview,assistant){aiEdit=false}
     val position = preview.position
     var wrap by position::wrap
     val draft = position.draft
@@ -260,6 +264,7 @@ internal fun FilePreviewScreen(
                             DropdownMenu(more, { more = false }) {
                                 DropdownMenuItem({ Text("Minimize to Connections") }, { more = false; onMinimize() },
                                     leadingIcon = { Icon(Icons.Rounded.KeyboardArrowDown, null) })
+                                if(canAsk&&editing) DropdownMenuItem({Text("Edit selection with AI")},{more=false;aiEdit=true})
                                 DropdownMenuItem({Text("Keep open in file tabs")},{more=false;onStash()},enabled=!preview.saving)
                                 if (text != null) {
                                     DropdownMenuItem({ Text(if (wrap) "Turn off line wrapping" else "Wrap long lines") },

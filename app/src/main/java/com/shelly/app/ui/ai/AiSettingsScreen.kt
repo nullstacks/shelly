@@ -109,6 +109,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
             }
             Text("Your provider receives your messages and any output you attach. Review attachments for secrets before sending.",
                 style = MaterialTheme.typography.bodyMedium, color = ShellColors.TextLo)
+            Profiles(vm){v,k->draft=v;key=k;fetched=null}
             SectionLabel("Provider", topPadding = 4.dp, bottomPadding = 0.dp)
             ShellTextField(draft.endpoint, {
                 if (it != draft.endpoint) {

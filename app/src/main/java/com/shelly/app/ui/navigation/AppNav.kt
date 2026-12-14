@@ -121,6 +121,7 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     val tabs by terminal.tabs.collectAsStateWithLifecycle()
     LaunchedEffect(tabs) { assistant.retainSessions(tabs) }
     fun openAssistant() {
+        assistant.monitorHost=null;assistant.review.value=null
         nav.navigate(if (assistant.config.model.isBlank()) "ai_settings" else "assistant") { launchSingleTop = true }
     }
     val settings by repo.settings.collectAsStateWithLifecycle()
@@ -226,7 +227,14 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                     openFiles = files.open, onCloseFiles = files::close,
                 )
             }
-            composable(Tab.MonitorTab.route){ Monitor(hosts,null) }
+            composable(Tab.MonitorTab.route){ Monitor(hosts,if(!assistant.config.enabled)null else {id,text->
+                val c=assistant.forHost(id)
+                if(c.enabled){
+                    assistant.review.value=text
+                    assistant.monitorHost=id
+                    nav.navigate("assistant")
+                }
+            }) }
             composable(Tab.Sessions.route) {
                 Sessions(terminal,hosts,tabs,files.open.keys.toList(),{id,folder,name->
                     openFiles(id)
@@ -253,7 +261,7 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
             composable(FilesRoute) {
                 val browser = files.active
                 key(browser) {
-                    SftpScreen(browser, files::select, ::openHost, shellHere={loc->
+                    SftpScreen(browser, files::select, ::openHost, assistant=assistant, shellHere={loc->
                         terminal.create(loc.hostId,folder=loc.folder)
                         openHost(terminal.active.value!!)
                     }, onHosts = ::openHosts,

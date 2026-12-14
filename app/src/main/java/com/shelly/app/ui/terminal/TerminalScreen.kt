@@ -125,6 +125,7 @@ internal fun TerminalScreen(
     }
     val selectedStatus = statuses.getOrNull(selectedIndex)
     val activeTab = tabs.getOrNull(selectedIndex)
+    val provider=assistant.forHost(activeTab?.hostId)
     val activeBridge = bridges.getOrNull(selectedIndex)
     val activeLabel = hostsById[activeTab?.hostId]?.label ?: "Host"
     val connected = selectedStatus?.connected == true
@@ -137,15 +138,17 @@ internal fun TerminalScreen(
     var historyPicker by remember(activeTab) { mutableStateOf(false) }
     var chosenCommand by remember(activeTab) { mutableStateOf<String?>(null) }
     var pendingPaste by remember(activeTab) { mutableStateOf<String?>(null) }
-    val sheet = remember(activeTab, connected, assistant.config.enabled) { AssistantSheet() }
+    val sheet = remember(activeTab, connected, provider.enabled) { AssistantSheet() }
     DisposableEffect(sheet) { onDispose { sheet.dismiss() } }
     fun currentTab() = vm.tabs.value.firstOrNull { it.id == vm.active.value }
 
     fun askAssistant() {
-        if (assistant.config.model.isBlank()) return onAssistantSettings()
+        if (provider.model.isBlank()) return onAssistantSettings()
         if (activeTab == null || activeBridge == null) return
-        sheet.open(activeBridge::readOutput, {
-            assistant.config.enabled && currentTab() === activeTab && activeTab.status.value.connected == connected
+        sheet.open({selected,receive->activeBridge.readOutput(selected){output->
+            receive(output.ifBlank{if(!connected)selectedStatus?.message.orEmpty() else ""})
+        }}, {
+            provider.enabled && currentTab() === activeTab && activeTab.status.value.connected == connected
         }, activeBridge::hideKeyboard)
     }
     var query by remember(activeTab){mutableStateOf<String?>(null)}
@@ -206,7 +209,7 @@ internal fun TerminalScreen(
                 IconButton({ activeBridge.clearSelection(); readClipboard() }, enabled = connected) {
                     Icon(Icons.Rounded.ContentPaste, "Paste from clipboard")
                 }
-                if (assistant.config.enabled && assistant.config.model.isNotBlank()) {
+                if (provider.enabled && provider.model.isNotBlank()) {
                     IconButton(::askAssistant) {
                         Icon(Icons.Rounded.AutoAwesome, "AI Assistant", tint = ShellColors.Accent)
                     }
@@ -239,7 +242,7 @@ internal fun TerminalScreen(
                         Icon(Icons.Rounded.FolderOpen, "Switch to files", tint = ShellColors.Amber)
                     }
                 }
-                if (activeTab != null && assistant.config.enabled) {
+                if (activeTab != null && provider.enabled) {
                     IconButton(::askAssistant) { Icon(Icons.Rounded.AutoAwesome, "AI Assistant", tint = ShellColors.Accent) }
                 }
                 if (availableHosts.isNotEmpty()) {
@@ -304,16 +307,16 @@ internal fun TerminalScreen(
             }
         }
     }
-    if (sheet.visible && assistant.config.enabled && activeTab != null && activeBridge != null) {
+    if (sheet.visible && provider.enabled && activeTab != null && activeBridge != null) {
         key(activeTab) {
             TerminalAssistant(
-                assistant.conversation(activeTab), assistant.config.model, activeLabel, activeBridge::readOutput,
+                assistant.conversation(activeTab), provider.model+" · "+provider.endpoint, activeLabel, activeBridge::readOutput,
                 insert = if (!connected) null else ({ code ->
                     sheet.submit(code, activeTab, currentTab(), activeBridge::paste)
                 }),
-                onRun = if (!connected || !assistant.config.showRun) null else ({ code ->
+                onRun = if (!connected || !provider.showRun) null else ({ code ->
                     sheet.submit(code, activeTab, currentTab()) {
-                        assistant.config.enabled && assistant.config.showRun && activeTab.run(it, CommandSource.AI)
+                        provider.enabled && provider.showRun && activeTab.run(it, CommandSource.AI)
                     }
                 }),
                 outputReview = sheet.outputReview,

@@ -45,12 +45,12 @@ internal fun LibraryAssistant(vm: AssistantViewModel, onSettings: () -> Unit, on
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
             WorkspaceBack(onBack)
-            AssistantHeading(vm.config.model)
+            AssistantHeading(vm.forHost(vm.monitorHost).let{it.model+" · "+it.endpoint})
             IconButton(onSettings) { Icon(Icons.Rounded.Tune, "Assistant settings") }
         }
         HorizontalDivider(color = CardBorder)
         ConstrainedContent {
-            Chat(vm.conversation())
+            Chat(vm.libraryChat(),outputReview=vm.review)
         }
     }
 }
@@ -127,6 +127,7 @@ internal fun Chat(
                     }
                 }
             }
+            if(masked(text)!=text)TextButton({preview=masked(text)}){Text("Hide possible secrets")}
             Text("Remove secrets before attaching. Your provider receives this text when you send the question.",
                 style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
             OutlinedTextField(
@@ -191,7 +192,8 @@ internal fun Chat(
                 InputChip(selected = true, onClick = { preview = chat.attachment },
                     label = { Text("Review attached output") }, leadingIcon = { Icon(Icons.Rounded.AttachFile, null) })
             }
-            OutlinedTextField(chat.draft, { chat.draft = it.take(16000) },
+            if(masked(chat.draft)!=chat.draft) TextButton({chat.draft=masked(chat.draft)}){Text("Mask possible secrets")}
+            OutlinedTextField(chat.draft, { chat.touched();chat.draft = it.take(16000) },
                 modifier = Modifier.fillMaxWidth(), shape = CardShape, maxLines = 5,
                 placeholder = { Text("Ask a question…", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = if (readOutput == null) null else ({

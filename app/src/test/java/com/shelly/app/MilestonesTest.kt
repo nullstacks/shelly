@@ -4,6 +4,13 @@ import com.shelly.app.ui.terminal.*
 import org.junit.Test
 import org.junit.Assert.*
 class MilestonesTest {
+    @Test fun privateEdit(){
+        val result=com.shelly.app.ui.ai.masked("token=abc sk-123456789000 abc")
+        assertFalse(result.contains("token="))
+        assertFalse(result.contains("sk-"))
+        val hunks=com.shelly.app.ui.ai.patches("a\nb","A\nB")
+        assertEquals("A\nb",com.shelly.app.ui.ai.mergeEdits("a\nb",hunks.take(1)))
+    }
     @Test fun healthParser(){
         val a="· CPU counters\ncpu 2 0 3 5 0 0 0 0\n· Interfaces\neth0: 1 0 0 0 0 0 0 0 10"
         val b=a.replace("3 5","8 10")
