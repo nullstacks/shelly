@@ -52,8 +52,17 @@ class MainActivity : FragmentActivity() {
     private var authenticationResult: ((Boolean, String?) -> Unit)? = null
     private lateinit var biometricPrompt: BiometricPrompt
 
+    private fun receive(i:android.content.Intent){
+        if(i.action==android.content.Intent.ACTION_SEND){
+            @Suppress("DEPRECATION")
+            val uri=i.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)
+            if(uri?.scheme=="content")com.shelly.app.ui.sftp.Transfers.shared=uri
+        }
+    }
+    override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);receive(intent)}
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if(savedInstanceState==null)receive(intent)
         biometricPrompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = finishAuthentication(true, null)
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = finishAuthentication(false, errString.toString())

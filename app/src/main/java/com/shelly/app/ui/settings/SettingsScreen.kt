@@ -31,7 +31,7 @@ import com.shelly.app.ui.terminal.terminalPalette
 import com.shelly.app.ui.theme.*
 
 @Composable
-fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStatus: String, onAssistant: () -> Unit, onAppearance: () -> Unit) {
+fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStatus: String, onAssistant: () -> Unit, onBackup:()->Unit, onAppearance: () -> Unit) {
     val repo = ServiceLocator.repo
     val settings by repo.settings.collectAsStateWithLifecycle()
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -64,6 +64,7 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                 WorkspaceRow("AI Assistant", aiStatus, Icons.Rounded.AutoAwesome, tint = ShellColors.Lilac,
                     onClick = onAssistant)
             }
+            item { WorkspaceRow("Backup & restore","Encrypted archive",Icons.Rounded.Backup,onClick=onBackup) }
             item {
                 Group("Security") {
                     SwitchRow(

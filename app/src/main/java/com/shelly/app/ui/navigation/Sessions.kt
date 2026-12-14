@@ -60,6 +60,7 @@ internal fun Panel(title:String,detail:String="",content:@Composable ColumnScope
     var close by remember{mutableStateOf<TerminalTab?>(null)}
     var saved by remember {mutableStateOf(runCatching{JSONArray(storage.note("sessions"))}.getOrDefault(JSONArray()))}
     Page("Sessions"){
+        com.shelly.app.ui.sftp.QueueView()
         if(tabs.isEmpty() && saved.length()>0)Panel("Previous workspace","Open fresh SSH shells or reattach tmux. Startup commands will be skipped."){
             Actions{
                 Button({

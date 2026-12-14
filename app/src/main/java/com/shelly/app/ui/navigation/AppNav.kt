@@ -74,6 +74,7 @@ import com.shelly.app.ui.settings.SettingsScreen
 import com.shelly.app.ui.settings.TerminalAppearanceScreen
 import com.shelly.app.ui.sftp.SftpScreen
 import com.shelly.app.ui.sftp.FileSessions
+import com.shelly.app.ui.sftp.Transfers
 import androidx.compose.runtime.key
 import com.shelly.app.ui.terminal.TerminalScreen
 import com.shelly.app.ui.terminal.TerminalViewModel
@@ -140,8 +141,8 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
         val byId = hosts.associateBy { it.id }
         tabs.mapNotNull { byId[it.hostId]?.label }
     }
-    LaunchedEffect(sessionLabels, settings.backgroundSessions) {
-        SessionKeeper.update(appContext, if (settings.backgroundSessions) sessionLabels else emptyList())
+    LaunchedEffect(sessionLabels, settings.backgroundSessions, Transfers.running) {
+        SessionKeeper.update(appContext, (if (settings.backgroundSessions) sessionLabels else emptyList())+if(Transfers.running) listOf("File transfer") else emptyList())
     }
     // Ask once per launch, when the first session opens, so the background notification can be shown.
     var askedForNotifications by rememberSaveable { mutableStateOf(false) }
@@ -189,6 +190,12 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
         } else nav.navigate(FilesRoute) { launchSingleTop = true }
     }
 
+    var sharePrompt by remember{mutableStateOf(false)}
+    LaunchedEffect(Transfers.shared){sharePrompt=Transfers.shared!=null}
+    if(sharePrompt) AlertDialog(onDismissRequest={Transfers.shared=null;sharePrompt=false},title={Text("Upload shared file?")},
+        text={Text("Choose a host and folder, then tap Upload shared file here.")},
+        confirmButton={TextButton({sharePrompt=false;openFiles(null)}){Text("Choose folder")}},
+        dismissButton={TextButton({Transfers.shared=null;sharePrompt=false}){Text("Cancel")}})
     fun openHosts() {
         val currentRoute = nav.currentDestination?.route
         if (currentRoute == "hosts") return
@@ -243,15 +250,19 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
             composable(FilesRoute) {
                 val browser = files.active
                 key(browser) {
-                    SftpScreen(browser, files::select, ::openHost, onHosts = ::openHosts,
+                    SftpScreen(browser, files::select, ::openHost, shellHere={loc->
+                        terminal.create(loc.hostId,folder=loc.folder)
+                        openHost(terminal.active.value!!)
+                    }, onHosts = ::openHosts,
                         onMinimize = { select(Tab.Connections) }, onBack = { nav.popBackStack() })
                 }
             }
             composable(Tab.Settings.route) {
                 val ai = assistant.config
                 SettingsScreen(enableBiometric, if (ai.enabled) ai.model.ifBlank { "Choose a model" } else "Off",
-                    { nav.navigate("ai_settings") }) { nav.navigate("terminal_appearance") }
+                    { nav.navigate("ai_settings") },{nav.navigate("backup")}) { nav.navigate("terminal_appearance") }
             }
+            composable("backup"){com.shelly.app.ui.settings.BackupPage(tabs.isNotEmpty()||files.open.isNotEmpty()||Transfers.running){nav.popBackStack()}}
             composable("ai_settings") { AiSettingsScreen(assistant) { nav.popBackStack() } }
             composable("assistant") {
                 if (assistant.config.enabled && assistant.config.model.isNotBlank()) {

@@ -146,11 +146,11 @@ class TerminalViewModel(
         if(current!=null) selected.value=current.id else create(id)
     }
 
-    fun create(host:String,mux:String?=null,name:String="",restore:Boolean=false){
+    fun create(host:String,mux:String?=null,name:String="",restore:Boolean=false,folder:String?=null){
         val key=java.util.UUID.randomUUID().toString()
         val count=allTabs.value.count{it.hostId==host}
         val title=name.ifBlank { if(count==0) "" else "#${count+1}" }
-        allTabs.value+=start(host,key,mux,title,!restore)
+        allTabs.value+=start(host,key,mux,title,!restore,folder=folder)
         selected.value=key
     }
     fun move(id:String,by:Int){
@@ -178,7 +178,7 @@ class TerminalViewModel(
         }
     }
 
-    private fun start(id:String,key:String,mux:String?,name:String,initial:Boolean,attempt:Int=0): TerminalTab {
+    private fun start(id:String,key:String,mux:String?,name:String,initial:Boolean,attempt:Int=0,folder:String?=null): TerminalTab {
         val tab = TerminalTab(key,id,mux,name)
         tab.recorder = { command, source ->
             viewModelScope.launch {
@@ -194,7 +194,7 @@ class TerminalViewModel(
         tab.job = viewModelScope.launch {
             try {
                 val start = SystemClock.elapsedRealtime()
-                val terminal = if(repo is DeviceShellRepository) repo.shell(id,confirm,initial,mux) else repo.openTerminal(id,confirm)
+                val terminal = if(repo is DeviceShellRepository) repo.shell(id,confirm,initial,mux,folder) else repo.openTerminal(id,confirm)
                 if(!initial) tab.publishOutput(("\r\n[Sessions] "+(if(mux==null) "Fresh shell" else "Connecting to tmux $mux")+"\r\n").toByteArray())
                 try {
                     val now = SystemClock.elapsedRealtime()

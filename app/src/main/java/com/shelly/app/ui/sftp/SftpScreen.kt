@@ -78,7 +78,7 @@ internal enum class ModifiedWindow(val title: String, val chip: String, val mill
 @Composable
 internal fun SftpScreen(
     vm: SftpViewModel, onSelect: (String) -> Unit, onTerminal: (String) -> Unit,
-    onHosts: () -> Unit, onMinimize: () -> Unit, onBack: () -> Unit,
+    shellHere:(SftpLocation)->Unit={}, onHosts: () -> Unit, onMinimize: () -> Unit, onBack: () -> Unit,
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val hosts by vm.hosts.collectAsStateWithLifecycle()
@@ -119,7 +119,13 @@ internal fun SftpScreen(
         uploadTarget = null
         if (uri != null && target != null) {
             val location = SftpLocation(target[0], target[1])
-            vm.upload(
+            if(com.shelly.app.di.ServiceLocator.repo is com.shelly.app.data.DeviceShellRepository){
+                val name=resolver.documentName(uri)
+                Transfers.add(name){
+                    com.shelly.app.data.device.upload(location.hostId,location.folder,location.child(name),{checkNotNull(resolver.openInputStream(uri))},com.shelly.app.di.ServiceLocator.hostTrust::confirm,progress(resolver.documentSize(uri)?:0L)).getOrThrow()
+                    vm.refresh()
+                }
+            }else vm.upload(
                 location,
                 name = { resolver.documentName(uri) },
                 size = { resolver.documentSize(uri) },
@@ -131,7 +137,11 @@ internal fun SftpScreen(
         val target = downloadTarget
         downloadTarget = null
         if (uri != null && target != null) {
-            vm.download(SftpLocation(target[0], target[1]), RemoteFile(target[2], isDir = false, sizeBytes = target[3].toLong()),
+            if(com.shelly.app.di.ServiceLocator.repo is com.shelly.app.data.DeviceShellRepository){
+                Transfers.add(target[2]){
+                    com.shelly.app.data.device.download(target[0],SftpLocation(target[0],target[1]).child(target[2]),{checkNotNull(resolver.openOutputStream(uri,"wt"))},com.shelly.app.di.ServiceLocator.hostTrust::confirm,progress(target[3].toLong()))
+                }
+            }else vm.download(SftpLocation(target[0], target[1]), RemoteFile(target[2], isDir = false, sizeBytes = target[3].toLong()),
                 destination = { checkNotNull(resolver.openOutputStream(uri, "wt")) { "Could not open the download destination." } },
                 cleanup = { DocumentsContract.deleteDocument(resolver, uri) },
             )
@@ -183,7 +193,7 @@ internal fun SftpScreen(
         if(vm.recovered!=null) AlertDialog(onDismissRequest={vm.recovered=null},title={Text("Recovered draft")},
             text={Text(vm.recoveryWarning)},confirmButton={TextButton(vm::restoreDraft){Text("Review draft")}},
             dismissButton={TextButton({vm.recovered=null}){Text("Later")}})
-        FilePreviewScreen(current, onDismiss = vm::closePreview, onDownload = {
+        FilePreviewScreen(current,onStash=vm::stash, onDismiss = vm::closePreview, onDownload = {
             vm.closePreview()
             startDownload(current.file)
         }, onSave = vm::saveEdit, onDismissProblem = vm::dismissSaveProblem,
@@ -253,6 +263,18 @@ internal fun SftpScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
         LazyColumn(Modifier.fillMaxSize().imePadding(), state = listState, contentPadding = PaddingValues(bottom = LocalDockInset.current + 96.dp)) {
+            val shared=Transfers.shared
+            if(shared!=null&&location!=null)item{
+                val name=remember(shared){runCatching{resolver.documentName(shared)}.getOrDefault("shared-file")}
+                TextButton({
+                    Transfers.shared=null
+                    Transfers.add(name){
+                        com.shelly.app.data.device.upload(location.hostId,location.folder,location.child(name),{checkNotNull(resolver.openInputStream(shared))},com.shelly.app.di.ServiceLocator.hostTrust::confirm,progress(resolver.documentSize(shared)?:0L)).getOrThrow()
+                        vm.refresh()
+                    }
+                }){Text("Upload shared file $name here")}
+            }
+            if(location!=null)item{FileTools(vm,location,visibleFiles){shellHere(location)}}
             if (hosts.isEmpty()) {
                 item {
                     EmptyState(Icons.Rounded.FolderOpen, "Connect to a host",

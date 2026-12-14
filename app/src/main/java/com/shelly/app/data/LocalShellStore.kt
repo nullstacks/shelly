@@ -26,7 +26,7 @@ internal class LocalShellStore(
     context: Context,
     private val encryptionKey: () -> SecretKey = ::androidKey,
 ) : AiStore {
-    private val prefs = context.getSharedPreferences("shelly", Context.MODE_PRIVATE)
+    internal val prefs = context.getSharedPreferences("shelly", Context.MODE_PRIVATE)
 
     fun note(key:String):String = decrypt("extra.$key")?.decodeToString().orEmpty()
     @Synchronized fun note(key:String,value:String) {
@@ -255,14 +255,14 @@ internal class LocalShellStore(
         check(editor.commit()) { "Could not save Shelly data on this device." }
     }
 
-    private fun encrypt(entry: String, plaintext: ByteArray): String {
+    internal fun encrypt(entry: String, plaintext: ByteArray): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, encryptionKey())
         cipher.updateAAD(entry.toByteArray())
         return Base64.encodeToString(cipher.iv + cipher.doFinal(plaintext), Base64.NO_WRAP)
     }
 
-    private fun decrypt(entry: String): ByteArray? {
+    internal fun decrypt(entry: String): ByteArray? {
         val value = prefs.getString(entry, null) ?: return null
         val bytes = Base64.decode(value, Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

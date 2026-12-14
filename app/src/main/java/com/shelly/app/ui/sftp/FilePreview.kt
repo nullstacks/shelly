@@ -179,6 +179,7 @@ internal fun FilePreviewScreen(
     onTerminal: () -> Unit,
     onMinimize: () -> Unit,
     onReload: () -> Unit,
+    onStash:()->Unit={},
 ) {
     val file = preview.file
     val content = preview.content
@@ -259,6 +260,7 @@ internal fun FilePreviewScreen(
                             DropdownMenu(more, { more = false }) {
                                 DropdownMenuItem({ Text("Minimize to Connections") }, { more = false; onMinimize() },
                                     leadingIcon = { Icon(Icons.Rounded.KeyboardArrowDown, null) })
+                                DropdownMenuItem({Text("Keep open in file tabs")},{more=false;onStash()},enabled=!preview.saving)
                                 if (text != null) {
                                     DropdownMenuItem({ Text(if (wrap) "Turn off line wrapping" else "Wrap long lines") },
                                         { more = false; wrap = !wrap },
@@ -307,7 +309,10 @@ internal fun FilePreviewScreen(
                         Spacer(Modifier.height(16.dp))
                         Text("Loading preview…", color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
                     }
-                    draft != null && text != null -> TextEditor(draft, { position.draft = it }, position, wrap, !preview.saving, preview.saveError, onDismissProblem)
+                    draft != null && text != null -> Column{
+                        if(!preview.saving) EditTools(preview,text.source)
+                        TextEditor(draft, { position.draft = position.undo.input(draft,it) }, position, wrap, !preview.saving, preview.saveError, onDismissProblem)
+                    }
                     content is PreviewContent.Text -> TextPreview(content, wrap, position)
                     content is PreviewContent.Picture -> ImagePreview(content, position)
                     content is PreviewContent.Unavailable -> PreviewMessage(Icons.Rounded.VisibilityOff, content.title, content.reason, onDownload)
@@ -383,7 +388,7 @@ private fun TextEditor(
                     enabled = enabled, textStyle = style, cursorBrush = SolidColor(ShellColors.Accent),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false,
                         keyboardType = KeyboardType.Text),
-                    visualTransformation = TabsAsSpaces,
+                    visualTransformation = codeColors,
                     decorationBox = { field -> Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { field() } },
                 )
             }
@@ -491,7 +496,7 @@ private fun ImagePreview(content: PreviewContent.Picture, position: PreviewPosit
 }
 
 /** Shows each tab as four spaces, matching the preview, while the file keeps its real tab characters. */
-private object TabsAsSpaces : VisualTransformation {
+internal object TabsAsSpaces : VisualTransformation {
     private const val Width = 4
 
     override fun filter(text: AnnotatedString): TransformedText {

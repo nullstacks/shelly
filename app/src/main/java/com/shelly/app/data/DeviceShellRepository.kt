@@ -208,7 +208,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     }
 
     override suspend fun openTerminal(hostId: String, confirm: ConfirmHost) = shell(hostId,confirm,true,null)
-    internal suspend fun shell(hostId:String,confirm:ConfirmHost,initial:Boolean,mux:String?): SshTerminal {
+    internal suspend fun shell(hostId:String,confirm:ConfirmHost,initial:Boolean,mux:String?,folder:String?=null): SshTerminal {
         val host = checkNotNull(host(hostId)) { "This host has been removed." }
         val connection = ssh.connect(hostId, confirm)
         var terminal: SshTerminal? = null
@@ -223,14 +223,18 @@ class DeviceShellRepository(context: Context) : ShellRepository {
                 // JSch treats a channel connect timeout as a request for resize replies.
                 // Window changes must stay asynchronous while terminal input is flowing.
                 shell.connect()
-                if(mux!=null){
+                if(folder!=null){
+                    require(folder.none{it.isISOControl()})
+                    output.write(("cd "+quote(folder)+"\r").toByteArray())
+                    output.flush()
+                }else if(mux!=null){
                     output.write((muxCommand(mux)+"\r").toByteArray())
                     output.flush()
                 } else if (initial && host.startupCommand.isNotBlank()) {
                     output.write((host.startupCommand + "\r").toByteArray())
                     output.flush()
                 }
-                startupCommand = host.startupCommand.takeIf { initial && mux==null && it.isNotBlank() }
+                startupCommand = host.startupCommand.takeIf { initial && folder==null && mux==null && it.isNotBlank() }
                 recordConnection(hostId, terminal = true)
                 SshTerminal(connection, shell, input, output) { terminalClosed(hostId) }.also { terminal = it }
             }.also { startupCommand?.let { runCatching { recordCommand(hostId, it, CommandSource.STARTUP) } } }
@@ -411,7 +415,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     override suspend fun forgetHost(endpoint: String) = runInterruptible(Dispatchers.IO) { store.forgetHost(endpoint) }
 
 
-    private suspend fun <T> sftp(hostId: String, confirm: ConfirmHost, record: Boolean = false, block: ChannelSftp.() -> T): T {
+    internal suspend fun <T> sftp(hostId: String, confirm: ConfirmHost, record: Boolean = false, block: ChannelSftp.() -> T): T {
         val connection = ssh.connect(hostId, confirm)
         try {
             return runInterruptible(Dispatchers.IO) {

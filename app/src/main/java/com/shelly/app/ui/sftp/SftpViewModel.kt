@@ -56,6 +56,7 @@ data class SftpLocation(val hostId: String, val folder: String) {
 
 /** A draft can be hundreds of KiB. Keep it out of saved instance state. */
 class PreviewPosition {
+    internal val undo=UndoBuffer()
     val lines = LazyListState()
     val horizontal = ScrollState(0)
     val editorX = ScrollState(0)
@@ -131,6 +132,15 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
     val hosts = repo.hosts
     private val screen = MutableStateFlow(SftpState())
     val state = screen.asStateFlow()
+    val documents=mutableStateMapOf<String,FilePreviewState>()
+    val recent=mutableStateListOf<String>()
+    fun stash(){
+        val v=preview.value?:return
+        if(v.saving||v.content==null)return
+        documents[v.location.child(v.file.name)]=v
+        closePreview()
+    }
+    fun resume(path:String){documents.remove(path)?.let{previewing.value=it}}
     var recovered by mutableStateOf<String?>(null)
     var recoveryWarning by mutableStateOf("")
     fun restoreDraft(){
@@ -164,6 +174,10 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
 
     fun open(path: String) {
         val id = screen.value.hostId ?: return
+        if(path.isNotEmpty()){
+            recent.remove(path);recent.add(0,path)
+            if(recent.size>6)recent.removeAt(6)
+        }
         requestedPath = path
         job?.cancel()
         run("Opening folder…") {
@@ -227,6 +241,8 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         if (previewing.value?.saving == true || previewing.value?.position?.draft != null) return
         previewJob?.cancel()
         previewing.value = FilePreviewState(location, file, position = position)
+        val path=location.child(file.name)
+        if(documents.containsKey(path)){resume(path);return}
         recovered=null
         previewJob = viewModelScope.launch {
             val content = try {
@@ -280,6 +296,14 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         viewModelScope.launch {
             try {
                 val bytes = withContext(Dispatchers.Default) { content.encode(text) }
+                if(repo is com.shelly.app.data.DeviceShellRepository){
+                    val key="revision."+current.draftKey(endpoint.orEmpty())
+                    val store=com.shelly.app.data.storage
+                    val old=runCatching{org.json.JSONArray(store.note(key))}.getOrDefault(org.json.JSONArray())
+                    if(old.length()>=5)old.remove(0)
+                    old.put(org.json.JSONObject().put("time",java.time.LocalDateTime.now().toString()).put("text",content.source))
+                    store.note(key,old.toString())
+                }
                 val saved = repo.writeFile(location.hostId, location.folder, location.child(current.file.name), bytes,
                     expected = if (overwrite) null else content.version, confirm = confirm)
                 val updated = withContext(Dispatchers.Default) { content.edited(text, saved.version) }
