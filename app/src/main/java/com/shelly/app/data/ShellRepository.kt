@@ -57,7 +57,7 @@ interface ShellRepository {
     suspend fun importKey(name: String, material: ByteArray, passphrase: String)
     fun deleteKey(id: String)
     fun updateSettings(value: AppSettings)
-    suspend fun openTerminal(hostId: String, confirm: ConfirmHost): SshTerminal
+    suspend fun openTerminal(hostId: String, confirm: ConfirmHost): TerminalTransport
     suspend fun browse(hostId: String, path: String, confirm: ConfirmHost): RemoteDirectory
     suspend fun mkdir(hostId: String, folder: String, path: String, confirm: ConfirmHost): Result<RemoteDirectory>
     suspend fun upload(

@@ -112,11 +112,24 @@ internal class SshConnection(
         session.setConfig("enable_server_sig_algs", "yes")
         session.setServerAliveInterval(host.keepAliveSec * 1_000)
         session.serverAliveCountMax = 3
+        val proxy=store.note("proxy."+host.id)
+        if(proxy.isNotBlank()){
+            val uri=java.net.URI(proxy)
+            require(host.jumpHostId==null)
+            if(uri.scheme=="http")session.setProxy(com.jcraft.jsch.ProxyHTTP(uri.host,uri.port))
+            else session.setProxy(com.jcraft.jsch.ProxySOCKS5(uri.host,uri.port))
+        }
+        val interactive=store.note("auth."+host.id)
+        if(interactive.isNotEmpty())session.userInfo=Interactive(host.endpoint)
+        if(interactive=="Interactive"){
+            session.setConfig("PreferredAuthentications","keyboard-interactive")
+            return
+        }
         when (host.authType) {
             AuthType.PASSWORD -> {
                 val password = checkNotNull(store.password(host.id)) { "Add a password for ${host.label}." }
                 try { session.setPassword(password) } finally { password.fill(0) }
-                session.setConfig("PreferredAuthentications", "password")
+                session.setConfig("PreferredAuthentications", if(interactive=="MFA")"password,keyboard-interactive" else "password")
             }
             AuthType.KEY -> {
                 val keyId = checkNotNull(host.keyId) { "Select an SSH key for ${host.label}." }
@@ -124,12 +137,14 @@ internal class SshConnection(
                 var passphrase: ByteArray? = null
                 try {
                     passphrase = store.passphrase(keyId)
-                    client.addIdentity(keyId, material, null, passphrase)
+                    val cert=store.note("cert."+keyId).takeIf{it.isNotBlank()}
+                    if(cert!=null)certificateInfo(cert,store.keys().first{it.id==keyId}.publicKey)
+                    client.addIdentity(keyId, material, cert?.toByteArray(), passphrase)
                 } finally {
                     material.fill(0)
                     passphrase?.fill(0)
                 }
-                session.setConfig("PreferredAuthentications", "publickey")
+                session.setConfig("PreferredAuthentications", if(interactive=="MFA")"publickey,keyboard-interactive" else "publickey")
             }
         }
     }
@@ -174,19 +189,19 @@ internal class ConnectionChain : Closeable {
 class SshTerminal internal constructor(
     private val connection: ConnectionChain,
     private val shell: ChannelShell,
-    val input: InputStream,
+    override val input: InputStream,
     private val output: OutputStream,
     private val onClose: () -> Unit,
-) : Closeable {
+) : TerminalTransport {
     private val closed = AtomicBoolean()
 
-    val lost get() = !connection.session.isConnected && shell.exitStatus < 0
-    fun send(bytes: ByteArray) {
+    override val lost get() = !connection.session.isConnected && shell.exitStatus < 0
+    override fun send(bytes: ByteArray) {
         output.write(bytes)
         output.flush()
     }
 
-    fun resize(columns: Int, rows: Int, width: Int, height: Int) =
+    override fun resize(columns: Int, rows: Int, width: Int, height: Int) =
         shell.setPtySize(columns, rows, width, height)
 
     override fun close() {

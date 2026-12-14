@@ -231,7 +231,7 @@ fun KeysScreen(onBack: () -> Unit) {
     if (sheet) ModalBottomSheet({ sheet = false }, containerColor = ShellColors.Surface) {
         Column(Modifier.padding(start = PageGutter, end = PageGutter, bottom = 24.dp)) {
             Text("Add an SSH key", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
-            ListItem({ Text("Generate new key") }, supportingContent = { Text("Ed25519") },
+            ListItem({ Text("Generate new key") }, supportingContent = { Text("Ed25519, RSA or ECDSA") },
                 leadingContent = { IconTile(Icons.Default.AutoAwesome, ShellColors.Accent) },
                 colors = ListItemDefaults.colors(containerColor = ShellColors.Surface),
                 modifier = Modifier.clickable {
@@ -258,6 +258,7 @@ fun KeysScreen(onBack: () -> Unit) {
 
     if (editing) {
         val uri = source
+        var algorithm by remember{mutableStateOf("Ed25519")}
         fun close() {
             editing = false
             source = null
@@ -269,6 +270,9 @@ fun KeysScreen(onBack: () -> Unit) {
             title = { Text(if (uri == null) "Generate SSH key" else "Import SSH key") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if(uri==null)com.shelly.app.ui.navigation.Actions{
+                        for(v in listOf("Ed25519","RSA","ECDSA"))FilterChip(algorithm==v,{algorithm=v},{Text(v)})
+                    }
                     ShellTextField(name, { name = it }, "Key name", enabled = !busy)
                     ShellTextField(passphrase, { passphrase = it }, "Passphrase (optional)", enabled = !busy,
                         visualTransformation = PasswordVisualTransformation(),
@@ -284,7 +288,7 @@ fun KeysScreen(onBack: () -> Unit) {
                     val secret = passphrase
                     scope.launch {
                         try {
-                            if (uri == null) repo.generateKey(keyName, secret)
+                            if (uri == null) com.shelly.app.data.device.generate(keyName,secret,algorithm)
                             else {
                                 val material = withContext(Dispatchers.IO) {
                                     checkNotNull(resolver.openInputStream(uri)) { "Could not open the private key." }

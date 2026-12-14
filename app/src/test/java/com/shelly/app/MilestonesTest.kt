@@ -4,6 +4,14 @@ import com.shelly.app.ui.terminal.*
 import org.junit.Test
 import org.junit.Assert.*
 class MilestonesTest {
+    @Test fun importAndTunnels(){
+        val hosts=importConfig("Host bastion\n User dev\nHost internal\n Port 2222\n ProxyJump bastion\n LocalCommand ignored")
+        assertEquals(hosts.first().id,hosts.last().jumpHostId)
+        assertEquals(2222,hosts.last().port)
+        assertTrue(hosts.all{it.startupCommand.isEmpty()})
+        assertTrue(Forward("db","a","Local",9090,"localhost",8080).description.contains("127.0.0.1"))
+        assertTrue(runCatching{certificateInfo("invalid","none")}.isFailure)
+    }
     @Test fun privateEdit(){
         val result=com.shelly.app.ui.ai.masked("token=abc sk-123456789000 abc")
         assertFalse(result.contains("token="))

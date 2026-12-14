@@ -21,6 +21,7 @@ import java.util.UUID
 private const val HistoryLimit = 1_000
 
 class DeviceShellRepository(context: Context) : ShellRepository {
+    private val app=context.applicationContext
     private val store = LocalShellStore(context)
     internal val aiStore: AiStore get() = store
     private val savedHosts = MutableStateFlow(store.hosts())
@@ -139,8 +140,13 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         }
     }
 
-    override suspend fun generateKey(name: String, passphrase: String) = runInterruptible(Dispatchers.IO) {
-        val pair = KeyPair.genKeyPair(newSshClient(), KeyPair.ED25519)
+    override suspend fun generateKey(name:String,passphrase:String)=generate(name,passphrase,"Ed25519")
+    internal suspend fun generate(name:String,passphrase:String,type:String) = runInterruptible(Dispatchers.IO) {
+        val pair=when(type){
+            "RSA"->KeyPair.genKeyPair(newSshClient(),KeyPair.RSA,3072)
+            "ECDSA"->KeyPair.genKeyPair(newSshClient(),KeyPair.ECDSA,256)
+            else->KeyPair.genKeyPair(newSshClient(),KeyPair.ED25519)
+        }
         val secret = passphrase.takeIf { it.isNotEmpty() }?.toByteArray()
         try {
             val privateKey = ByteArrayOutputStream().also { pair.writeOpenSSHv1PrivateKey(it, secret) }.toByteArray()
@@ -208,14 +214,20 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     }
 
     override suspend fun openTerminal(hostId: String, confirm: ConfirmHost) = shell(hostId,confirm,true,null)
-    internal suspend fun shell(hostId:String,confirm:ConfirmHost,initial:Boolean,mux:String?,folder:String?=null): SshTerminal {
+    internal suspend fun shell(hostId:String,confirm:ConfirmHost,initial:Boolean,mux:String?,folder:String?=null): TerminalTransport {
         val host = checkNotNull(host(hostId)) { "This host has been removed." }
+        if(store.note("mosh.$hostId")=="yes" && mux==null && folder==null){
+            val transport=mobile(app,host){terminalClosed(hostId)}
+            recordConnection(hostId,terminal=true)
+            return transport
+        }
         val connection = ssh.connect(hostId, confirm)
         var terminal: SshTerminal? = null
         var startupCommand: String? = null
         try {
             return runInterruptible(Dispatchers.IO) {
                 val shell = connection.session.openChannel("shell") as com.jcraft.jsch.ChannelShell
+                store.note("env.$hostId").lines().filter{it.contains('=')}.forEach{shell.setEnv(it.substringBefore('='),it.substringAfter('='))}
                 shell.setPtyType("xterm-256color")
                 shell.setAgentForwarding(host.agentForwarding && host.authType == AuthType.KEY)
                 val input = shell.inputStream

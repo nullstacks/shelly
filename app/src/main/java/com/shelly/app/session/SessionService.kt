@@ -61,6 +61,8 @@ class SessionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ActionDisconnectAll) {
+            com.shelly.app.data.Tunnels.stopAll()
+            com.shelly.app.ui.sftp.Transfers.items.forEach{it.canceled=true;it.job?.cancel()}
             SessionKeeper.requestDisconnectAll()
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()

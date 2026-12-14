@@ -86,6 +86,7 @@ class MainActivity : FragmentActivity() {
                 if (!settings.biometric || unlocked) {
                     AppNav(::enableBiometric)
                     HostTrustDialog(ServiceLocator.hostTrust)
+                    com.shelly.app.data.ChallengeDialog()
                 } else {
                     UnlockScreen()
                 }

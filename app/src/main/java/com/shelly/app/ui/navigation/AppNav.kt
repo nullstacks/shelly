@@ -58,6 +58,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import com.shelly.app.R
+import com.shelly.app.data.Tunnels
 import com.shelly.app.data.SshTarget
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.di.vmFactory
@@ -144,8 +145,9 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
         val byId = hosts.associateBy { it.id }
         tabs.mapNotNull { byId[it.hostId]?.label }
     }
-    LaunchedEffect(sessionLabels, settings.backgroundSessions, Transfers.running) {
-        SessionKeeper.update(appContext, (if (settings.backgroundSessions) sessionLabels else emptyList())+if(Transfers.running) listOf("File transfer") else emptyList())
+    val tunnelNames=Tunnels.jobs.keys.toList()
+    LaunchedEffect(sessionLabels, settings.backgroundSessions, Transfers.running,tunnelNames) {
+        SessionKeeper.update(appContext, (if (settings.backgroundSessions) sessionLabels else emptyList())+tunnelNames.map{"Tunnel · $it"}+if(Transfers.running) listOf("File transfer") else emptyList())
     }
     // Ask once per launch, when the first session opens, so the background notification can be shown.
     var askedForNotifications by rememberSaveable { mutableStateOf(false) }
@@ -242,11 +244,12 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                     files.active.openPreview(com.shelly.app.ui.sftp.SftpLocation(id,folder),com.shelly.app.data.RemoteFile(name,false))
                 },::openHost,::openFiles)
             }
+            composable("access"){com.shelly.app.data.AccessPage{nav.popBackStack()}}
             composable(Tab.Library.route) {
                 LibraryScreen(hosts.size, keys.size, snippets.size, knownHosts.size, history.size,
                     { nav.navigate("hosts") }, { nav.navigate("keys") }, { nav.navigate("snippets") },
                     { nav.navigate("known_hosts") }, { nav.navigate("recent_activity") }, { nav.navigate("history") },
-                    if (assistant.config.enabled) ::openAssistant else null)
+                    if (assistant.config.enabled) ::openAssistant else null,{nav.navigate("access")})
             }
             composable("hosts") {
                 HostsScreen(::openHost, ::openFiles, { editHost(id = it) }, { nav.navigate("history?host=${Uri.encode(it)}") }) { nav.popBackStack() }
@@ -273,7 +276,7 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                 SettingsScreen(enableBiometric, if (ai.enabled) ai.model.ifBlank { "Choose a model" } else "Off",
                     { nav.navigate("ai_settings") },{nav.navigate("backup")}) { nav.navigate("terminal_appearance") }
             }
-            composable("backup"){com.shelly.app.ui.settings.BackupPage(tabs.isNotEmpty()||files.open.isNotEmpty()||Transfers.running){nav.popBackStack()}}
+            composable("backup"){com.shelly.app.ui.settings.BackupPage(tabs.isNotEmpty()||files.open.isNotEmpty()||Transfers.running||tunnelNames.isNotEmpty()){nav.popBackStack()}}
             composable("ai_settings") { AiSettingsScreen(assistant) { nav.popBackStack() } }
             composable("assistant") {
                 if (assistant.config.enabled && assistant.config.model.isNotBlank()) {

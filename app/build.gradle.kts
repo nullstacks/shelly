@@ -15,8 +15,8 @@ android {
     defaultConfig {
         applicationId = "com.shelly.app"
         minSdk = 26; targetSdk = 35
-        versionCode = 17
-        versionName = "0.9.0"
+        versionCode = 18
+        versionName = "0.10.0"
         manifestPlaceholders["shellyLabel"] = "Shelly"
     }
     buildTypes {
@@ -44,6 +44,7 @@ android {
         compose = true
         buildConfig = true
     }
+    packaging { jniLibs.useLegacyPackaging = true }
     packaging { resources.excludes += setOf("META-INF/versions/**", "META-INF/DEPENDENCIES") }
 }
 dependencies {

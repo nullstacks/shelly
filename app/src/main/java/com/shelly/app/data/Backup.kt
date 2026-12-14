@@ -41,7 +41,7 @@ internal fun allowed(k:String,passwords:Boolean,keys:Boolean,api:Boolean):Boolea
     k.startsWith("password:")->passwords
     k.startsWith("key:")||k.startsWith("passphrase:")||k=="keys"->keys
     k=="ai.key"||k.startsWith("extra.token.")->api
-    k.startsWith("extra.")->listOf("sessions","retry","keys","tunnels","profiles","provider.","expiry","context","runbooks","favorites.","policy.","cert.","auth.","identity.","prod.","snippet.").any{k.substring(6).startsWith(it)}
+    k.startsWith("extra.")->listOf("sessions","retry","keys","tunnels","profiles","mosh.","env.","proxy.","provider.","expiry","context","runbooks","favorites.","policy.","cert.","auth.","identity.","prod.","snippet.").any{k.substring(6).startsWith(it)}
     else->k in listOf("hosts","settings","snippets","ai.enabled","ai.endpoint","ai.model","ai.instructions","ai.stream","ai.showRun")
 }
 
