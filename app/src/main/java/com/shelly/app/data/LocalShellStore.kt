@@ -28,11 +28,25 @@ internal class LocalShellStore(
 ) : AiStore {
     internal val prefs = context.getSharedPreferences("shelly", Context.MODE_PRIVATE)
 
-    fun note(key:String):String = decrypt("extra.$key")?.decodeToString().orEmpty()
+    /**
+     * Decrypted notes, so screens that read a note while composing don't pay a Keystore decryption each time.
+     * API tokens are never cached; they are read only when a request is made.
+     */
+    private val notes = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun note(key:String):String {
+        if (key.startsWith("token.")) return decrypt("extra.$key")?.decodeToString().orEmpty()
+        return notes[key] ?: decrypt("extra.$key")?.decodeToString().orEmpty().also { notes[key] = it }
+    }
     @Synchronized fun note(key:String,value:String) {
         val k="extra.$key"
+        notes.remove(key)
         save(if(value.isEmpty()) prefs.edit().remove(k) else prefs.edit().putString(k,encrypt(k,value.toByteArray())))
+        if (!key.startsWith("token.")) notes[key] = value
     }
+
+    /** Drops cached notes after preferences change underneath the store, as a restore does. */
+    internal fun forgetNotes() = notes.clear()
     fun extras() = prefs.all.keys.filter { it.startsWith("extra.") }.map { it.removePrefix("extra.") }
     private val pins = MutableStateFlow(readKnownHosts())
     val knownHosts = pins.asStateFlow()
@@ -115,7 +129,7 @@ internal class LocalShellStore(
             strictHostKeys = json.optBoolean("strictHostKeys", true),
             keepAwake = json.optBoolean("keepAwake", true),
             haptics = json.optBoolean("haptics", false),
-            fontSize = json.optDouble("fontSize", 14.0).toFloat(),
+            fontSize = terminalFontSize(json.optDouble("fontSize", DefaultTerminalFont.toDouble()).toFloat()),
             scheme = json.optString("scheme", "Midnight"),
             fontId = json.optString("fontId", "system"),
             backgroundSessions = json.optBoolean("backgroundSessions", true),
@@ -131,7 +145,7 @@ internal class LocalShellStore(
     fun saveSettings(settings: AppSettings) = save(prefs.edit().putString("settings", JSONObject()
         .put("biometric", settings.biometric).put("strictHostKeys", settings.strictHostKeys)
         .put("keepAwake", settings.keepAwake).put("haptics", settings.haptics)
-        .put("fontSize", settings.fontSize.toDouble()).put("scheme", settings.scheme)
+        .put("fontSize", terminalFontSize(settings.fontSize).toDouble()).put("scheme", settings.scheme)
         .put("fontId", settings.fontId).put("backgroundSessions", settings.backgroundSessions)
         .put("recordHistory", settings.recordHistory).put("accent", settings.accent)
         .put("appearance", settings.appearance)
@@ -281,8 +295,16 @@ internal class LocalShellStore(
 }
 
 
+@Volatile private var cachedKey: SecretKey? = null
+
+/** The key handle is cached: loading AndroidKeyStore is a binder call, and every encrypt and decrypt needs it. */
 @Synchronized
 private fun androidKey(): SecretKey {
+    cachedKey?.let { return it }
+    return loadAndroidKey().also { cachedKey = it }
+}
+
+private fun loadAndroidKey(): SecretKey {
     val keystore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     val alias = "shelly-credentials"
     (keystore.getKey(alias, null) as? SecretKey)?.let { return it }

@@ -5,3 +5,8 @@
 local.properties
 *.iml
 /app/src.zip
+
+# Release signing material - never commit these
+keystore.properties
+*.jks
+*.keystore

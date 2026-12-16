@@ -3,12 +3,9 @@ package com.shelly.app.ui.terminal
 import com.shelly.app.ui.components.ShellIcons
 import android.content.ClipboardManager
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.activity.compose.BackHandler
 import com.shelly.app.ui.ai.AssistantViewModel
 import com.shelly.app.ui.ai.TerminalAssistant
@@ -26,7 +23,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,7 +35,6 @@ import com.shelly.app.data.Snippet
 import com.shelly.app.ui.components.historyTime
 import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.components.StatusDot
-import com.shelly.app.ui.components.WorkspaceBack
 import com.shelly.app.ui.theme.*
 
 /** Lives only for this tab and connection. Selection is never stored in a saved-state bundle. */
@@ -57,7 +52,7 @@ internal class AssistantSheet {
             if (!reading) return@read
             reading = false
             if (isCurrent()) {
-                outputReview.value = selection.takeIf { it.isNotBlank() }?.take(12_000)
+                outputReview.value = selection.takeIf { it.isNotBlank() }?.let { com.shelly.app.ui.ai.reviewedOutput(it) }
                 hideKeyboard()
                 visible = true
             }
@@ -83,11 +78,14 @@ internal class AssistantSheet {
 @Composable
 internal fun TerminalScreen(
     vm: TerminalViewModel, assistant: AssistantViewModel, onAssistantSettings: () -> Unit,
-    onFiles: (String) -> Unit, onBack: () -> Unit,
+    files: List<WorkspaceDockItem> = emptyList(),
+    resumeFiles: (String) -> Unit = {},
+    newFiles: (String) -> Unit = {},
+    onBack: () -> Unit,
 ) {
     val repo = ServiceLocator.repo
-    val hosts by repo.hosts.collectAsStateWithLifecycle()
     val settings by repo.settings.collectAsStateWithLifecycle()
+    val hosts = com.shelly.app.ui.local.rememberShellHosts(repo.hosts.collectAsStateWithLifecycle().value, settings.workspace.localLinux)
     val snippets by repo.snippets.collectAsStateWithLifecycle()
     val history by repo.history.collectAsStateWithLifecycle()
     val tabs by vm.tabs.collectAsStateWithLifecycle()
@@ -99,27 +97,27 @@ internal fun TerminalScreen(
     var generation by remember { mutableIntStateOf(0) }
     LaunchedEffect(tabs.isEmpty()) { if (tabs.isEmpty()) onBack() }
     val selectedIndex = tabs.indexOfFirst { it.id == active }
-    val tabList = rememberLazyListState()
-    LaunchedEffect(active, selectedIndex) {
-        if (selectedIndex >= 0) {
-            val layout = tabList.layoutInfo
-            val visible = layout.visibleItemsInfo.any {
-                it.key == active && it.offset >= layout.viewportStartOffset &&
-                    it.offset + it.size <= layout.viewportEndOffset
-            }
-            if (!visible) tabList.scrollToItem(selectedIndex)
-        }
-    }
     val selectedStatus = statuses.getOrNull(selectedIndex)
     val activeTab = tabs.getOrNull(selectedIndex)
     val provider=remember(assistant.config, activeTab) { assistant.forHost(activeTab?.hostId) }
-    val activeBridge = remember(activeTab, generation) { activeTab?.let(::TerminalBridge) }
+    fun saveFontSize(size: Float) {
+        val normalized = terminalFontSize(size)
+        val current = repo.settings.value
+        if (normalized != current.fontSize) runCatching { repo.updateSettings(current.copy(fontSize = normalized)) }
+    }
+    val activeBridge = remember(activeTab, generation) {
+        activeTab?.let { tab ->
+            TerminalBridge(tab, allowSessionPreview = { repo.settings.value.workspace.sessionPreviews }) { size ->
+                if (vm.tabs.value.firstOrNull { it.id == vm.active.value } === tab) saveFontSize(size.toFloat())
+            }
+        }
+    }
     val activeLabel = hostsById[activeTab?.hostId]?.label ?: "Host"
     val connected = selectedStatus?.connected == true
     val imeVisible = WindowInsets.isImeVisible
     val context = LocalContext.current
     var shortcutsVisible by rememberSaveable { mutableStateOf(true) }
-    var hostPicker by rememberSaveable { mutableStateOf(false) }
+    var hostPicker by rememberSaveable { mutableStateOf<WorkspaceTabType?>(null) }
     var snippetPicker by remember(activeTab) { mutableStateOf(false) }
     var shortcuts by remember { mutableStateOf(runCatching {storage.shortcuts()}.getOrElse{ShortcutLayout.defaults()}) }
     var editKeys by remember { mutableStateOf(false) }
@@ -136,6 +134,11 @@ internal fun TerminalScreen(
     val sheet = remember(activeBridge, connected, provider.enabled) { AssistantSheet() }
     DisposableEffect(sheet) { onDispose { sheet.dismiss() } }
     fun currentTab() = vm.tabs.value.firstOrNull { it.id == vm.active.value }
+    val uploadState by vm.uploads.state.collectAsStateWithLifecycle()
+    val thisUpload = uploadState?.takeIf { it.tab === activeTab }
+    val pickUpload = rememberUploadPicker(vm.uploads, activeTab, ::currentTab)
+    val canUpload = connected && activeTab?.connectedEndpoint != null && uploadState !is TerminalUploadState.Sending &&
+        hostsById[activeTab.hostId]?.local != true
 
     fun askAssistant() {
         if (provider.model.isBlank()) return onAssistantSettings()
@@ -187,140 +190,151 @@ internal fun TerminalScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(ShellColors.Ink).systemBarsPadding().imePadding()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = TerminalControlHeight).background(ShellColors.Surface),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (query != null && activeBridge != null) {
-                key(activeBridge) {
-                    FindOutput(query.orEmpty(), { query = it }, activeBridge::find) { query = null }
-                }
-            } else if (activeBridge != null && activeBridge.hasSelection) {
-                BackHandler { activeBridge.clearSelection() }
-                IconButton(activeBridge::clearSelection) { Icon(ShellIcons.Close, "Clear selection") }
-                val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 ||
-                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
-                if (compact) IconButton(activeBridge::copySelection) {
-                    Icon(ShellIcons.ContentCopy, "Copy", tint = ShellColors.Accent)
-                } else TextButton(activeBridge::copySelection) {
-                    Icon(ShellIcons.ContentCopy, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Copy")
-                }
-                Spacer(Modifier.weight(1f))
-                IconButton({activeBridge.readOutput(true){query=it.lineSequence().first().take(512)}}){Icon(ShellIcons.Search,"Find selection")}
-                IconButton(activeBridge::selectVisible) { Icon(ShellIcons.SelectAll, "Select visible text") }
-                IconButton({ activeBridge.clearSelection(); readClipboard() }, enabled = connected) {
-                    Icon(ShellIcons.ContentPaste, "Paste from clipboard")
-                }
-                if (provider.enabled && provider.model.isNotBlank()) {
-                    IconButton(::askAssistant) {
-                        Icon(ShellIcons.AutoAwesome, "AI Assistant", tint = ShellColors.Accent)
-                    }
-                }
-            } else {
-                WorkspaceBack(onBack)
-                LazyRow(Modifier.weight(1f).selectableGroup(), state = tabList, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    items(tabs.size, key = { tabs[it].id }, contentType = { "terminal-tab" }) { index ->
-                        val tab = tabs[index]
-                        val status = statuses[index]
-                        val label = ((hostsById[tab.hostId]?.label ?: "Host") + " " + tab.title).trim()
-                        val isActive = tab.id == active
-                        Row(
-                            Modifier.heightIn(min = TerminalControlHeight).clip(ControlShape)
-                                .selectable(isActive, role = Role.Tab, onClick = { vm.open(tab.id) })
-                                .padding(vertical = 6.dp)
-                                .background(if (isActive) ShellColors.AccentSurface else ShellColors.Surface, ControlShape)
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            SessionIndicator(status)
-                            Text(label, Modifier.widthIn(max = 135.dp), color = if (isActive) ShellColors.Accent else ShellColors.TextLo,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+    TerminalChrome(
+        position = settings.workspace.connectionBarPosition,
+        modifier = Modifier.fillMaxSize().background(terminalPalette(settings.scheme).background).systemBarsPadding().imePadding(),
+        connectionBar = {
+            Column(Modifier.fillMaxWidth().background(ShellColors.Ink).padding(horizontal = 6.dp, vertical = 3.dp)) {
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    color = ShellColors.Surface, shape = TerminalTrayShape,
+                    border = BorderStroke(1.dp, CardBorder),
+                ) {
+                    Row(Modifier.heightIn(min = TerminalControlHeight).padding(horizontal = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (query != null && activeBridge != null) {
+                            key(activeBridge) {
+                                FindOutput(query.orEmpty(), { query = it }, activeBridge::find) { query = null }
+                            }
+                        } else if (activeBridge != null && activeBridge.hasSelection) {
+                            BackHandler { activeBridge.clearSelection() }
+                            IconButton(activeBridge::clearSelection) { Icon(ShellIcons.Close, "Clear selection") }
+                            val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 ||
+                                androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
+                            if (compact) IconButton(activeBridge::copySelection) {
+                                Icon(ShellIcons.ContentCopy, "Copy", tint = ShellColors.Accent)
+                            } else TextButton(activeBridge::copySelection) {
+                                Icon(ShellIcons.ContentCopy, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Copy")
+                            }
+                            Spacer(Modifier.weight(1f))
+                            IconButton({activeBridge.readOutput(true){query=it.lineSequence().first().take(512)}}){Icon(ShellIcons.Search,"Find selection")}
+                            IconButton(activeBridge::selectVisible) { Icon(ShellIcons.SelectAll, "Select visible text") }
+                            IconButton({ activeBridge.clearSelection(); readClipboard() }, enabled = connected) {
+                                Icon(ShellIcons.ContentPaste, "Paste from clipboard")
+                            }
+                            if (provider.enabled && provider.model.isNotBlank()) {
+                                IconButton(::askAssistant) {
+                                    Icon(ShellIcons.AutoAwesome, "AI Assistant", tint = ShellColors.Accent)
+                                }
+                            }
+                        } else {
+                            DockIcon(ShellIcons.ArrowBack, "Back", onBack)
+                            WorkspaceDockTabs(
+                                entries = tabs.mapIndexed { index, tab ->
+                                    val host = hostsById[tab.hostId]?.label ?: "Host"
+                                    val status = statuses[index]
+                                    WorkspaceDockItem(tab.id, ("$host " + tab.title).trim(), WorkspaceTabType.Terminal,
+                                        connected = status.connected, connecting = status.connecting)
+                                } + files,
+                                active = active?.let { "Terminal:$it" },
+                                onSelect = { item ->
+                                    if (item.type == WorkspaceTabType.Terminal) vm.open(item.id) else resumeFiles(item.id)
+                                },
+                                onCloseActive = { confirmClose = true },
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (activeTab != null && provider.enabled) {
+                                DockIcon(ShellIcons.AutoAwesome, "AI Assistant", ::askAssistant, tint = ShellColors.Accent)
+                            }
+                            if (availableHosts.isNotEmpty() && settings.workspace.shows(Feature.TerminalNewTab)) {
+                                NewConnectionButton({ hostPicker = it })
+                            }
+                            if (activeTab != null) {
+                                key(activeTab) {
+                                    TerminalActions(
+                                        connected = connected,
+                                        hasSnippets = snippets.isNotEmpty(),
+                                        shortcutsVisible = shortcutsVisible,
+                                        imeVisible = imeVisible,
+                                        fontSize = settings.fontSize,
+                                        onFontSize = ::saveFontSize,
+                                        onPaste = ::readClipboard,
+                                        onFind = { query="" }, onLast={activeBridge?.lastOutput()},
+                                        onSelect = { activeBridge?.selectVisible() },
+                                        onSnippets = { snippetPicker = true },
+                                        hasHistory = history.any { it.hostId == activeTab.hostId },
+                                        onHistory = { historyPicker = true },
+                                        onToggleShortcuts = { shortcutsVisible = !shortcutsVisible },
+                                        onToggleKeyboard = ::toggleKeyboard,
+                                        onClose = { confirmClose = true },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-                if (activeTab != null && settings.workspace.shows(Feature.TerminalFiles)) {
-                    IconButton({ activeBridge?.hideKeyboard(); onFiles(activeTab.hostId) }) {
-                        Icon(ShellIcons.FolderOpen, "Switch to files", tint = ShellColors.Amber)
-                    }
+                if(activeTab!=null && remember(activeTab){com.shelly.app.ui.library.production(activeTab.hostId)}) {
+                    Text("PRODUCTION · $activeLabel", Modifier.fillMaxWidth()
+                        .background(ShellColors.Danger.copy(alpha=.13f), TerminalKeyShape)
+                        .padding(horizontal=12.dp,vertical=4.dp), color = ShellColors.Danger)
                 }
-                if (activeTab != null && provider.enabled) {
-                    IconButton(::askAssistant) { Icon(ShellIcons.AutoAwesome, "AI Assistant", tint = ShellColors.Accent) }
-                }
-                if (availableHosts.isNotEmpty() && settings.workspace.shows(Feature.TerminalNewTab)) {
-                    IconButton({ hostPicker = true }) { Icon(ShellIcons.Add, "New terminal tab") }
-                }
-                if (activeTab != null) {
-                    key(activeTab) {
-                        TerminalActions(
-                            connected = connected,
-                            hasSnippets = snippets.isNotEmpty(),
-                            shortcutsVisible = shortcutsVisible,
-                            imeVisible = imeVisible,
-                            fontSize = settings.fontSize,
-                            onFontSize = { size -> runCatching { repo.updateSettings(repo.settings.value.copy(fontSize = size)) } },
-                            onPaste = ::readClipboard,
-                            onFind = { query="" }, onLast={activeBridge?.lastOutput()},
-                            onSelect = { activeBridge?.selectVisible() },
-                            onFiles = { onFiles(activeTab.hostId) },
-                            onSnippets = { snippetPicker = true },
-                            hasHistory = history.any { it.hostId == activeTab.hostId },
-                            onHistory = { historyPicker = true },
-                            onToggleShortcuts = { shortcutsVisible = !shortcutsVisible },
-                            onToggleKeyboard = ::toggleKeyboard,
-                            onClose = { confirmClose = true },
-                        )
-                    }
+                if (selectedStatus != null && !selectedStatus.connected) {
+                    ConnectionBanner(selectedStatus) { if (selectedStatus.connecting) activeTab?.let(vm::cancel) else active?.let(vm::reconnect) }
                 }
             }
-        }
-        if(activeTab!=null && remember(activeTab){com.shelly.app.ui.library.production(activeTab.hostId)}) Text("PRODUCTION · $activeLabel",Modifier.fillMaxWidth().background(ShellColors.Danger.copy(alpha=.13f)).padding(horizontal=16.dp,vertical=4.dp),color=ShellColors.Danger)
-        if (selectedStatus != null && !selectedStatus.connected) {
-            ConnectionBanner(selectedStatus) { if(selectedStatus.connecting)activeTab?.let(vm::cancel) else active?.let(vm::reconnect) }
-        }
-        HorizontalDivider(color = CardBorder)
-        Box(Modifier.weight(1f).fillMaxWidth().background(terminalPalette(settings.scheme).background).clipToBounds()) {
-            if (activeBridge != null) {
-                if (activeBridge.failed) {
-                    Column(Modifier.align(Alignment.Center).padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Terminal display stopped", style = MaterialTheme.typography.titleMedium)
-                        Text("Reload the display without running your commands again.", style = MaterialTheme.typography.bodyMedium)
-                        Button({ generation++ }) { Text("Reload terminal") }
+        },
+        viewport = {
+            Box(Modifier.fillMaxSize().background(terminalPalette(settings.scheme).background).clipToBounds()) {
+                if (activeBridge != null) {
+                    if (activeBridge.failed) {
+                        Column(Modifier.align(Alignment.Center).padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Terminal display stopped", style = MaterialTheme.typography.titleMedium)
+                            Text("Reload the display without running your commands again.", style = MaterialTheme.typography.bodyMedium)
+                            Button({ generation++ }) { Text("Reload terminal") }
+                        }
+                    } else key(activeBridge) {
+                        TerminalSurface(activeBridge, settings, true, Modifier.fillMaxSize())
                     }
-                } else key(activeBridge) {
-                    TerminalSurface(activeBridge, settings, true, Modifier.fillMaxSize())
                 }
-            }
-            if (activeBridge?.awayFromBottom == true) {
-                FilledTonalIconButton(
-                    activeBridge::latestOutput,
-                    Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp),
-                ) {
-                    Icon(ShellIcons.VerticalAlignBottom, "Jump to latest output")
-                }
-            }
-        }
-        if (activeBridge != null && shortcutsVisible) {
-            val haptic = LocalHapticFeedback.current
-            key(activeTab) {
-                TerminalKeyBar(activeBridge.modifier,imeVisible,::toggleKeyboard,shortcuts,{editKeys=true},
-                        {k -> k.kind!=KeyKind.Snippet || snippets.any{it.id==k.value}}) { k ->
-                    if (!connected || activeTab !== currentTab()) return@TerminalKeyBar
-                    if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    when(k.kind){
-                        KeyKind.BuiltIn,KeyKind.Special -> activeBridge.key(k.value)
-                        KeyKind.Combo -> activeBridge.chord(k.value)
-                        KeyKind.Insert -> activeBridge.paste(k.value)
-                        KeyKind.Snippet -> chosenSnippet=snippets.find{it.id==k.value}
+                if (thisUpload != null) UploadStatus(thisUpload, vm.uploads::cancel, vm.uploads::dismiss,
+                    Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp, vertical = 7.dp))
+                if (activeBridge?.awayFromBottom == true && (thisUpload == null || thisUpload is TerminalUploadState.Review)) {
+                    FilledTonalIconButton(
+                        activeBridge::latestOutput,
+                        Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp),
+                    ) {
+                        Icon(ShellIcons.VerticalAlignBottom, "Jump to latest output")
                     }
                 }
             }
-        }
+        },
+        shortcuts = {
+            if (activeBridge != null && shortcutsVisible) {
+                val haptic = LocalHapticFeedback.current
+                key(activeTab) {
+                    TerminalKeyBar(activeBridge.modifier,imeVisible,::toggleKeyboard,shortcuts,{editKeys=true},
+                            { k -> connected && (k.kind != KeyKind.Snippet || snippets.any { it.id == k.value }) },
+                        onUpload = pickUpload, uploadAvailable = canUpload,
+                        terminalBackground = terminalPalette(settings.scheme).background) { k ->
+                        if (!connected || activeTab !== currentTab()) return@TerminalKeyBar
+                        if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        when(k.kind){
+                            KeyKind.BuiltIn,KeyKind.Special -> activeBridge.key(k.value)
+                            KeyKind.Combo -> activeBridge.chord(k.value)
+                            KeyKind.Insert -> activeBridge.paste(k.value)
+                            KeyKind.Snippet -> chosenSnippet=snippets.find{it.id==k.value}
+                        }
+                    }
+                }
+            }
+        },
+    )
+    if (thisUpload is TerminalUploadState.Review) {
+        UploadReview(thisUpload, activeLabel, { vm.uploads.submit(currentTab()) }, vm.uploads::dismiss)
     }
     if (sheet.visible && provider.enabled && activeTab != null && activeBridge != null) {
         key(activeTab) {
@@ -339,9 +353,11 @@ internal fun TerminalScreen(
             )
         }
     }
-    if (hostPicker) {
-        TerminalPicker("New terminal tab", "Search hosts", availableHosts, { it.id }, { it.label }, { it.endpoint },
-            onDismiss = { hostPicker = false }, onSelect = { host -> hostPicker = false; vm.create(host.id) })
+    hostPicker?.let { kind ->
+        ConnectionHostPicker(kind, availableHosts, onDismiss = { hostPicker = null }) { host ->
+            hostPicker = null
+            if (kind == WorkspaceTabType.Terminal) vm.create(host.id) else newFiles(host.id)
+        }
     }
     if (snippetPicker) {
         TerminalPicker("Run a snippet", "Search snippets", snippets, { it.id }, { it.title }, { it.command },
@@ -395,7 +411,9 @@ internal fun TerminalScreen(
         AlertDialog(
             onDismissRequest = { confirmClose = false },
             title = { Text("Close $activeLabel?") },
-            text = { Text("This disconnects the shell and removes its tab.") },
+            text = { Text(if (thisUpload is TerminalUploadState.Sending)
+                "Closing disconnects the shell and stops the upload. A partial file may remain in the temporary folder."
+                else "This disconnects the shell and removes its tab.") },
             confirmButton = { TextButton({ confirmClose = false; vm.close(activeTab.id) }) { Text("Close session", color = ShellColors.Danger) } },
             dismissButton = { TextButton({ confirmClose = false }) { Text("Cancel") } },
         )

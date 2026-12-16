@@ -8,6 +8,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shelly.app.data.*
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.terminal.*
@@ -144,14 +147,24 @@ internal fun Sessions(
     vm: TerminalViewModel,
     hosts: List<Host>,
     tabs: List<TerminalTab>,
-    files: List<String>,
+    files: List<com.shelly.app.ui.terminal.WorkspaceDockItem>,
     recover: (String, String, String) -> Unit,
     open: (String) -> Unit,
     showFile: (String) -> Unit,
     newHost: () -> Unit,
     customizeKeys:()->Unit,
+    terminalScheme: String = "Midnight",
+    showTerminalPreviews: Boolean = true,
+    onPreviewProtection: (Boolean) -> Unit = {},
+    showFileTab: (String) -> Unit = showFile,
 ) {
     val scope = rememberCoroutineScope()
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val foreground = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
+    DisposableEffect(showTerminalPreviews, tabs.isNotEmpty()) {
+        onPreviewProtection(showTerminalPreviews && tabs.isNotEmpty())
+        onDispose { onPreviewProtection(false) }
+    }
     var message by remember { mutableStateOf("") }
     var retry by remember {
         mutableStateOf(runCatching { storage.note("retry") != "off" }.getOrDefault(false))
@@ -200,7 +213,7 @@ internal fun Sessions(
                     }
                 }
             }
-        if (hosts.isEmpty())
+        if (hosts.none { !it.local })
             WorkspaceStart(
                 ShellIcons.Terminal,
                 "Your first shell",
@@ -212,79 +225,89 @@ internal fun Sessions(
             SectionLabel("Open shells · ${tabs.size}", topPadding = 0.dp, bottomPadding = 0.dp)
         for (t in tabs) {
             val h = hosts.find { it.id == t.hostId } ?: continue
-            val state by t.status.collectAsState()
-            var rename by remember(t) { mutableStateOf(false) }
-            Panel(
-                (h.label + " " + t.title).trim(), state.message + (t.mux?.let { " · tmux $it" } ?: ""),
-                ShellIcons.Terminal, if (state.connected) ShellColors.Online else ShellColors.Accent,
-            ) {
-                if (rename)
-                    OutlinedTextField(
-                        t.title,
-                        { t.title = it.take(32) },
-                        label = { Text("Tab name") },
-                        singleLine = true,
-                    )
-                var menu by remember(t) { mutableStateOf(false) }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalButton({ open(t.id) }, Modifier.weight(1f)) {
-                        Icon(ShellIcons.Prompt, null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (state.connected) "Resume" else "View shell")
-                    }
-                    IconButton({ showFile(t.hostId) }) {
-                        Icon(ShellIcons.FolderOpen, "Browse files", tint = ShellColors.Amber)
-                    }
-                    Box {
-                        IconButton({ menu = true }) {
-                            Icon(ShellIcons.MoreVert, "Session options")
+            key(t) {
+                val state by t.status.collectAsState()
+                var rename by remember(t) { mutableStateOf(false) }
+                Panel(
+                    (h.label + " " + t.title).trim(), state.message + (t.mux?.let { " · tmux $it" } ?: ""),
+                    ShellIcons.Terminal, if (state.connected) ShellColors.Online else ShellColors.Accent,
+                ) {
+                    val excerpt = if (showTerminalPreviews && foreground && state.connected) {
+                        t.lastScreenPreview.collectAsStateWithLifecycle().value
+                    } else ""
+                    SessionStateTile(state, terminalScheme, preview = excerpt)
+                    if (rename)
+                        OutlinedTextField(
+                            t.title,
+                            { t.title = it.take(32) },
+                            label = { Text("Tab name") },
+                            singleLine = true,
+                        )
+                    var menu by remember(t) { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        FilledTonalButton({ open(t.id) }, Modifier.weight(1f)) {
+                            Icon(ShellIcons.Prompt, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (state.connected) "Resume" else "View shell")
                         }
-                        ShellMenu(menu, { menu = false }) {
-                            ShellMenuItem(
-                                { Text("Duplicate") },
-                                {
-                                    menu = false
-                                    vm.create(h.id)
-                                    vm.active.value?.let(open)
-                                },
-                            )
-                            ShellMenuItem(
-                                { Text(if (rename) "Done" else "Rename") },
-                                {
-                                    menu = false
-                                    rename = !rename
-                                },
-                            )
-                            ShellMenuItem(
-                                { Text("Move earlier") },
-                                {
-                                    menu = false
-                                    vm.move(t.id, -1)
-                                },
-                                enabled = t !== tabs.firstOrNull(),
-                            )
-                            ShellMenuItem(
-                                { Text("Move later") },
-                                {
-                                    menu = false
-                                    vm.move(t.id, 1)
-                                },
-                                enabled = t !== tabs.lastOrNull(),
-                            )
-                            ShellMenuItem(
-                                { Text("Close session", color = ShellColors.Danger) },
-                                {
-                                    menu = false
-                                    close = t
-                                },
-                            )
+                        IconButton({ showFile(t.hostId) }) {
+                            Icon(ShellIcons.FolderOpen, "Browse files", tint = ShellColors.Amber)
+                        }
+                        Box {
+                            IconButton({ menu = true }) {
+                                Icon(ShellIcons.MoreVert, "Session options")
+                            }
+                            ShellMenu(menu, { menu = false }) {
+                                ShellMenuItem(
+                                    { Text("Duplicate") },
+                                    {
+                                        menu = false
+                                        vm.create(h.id)
+                                        vm.active.value?.let(open)
+                                    },
+                                )
+                                ShellMenuItem(
+                                    { Text(if (rename) "Done" else "Rename") },
+                                    {
+                                        menu = false
+                                        rename = !rename
+                                    },
+                                )
+                                ShellMenuItem(
+                                    { Text("Move earlier") },
+                                    {
+                                        menu = false
+                                        vm.move(t.id, -1)
+                                    },
+                                    enabled = t !== tabs.firstOrNull(),
+                                )
+                                ShellMenuItem(
+                                    { Text("Move later") },
+                                    {
+                                        menu = false
+                                        vm.move(t.id, 1)
+                                    },
+                                    enabled = t !== tabs.lastOrNull(),
+                                )
+                                ShellMenuItem(
+                                    { Text("Close session", color = ShellColors.Danger) },
+                                    {
+                                        menu = false
+                                        close = t
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-        for (key in storage.extras().filter { it.startsWith("draft.") }) {
-            val d = runCatching { JSONObject(storage.note(key)) }.getOrNull() ?: continue
+        // Drafts change only when a file is edited, not when a session's status ticks, so read them once.
+        val drafts = remember {
+            runCatching { storage.extras().filter { it.startsWith("draft.") } }.getOrDefault(emptyList())
+                .mapNotNull { key -> runCatching { JSONObject(storage.note(key)) }.getOrNull() }
+        }
+        for (d in drafts) {
             val h =
                 hosts.find {
                     it.id == d.optString("host") && it.endpoint == d.optString("endpoint")
@@ -293,11 +316,9 @@ internal fun Sessions(
                 Text("Recover · " + h.label + " / " + d.optString("file"))
             }
         }
-        for (id in files) {
-            val host = hosts.find { it.id == id } ?: continue
-            WorkspaceRow("Files · " + host.label, host.endpoint, ShellIcons.FolderOpen, tint = ShellColors.Amber) {
-                showFile(id)
-            }
+        for (file in files) {
+            WorkspaceRow("Files · " + file.title, file.subtitle.ifEmpty { "Opening folder" }, ShellIcons.FolderOpen,
+                tint = ShellColors.Amber) { showFileTab(file.id) }
         }
         var filter by remember { mutableStateOf("") }
         if (hosts.isNotEmpty())
@@ -319,7 +340,8 @@ internal fun Sessions(
             var name by remember { mutableStateOf("") }
             var list by remember { mutableStateOf("") }
             var kill by remember { mutableStateOf(false) }
-            Panel(h.label, h.endpoint, ShellIcons.Dns, ShellColors.Sky) {
+            Panel(h.label, h.endpoint, if (h.local) ShellIcons.Terminal else ShellIcons.Dns,
+                if (h.local) ShellColors.Online else ShellColors.Sky) {
                 Actions {
                     FilledTonalButton({
                         vm.create(h.id)
@@ -329,7 +351,7 @@ internal fun Sessions(
                         Spacer(Modifier.width(4.dp))
                         Text("New shell")
                     }
-                    if (LocalWorkspace.current.shows(Feature.Tmux)) TextButton({
+                    if (!h.local && LocalWorkspace.current.shows(Feature.Tmux)) TextButton({
                         mux = !mux
                         if (mux)
                             scope.launch {
@@ -394,29 +416,21 @@ internal fun Sessions(
                 }
             }
         }
-        Panel("Terminal preferences", symbol = ShellIcons.Tune) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Auto reconnect",
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Switch(
-                    retry,
-                    { on ->
-                        runCatching { storage.note("retry", if (on) "on" else "off") }
-                            .onSuccess { retry = on }
-                            .onFailure { message = "Could not save your preference." }
-                    },
-                )
-            }
-            HorizontalDivider(color = CardBorder)
-            TextButton(customizeKeys) {
-                Icon(ShellIcons.Keyboard, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Customize shortcut keys")
-            }
-            if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodyMedium)
+        ListGroup(title = "Terminal preferences") {
+            SwitchRow(
+                "Auto reconnect", "Reopen dropped shells when the network returns", retry,
+                { on ->
+                    runCatching { storage.note("retry", if (on) "on" else "off") }
+                        .onSuccess { retry = on }
+                        .onFailure { message = "Could not save your preference." }
+                },
+                icon = ShellIcons.Refresh,
+            )
+            GroupDivider()
+            GroupRow("Customize shortcut keys", "Reorder the terminal bar or add your own", ShellIcons.Keyboard,
+                tint = ShellColors.Sky, onClick = customizeKeys)
+            if (message.isNotBlank()) Text(message, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
+                color = ShellColors.Danger)
         }
     }
     close?.let { t ->

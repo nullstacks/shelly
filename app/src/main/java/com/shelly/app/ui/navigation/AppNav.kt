@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,6 +61,7 @@ import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import com.shelly.app.R
 import com.shelly.app.data.Tunnels
+import com.shelly.app.data.ConnectionBarPosition
 import com.shelly.app.data.Feature
 import com.shelly.app.data.WorkspaceSettings
 import com.shelly.app.ui.components.LocalWorkspace
@@ -85,6 +87,11 @@ import com.shelly.app.ui.sftp.SftpScreen
 import com.shelly.app.ui.sftp.FileSessions
 import com.shelly.app.ui.sftp.Transfers
 import androidx.compose.runtime.key
+import com.shelly.app.ui.terminal.ConnectionHostPicker
+import com.shelly.app.ui.terminal.FilesConnectionBar
+import com.shelly.app.ui.terminal.TerminalChrome
+import com.shelly.app.ui.terminal.WorkspaceDockItem
+import com.shelly.app.ui.terminal.WorkspaceTabType
 import com.shelly.app.ui.terminal.TerminalScreen
 import com.shelly.app.ui.terminal.TerminalViewModel
 import com.shelly.app.ui.theme.ShellColors
@@ -115,13 +122,16 @@ private fun tabFor(route: String?): Tab? = when (route) {
     "monitor" -> Tab.MonitorTab
     "sessions" -> Tab.Sessions
     "connections", FilesRoute -> Tab.Connections
-    "settings", "features", "ai_settings", "terminal_appearance" -> Tab.Settings
+    "settings", "features", "ai_settings", "terminal_appearance", "local_linux" -> Tab.Settings
     else -> null
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
+fun AppNav(
+    onSessionPreview: (Boolean) -> Unit = {},
+    enableBiometric: ((Boolean, String?) -> Unit) -> Unit,
+) {
     val nav = rememberNavController()
     val repo = ServiceLocator.repo
     val context = LocalContext.current
@@ -142,7 +152,9 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     }
     val settings by repo.settings.collectAsStateWithLifecycle()
     val hosts by repo.hosts.collectAsStateWithLifecycle()
-    SaveSessions(tabs,hosts)
+    // Terminal-capable hosts: saved servers plus the opt-in local Alpine environment.
+    val shellHosts = com.shelly.app.ui.local.rememberShellHosts(hosts, settings.workspace.localLinux)
+    SaveSessions(tabs,shellHosts)
     val keys by repo.keys.collectAsStateWithLifecycle()
     val snippets by repo.snippets.collectAsStateWithLifecycle()
     val knownHosts by repo.knownHosts.collectAsStateWithLifecycle()
@@ -150,16 +162,19 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val workspace = settings.workspace
+    LaunchedEffect(workspace.sessionPreviews, tabs) {
+        if (!workspace.sessionPreviews) tabs.forEach { it.clearPreview() }
+    }
     val currentTab = if (route == FilesRoute && filePreview != null) null else
         tabFor(route)?.let { if (workspace.visible(it)) it else Tab.Connections }
     val wide = LocalConfiguration.current.screenWidthDp >= WideBreakpointDp
-    LaunchedEffect(hosts) {
-        files.retain(hosts)
-        val available = hosts.map { it.id }.toSet()
+    LaunchedEffect(shellHosts) {
+        files.retain(shellHosts)
+        val available = shellHosts.map { it.id }.toSet()
         terminal.tabs.value.filter { it.hostId !in available }.forEach { terminal.close(it.id) }
     }
-    val sessionLabels = remember(tabs, hosts) {
-        val byId = hosts.associateBy { it.id }
+    val sessionLabels = remember(tabs, shellHosts) {
+        val byId = shellHosts.associateBy { it.id }
         tabs.mapNotNull { byId[it.hostId]?.label }
     }
     val tunnelNames=Tunnels.jobs.keys.toList()
@@ -217,6 +232,64 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
         } else nav.navigate(FilesRoute) { launchSingleTop = true }
     }
 
+    fun showFileTab(id: String) {
+        if (!files.activate(id)) return
+        if (nav.currentDestination?.route == TerminalRoute &&
+            nav.previousBackStackEntry?.destination?.route == FilesRoute) {
+            nav.popBackStack()
+        } else nav.navigate(FilesRoute) { launchSingleTop = true }
+    }
+
+    fun openNewFiles(hostId: String) {
+        val cwd = if (nav.currentDestination?.route == FilesRoute) {
+            files.active.location?.takeIf { it.hostId == hostId }?.folder.orEmpty()
+        } else {
+            terminal.tabs.value.firstOrNull { it.id == terminal.active.value && it.hostId == hostId }?.cwd.orEmpty()
+        }
+        files.create(hostId, cwd.takeIf { it.startsWith('/') }.orEmpty())?.let(::showFileTab)
+    }
+
+    var closeFilesTab by rememberSaveable { mutableStateOf<String?>(null) }
+    fun requestCloseFiles(id: String) {
+        val browser = files.open[id] ?: return
+        if (browser.preview.value?.saving == true || browser.state.value.cancelable) {
+            Toast.makeText(context, "Wait for the file operation or cancel it first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (browser.hasUnsavedFiles()) closeFilesTab = id else files.close(id)
+    }
+
+    closeFilesTab?.let { id ->
+        AlertDialog(
+            onDismissRequest = { closeFilesTab = null },
+            title = { Text("Close this files tab?") },
+            text = { Text("There are unsaved edits in this tab.") },
+            confirmButton = {
+                TextButton({
+                    closeFilesTab = null
+                    val browser = files.open[id]
+                    if (browser != null && browser.preview.value?.saving != true && !browser.state.value.cancelable) files.close(id)
+                }) { Text("Close tab") }
+            },
+            dismissButton = { TextButton({ closeFilesTab = null }) { Text("Keep open") } },
+        )
+    }
+
+    val fileTabs = files.open.entries.mapNotNull { (id, browser) ->
+        key(id) {
+            val state by browser.state.collectAsStateWithLifecycle()
+            val host = shellHosts.firstOrNull { it.id == state.hostId }
+            host?.let {
+                val folder = state.path.trimEnd('/').substringAfterLast('/').ifBlank {
+                    if (state.path == "/") "/" else "Files"
+                }
+                WorkspaceDockItem(id, it.label + " · " + folder, WorkspaceTabType.Files,
+                    connected = state.path.isNotEmpty(), connecting = state.operation != null,
+                    subtitle = state.path, compactTitle = folder)
+            }
+        }
+    }
+
     var sharePrompt by remember{mutableStateOf(false)}
     LaunchedEffect(Transfers.shared){sharePrompt=Transfers.shared!=null}
     if(sharePrompt) AlertDialog(onDismissRequest={Transfers.shared=null;sharePrompt=false},title={Text("Upload shared file?")},
@@ -265,23 +338,27 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                     hosts, tabs, ::openHost, terminal::close, { editHost(target = it) }, ::openFiles, ::openHosts,
                     onSnippets = { nav.navigate("snippets") }, onHistory = { nav.navigate("history") },
                     onEdit = { editHost(id = it) }, onFavorite = repo::setFavorite,
-                    openFiles = files.open, onCloseFiles = files::close,
+                    openFiles = files.open, onCloseFiles = ::requestCloseFiles, terminalScheme = settings.scheme,
+                    onResumeFiles = ::showFileTab,
+                    localLinux = shellHosts.firstOrNull { it.local },
                 )
             }
             composable(Tab.MonitorTab.route){ if (workspace.visible(Tab.MonitorTab)) Monitor(hosts,{editHost()},if(!assistant.config.enabled)null else {id,text->
                 val c=assistant.forHost(id)
                 if(c.enabled){
-                    assistant.review.value=text
+                    assistant.review.value=com.shelly.app.ui.ai.reviewedOutput(text)
                     assistant.monitorHost=id
                     nav.navigate("assistant")
                 }
             }) }
             composable(Tab.Sessions.route) {
-                Sessions(terminal,hosts,tabs,files.open.keys.toList(),{id,folder,name->
+                Sessions(terminal,shellHosts,tabs,fileTabs,{id,folder,name->
                     openFiles(id)
                     files.active.open(folder)
                     files.active.openPreview(com.shelly.app.ui.sftp.SftpLocation(id,folder),com.shelly.app.data.RemoteFile(name,false))
-                },::openHost,::openFiles,{editHost()},{nav.navigate("shortcut_editor")})
+                },::openHost,::openFiles,{editHost()},{nav.navigate("shortcut_editor")},
+                    terminalScheme = settings.scheme, showTerminalPreviews = workspace.sessionPreviews,
+                    onPreviewProtection = onSessionPreview, showFileTab = ::showFileTab)
             }
             composable("automation") {
                 if (workspace.visible(Tab.Library) && workspace.shows(Feature.Automation))
@@ -306,19 +383,67 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
             composable("recent_activity") { RecentActivityScreen(hosts, ::openHost) { nav.popBackStack() } }
             composable(FilesRoute) {
                 val browser = files.active
-                key(browser) {
-                    SftpScreen(browser, files::select, ::openHost, assistant=assistant, shellHere={loc->
-                        terminal.create(loc.hostId,folder=loc.folder)
-                        terminal.active.value?.let(::openHost)
-                    }, onHosts = ::openHosts,
-                        onMinimize = { select(Tab.Connections) }, onBack = { nav.popBackStack() })
+                val currentShell by terminal.active.collectAsStateWithLifecycle()
+                val shellTabs = tabs.map { tab ->
+                    key(tab) {
+                        val status by tab.status.collectAsStateWithLifecycle()
+                        val label = shellHosts.firstOrNull { it.id == tab.hostId }?.label ?: "Host"
+                        WorkspaceDockItem(tab.id, ("$label " + tab.title).trim(), WorkspaceTabType.Terminal,
+                            connected = status.connected, connecting = status.connecting)
+                    }
                 }
+                var newTab by rememberSaveable { mutableStateOf<WorkspaceTabType?>(null) }
+                newTab?.let { type ->
+                    ConnectionHostPicker(type, shellHosts, onDismiss = { newTab = null }) { host ->
+                        newTab = null
+                        if (type == WorkspaceTabType.Terminal) {
+                            terminal.create(host.id)
+                            terminal.active.value?.takeIf { it != currentShell }?.let(::openHost)
+                        } else openNewFiles(host.id)
+                    }
+                }
+                val bottom = settings.workspace.connectionBarPosition == ConnectionBarPosition.Bottom
+                val inset = LocalDockInset.current
+                TerminalChrome(settings.workspace.connectionBarPosition,
+                    Modifier.fillMaxSize().statusBarsPadding().imePadding().padding(bottom = if (bottom) inset else 0.dp),
+                    connectionBar = {
+                        FilesConnectionBar(shellTabs + fileTabs, files.current?.let { "Files:$it" },
+                            { nav.popBackStack() }, canAdd = hosts.isNotEmpty(),
+                            onSelect = { item ->
+                                if (item.type == WorkspaceTabType.Terminal) openHost(item.id) else files.activate(item.id)
+                            },
+                            close = { requestCloseFiles(it.id) }, onNew = { newTab = it })
+                    },
+                    viewport = {
+                        CompositionLocalProvider(LocalDockInset provides if (bottom) 0.dp else inset) {
+                            key(browser) {
+                                SftpScreen(browser, files::select, ::openHost, assistant = assistant, shellHere = { loc ->
+                                    terminal.create(loc.hostId, folder = loc.folder)
+                                    terminal.active.value?.let(::openHost)
+                                }, embeddedDock = true, onHosts = ::openHosts,
+                                    onMinimize = { select(Tab.Connections) }, onBack = { nav.popBackStack() })
+                            }
+                        }
+                    },
+                    shortcuts = {},
+                )
             }
             composable(Tab.Settings.route) {
                 val ai = assistant.config
                 SettingsScreen(enableBiometric, if (ai.enabled) ai.model.ifBlank { "Choose a model" } else "Off",
                     { nav.navigate("ai_settings") }, { nav.navigate("backup") },
-                    { nav.navigate("features") }, { nav.navigate("background") }) { nav.navigate("terminal_appearance") }
+                    { nav.navigate("features") }, { nav.navigate("background") }, { nav.navigate("local_linux") }) {
+                    nav.navigate("terminal_appearance")
+                }
+            }
+            composable("local_linux") {
+                com.shelly.app.ui.local.LocalLinuxScreen(
+                    onOpen = { openHost(com.shelly.app.data.LocalLinux.HostId) },
+                    closeSessions = {
+                        terminal.tabs.value.filter { it.hostId == com.shelly.app.data.LocalLinux.HostId }
+                            .forEach { terminal.close(it.id) }
+                    },
+                ) { nav.popBackStack() }
             }
             composable("background") {
                 BackgroundScreen(repo, draftIntensity) { nav.popBackStack() }
@@ -335,7 +460,11 @@ fun AppNav(enableBiometric: ((Boolean, String?) -> Unit) -> Unit) {
                 }
             }
             composable("terminal_appearance") { TerminalAppearanceScreen(repo) { nav.popBackStack() } }
-            composable(TerminalRoute) { TerminalScreen(terminal, assistant, { nav.navigate("ai_settings") }, ::openFiles) { nav.popBackStack() } }
+            composable(TerminalRoute) {
+                TerminalScreen(terminal, assistant, { nav.navigate("ai_settings") },
+                    files = fileTabs, resumeFiles = ::showFileTab, newFiles = ::openNewFiles,
+                    onBack = { nav.popBackStack() })
+            }
             composable(HostEditRoute, listOf(
                 navArgument("id") { type = NavType.StringType; defaultValue = "" },
                 navArgument("address") { type = NavType.StringType; defaultValue = "" },
@@ -440,8 +569,8 @@ private fun ShellDock(current: Tab, sessions: Int, wide: Boolean, destinations: 
     }
     Box(insets.then(if (wide) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()), contentAlignment = Alignment.Center) {
         Surface(
-            shape = RoundedCornerShape(36.dp), color = ShellColors.Surface,
-            border = BorderStroke(1.dp, ShellColors.Outline), shadowElevation = 0.dp,
+            shape = RoundedCornerShape(32.dp), color = ShellColors.Surface,
+            border = BorderStroke(1.dp, CardBorder), shadowElevation = if (ShellColors.dark) 0.dp else 3.dp,
         ) {
             val group = Modifier.selectableGroup().padding(4.dp)
             if (wide) {

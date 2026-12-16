@@ -39,11 +39,13 @@ fun wallpaperScheme(dark: Boolean): ColorScheme? {
 }
 
 class ShellPalette(val dark: Boolean, accent: AppAccent, dynamic: ColorScheme? = null) {
-    val Ink = if (dark) Color(0xFF0D0F16) else Color(0xFFF3F4FA)
-    val Surface = if (dark) Color(0xFF191C26) else Color.White
-    val Raised = if (dark) Color(0xFF282C3A) else Color(0xFFE8EAF3)
-    val Outline = if (dark) Color(0xFF393E50) else Color(0xFFD1D5E2)
-    val FieldOutline = if (dark) Color(0xFF778199) else Color(0xFF72788A)
+    // Neutral, low-chroma surfaces: each elevation step is a small, even lift so cards read
+    // as layers without heavy outlines.
+    val Ink = if (dark) Color(0xFF0E1015) else Color(0xFFF4F5F8)
+    val Surface = if (dark) Color(0xFF171A21) else Color.White
+    val Raised = if (dark) Color(0xFF232731) else Color(0xFFECEEF3)
+    val Outline = if (dark) Color(0xFF2C313C) else Color(0xFFE1E4EB)
+    val FieldOutline = if (dark) Color(0xFF6E7689) else Color(0xFF7A8093)
     val Accent = dynamic?.primary ?: if (dark) accent.color else accent.light
     val AccentSurface = if (dark && dynamic == null) accent.container
         else androidx.compose.ui.graphics.lerp(Surface, Accent, if (dark) .17f else .11f)
@@ -53,20 +55,20 @@ class ShellPalette(val dark: Boolean, accent: AppAccent, dynamic: ColorScheme? =
     val Online = if (dark) AppAccent.Mint.color else AppAccent.Mint.light
     val Offline = if (dark) Color(0xFFA5AFC5) else Color(0xFF555E75)
     val Danger = if (dark) Color(0xFFFFA59F) else Color(0xFFA82A30)
-    val TextHi = if (dark) Color(0xFFF6F6FF) else Color(0xFF161828)
-    val TextLo = if (dark) Color(0xFFB4BBCF) else Color(0xFF515870)
+    val TextHi = if (dark) Color(0xFFF2F3F7) else Color(0xFF14161E)
+    val TextLo = if (dark) Color(0xFFA7ADBD) else Color(0xFF5A6072)
 }
 
 private val LocalPalette = staticCompositionLocalOf { ShellPalette(true, AppAccent.Violet) }
 val ShellColors: ShellPalette @Composable get() = LocalPalette.current
 
 /** Horizontal inset for the app's content. */
-val PageGutter = 20.dp
+val PageGutter = 16.dp
 val DetailTopInset = 16.dp
 /** Lists and forms stop growing here so they stay readable on tablets. */
 val ContentMaxWidth = 680.dp
-val CardShape = RoundedCornerShape(20.dp)
-val ControlShape = RoundedCornerShape(16.dp)
+val CardShape = RoundedCornerShape(18.dp)
+val ControlShape = RoundedCornerShape(14.dp)
 val ActionPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
 val Mono = FontFamily.Monospace
 
@@ -90,17 +92,17 @@ private fun ShellPalette.scheme(dynamic: ColorScheme?): ColorScheme {
 }
 
 private val type = Typography(
-    headlineLarge = TextStyle(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp),
-    headlineMedium = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.7).sp),
-    headlineSmall = TextStyle(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp),
-    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .1.sp),
-    titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = .1.sp),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = .2.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = .15.sp),
-    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = .12.sp),
+    headlineLarge = TextStyle(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp),
+    headlineMedium = TextStyle(fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp),
+    headlineSmall = TextStyle(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp),
+    titleLarge = TextStyle(fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.1).sp),
+    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
+    titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = .05.sp),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = .15.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = .1.sp),
+    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = .1.sp),
     labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = .1.sp),
-    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = .4.sp),
+    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = .3.sp),
     labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = .1.sp),
 )
 

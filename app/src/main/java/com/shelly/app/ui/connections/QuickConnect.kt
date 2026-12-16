@@ -43,17 +43,17 @@ internal fun QuickConnect(
     var pasteError by remember(input) { mutableStateOf(false) }
     val message = if (pasteError) "Copy an SSH command or host address first." else error
     Surface(
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), color = ShellColors.Surface,
-        border = BorderStroke(1.dp, accent.copy(alpha = .22f)),
+        shape = CardShape, color = ShellColors.Surface,
+        border = BorderStroke(1.dp, com.shelly.app.ui.components.CardBorder),
     ) {
         Column(
-            Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(ShellColors.Surface, ShellColors.AccentSurface)))
-                .shellContours(accent, ShellColors.Sky).padding(16.dp),
+            Modifier.fillMaxWidth().shellContours(accent, ShellColors.Sky).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(ShellIcons.Bolt, null, Modifier.size(20.dp), tint = accent)
-                Text("Quick connect", style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(ShellIcons.Bolt, null, Modifier.size(18.dp), tint = accent)
+                Text("Quick connect", style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             }
             BasicTextField(
                 value = input, onValueChange = update,
@@ -73,8 +73,8 @@ internal fun QuickConnect(
                         else -> ShellColors.Outline
                     }
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 56.dp).background(ShellColors.Ink, ControlShape)
-                            .border(1.dp, border, ControlShape).padding(start = 14.dp, end = 4.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).background(ShellColors.Ink, ControlShape)
+                            .border(if (focused || message != null) 1.5.dp else 1.dp, border, ControlShape).padding(start = 14.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(ShellIcons.Prompt, null, Modifier.size(24.dp), tint = accent)
@@ -125,7 +125,7 @@ private fun Modifier.shellContours(accent: Color, sky: Color) = drawWithCache {
         }
     }
     val brush = Brush.horizontalGradient(
-        listOf(Color.Transparent, accent.copy(alpha = .42f), sky.copy(alpha = .88f)),
+        listOf(Color.Transparent, accent.copy(alpha = .14f), sky.copy(alpha = .32f)),
         size.width - radius * 2.1f, size.width,
     )
     val stroke = Stroke(width = 1.dp.toPx())

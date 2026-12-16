@@ -2,6 +2,7 @@ package com.shelly.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
@@ -27,13 +28,13 @@ import com.shelly.app.ui.theme.*
 
 @Composable
 fun WorkspaceTitle(title: String, description: String? = null, mark: Boolean = false, horizontalPadding: Dp = PageGutter) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 16.dp)) {
+    // The brand mark lives on Home; repeating it on every tab only adds noise, so [mark] is ignored.
+    Column(Modifier.fillMaxWidth().padding(start = horizontalPadding + 4.dp, end = horizontalPadding, top = 24.dp, bottom = 12.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-            if (mark) BrandMark(size = 34.dp)
         }
         if (description != null) {
             Spacer(Modifier.height(5.dp))
@@ -55,18 +56,40 @@ fun WorkspaceRow(
         onClick, modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
         border = BorderStroke(1.dp, CardBorder),
     ) {
-        Row(
-            Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            IconTile(icon, tint, 40.dp)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
+        WorkspaceRowContent(title, detail, icon, tint)
+    }
+}
+
+/** A navigation row inside a [ListGroup]: it shares the group's surface and only owns its ripple. */
+@Composable
+fun GroupRow(
+    title: String,
+    detail: String?,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    tint: Color = ShellColors.Accent,
+    trailing: String? = null,
+    onClick: () -> Unit,
+) {
+    Box(modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        WorkspaceRowContent(title, detail, icon, tint, trailing)
+    }
+}
+
+@Composable
+private fun WorkspaceRowContent(title: String, detail: String?, icon: ImageVector, tint: Color, trailing: String? = null) {
+    Row(
+        Modifier.heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        IconTile(icon, tint, 36.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+        if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelLarge, color = ShellColors.TextLo, maxLines = 1)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo.copy(alpha = .7f))
     }
 }
 
@@ -101,7 +124,7 @@ fun WorkspaceStart(icon: ImageVector, title: String, description: String, action
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(88.dp), contentAlignment = Alignment.Center) {
                 // Decorative circuit traces lead the eye to the workspace's main action.
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                     val unit = minOf(size.width / 300, 1.dp.toPx())
@@ -117,17 +140,15 @@ fun WorkspaceStart(icon: ImageVector, title: String, description: String, action
                                 }
                             }
                             val tint = if (lane == 0) secondary else accent
-                            drawPath(trace, tint.copy(alpha = .36f), style = Stroke(1.5.dp.toPx()))
-                            drawCircle(tint.copy(alpha = .2f), 7 * unit, end)
-                            drawCircle(tint, 3 * unit, end)
+                            drawPath(trace, tint.copy(alpha = .2f), style = Stroke(1.dp.toPx()))
+                            drawCircle(tint.copy(alpha = .12f), 6 * unit, end)
+                            drawCircle(tint.copy(alpha = .6f), 2.5f * unit, end)
                         }
                     }
                 }
-                Box(Modifier.size(72.dp).background(
-                    Brush.linearGradient(listOf(ShellColors.AccentSurface, ShellColors.Raised)),
-                    RoundedCornerShape(24.dp),
-                ), contentAlignment = Alignment.Center) {
-                    Icon(icon, null, Modifier.size(36.dp), tint = accent)
+                Box(Modifier.size(64.dp).background(ShellColors.AccentSurface, RoundedCornerShape(22.dp)),
+                    contentAlignment = Alignment.Center) {
+                    Icon(icon, null, Modifier.size(30.dp), tint = accent)
                 }
             }
             Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)

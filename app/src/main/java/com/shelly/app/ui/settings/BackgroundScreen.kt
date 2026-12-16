@@ -1,5 +1,7 @@
 package com.shelly.app.ui.settings
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -41,13 +43,12 @@ internal fun BackgroundLink(settings: AppSettings, open: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(54.dp, 42.dp).clip(shape).border(1.dp, CardBorder, shape), contentAlignment = Alignment.Center) {
+        if (settings.background == AppBackground.Default) IconTile(ShellIcons.Wallpaper, ShellColors.Accent, 36.dp)
+        else Box(Modifier.size(36.dp).clip(RoundedCornerShape(32)).border(1.dp, CardBorder, RoundedCornerShape(32))) {
             BackgroundArt(settings.background, 100, Modifier.matchParentSize(), swatch = true)
-            if (settings.background == AppBackground.Default)
-                Icon(ShellIcons.Wallpaper, null, Modifier.size(22.dp), tint = ShellColors.Accent)
         }
         Column(Modifier.weight(1f)) {
-            Text("App background", style = MaterialTheme.typography.titleSmall)
+            Text("App background", style = MaterialTheme.typography.titleMedium)
             Text(settings.background.label, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ShellColors.TextLo)

@@ -4,11 +4,49 @@
 
 Shelly is an Android SSH client for managing servers from a phone or tablet. Keep multiple shells and files open, inspect Linux servers, and run reviewed commands across selected hosts.
 
-**[What changed in 0.15.0](CHANGELOG.md)** · Android 8.0+ · The downloads below are earlier published builds.
+**[What changed in 0.21.0](CHANGELOG.md)** · Android 8.0+
 
-[Download stable 0.5.2](https://github.com/nullstacks/shelly/releases/download/v0.5.2/Shelly-0.5.2-release.apk) · [Try 0.5.3 preview 3](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.3)
+[Download Shelly 0.21.0](https://github.com/nullstacks/shelly/releases/download/v0.21.0/Shelly-0.21.0-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
 
-The optimized preview installs alongside the stable app. Each has its own hosts, keys, and settings. Keep the stable app installed to retain its data.
+## Local Linux on your phone
+
+Turn on **Settings → Local Linux** to run a real Alpine Linux shell on the device, with no server and no root access needed. It's off by default. Shelly downloads the official Alpine 3.25 minirootfs (a few megabytes) only after you enable it, checks its SHA-256 and unpacks it into private app storage. It runs under PRoot.
+
+- **Home → This device** opens a terminal. Use `apk add` to install packages such as `python3`, `git`, `htop` or `openssh-client`.
+- **Files** works on the local system the same way it works over SFTP: browse, preview, edit, upload, download, rename, copy, chmod and delete. **Shell here** opens a terminal in the current folder.
+- Linux runs inside the app sandbox as an unprivileged process. It doesn't have systemd, a kernel of its own, or access to other apps' data. Some `/proc` files are emulated so tools like `htop` still work.
+- **Remove** deletes the whole rootfs and everything you installed into it. Closing a tab ends its Linux processes.
+
+## Terminal and files workspace
+
+- **+ → New terminal / New files tab** from either workspace. Pick a host, then switch between SSH shells and file locations in the same connection strip. Two files tabs can browse different folders on the same host. Switching leaves their current folders, previews and drafts in memory.
+- **Settings → Terminal appearance → Connection bar position** is where you choose **Top** or **Bottom**. The connection strip and collapsed key rail have matching heights. The redundant Files button and Browse files option are gone from the terminal; use **+ → New files tab**.
+- **…** opens a compact four-column tray. Scroll vertically to reach the other keys. Your edited shortcut order and the terminal arrow keys are unchanged. Very short layouts use a scrollable menu to keep output visible.
+- Pinch in or out to resize terminal text. Once you lift your fingers, the current size is saved and reflected in **⋮ → Text size** and **Settings → Terminal appearance**. The +/− text controls start at that size, and opening another terminal keeps it.
+- The upload icon beside the keyboard button opens Android’s document picker. Review the host and destination before approving. Shelly uses SFTP and stores the selected file in a new private `/tmp/shelly-…/` folder rather than replacing a remote file. The progress strip has a cancel button. When it finishes, **Copy remote path** gives you the path without typing into the terminal. Normal SSH uploads reuse the open authenticated session; a transport without an SFTP channel uses the saved host’s authenticated SSH connection.
+- Temporary files are subject to the server’s own cleanup rules. A dropped connection can leave an incomplete temporary file. Shelly does not execute the uploaded file.
+
+| 4 × 4 shortcut tray | Independent files tabs | Upload progress |
+| --- | --- | --- |
+| <img src="docs/workspace/terminal-more-keys.png" width="240" alt="Compact vertically scrolling shortcut grid"> | <img src="docs/workspace/parallel-files-tabs.png" width="240" alt="Independent report and log folders in the files workspace"> | <img src="docs/workspace/terminal-uploading.png" width="240" alt="Progress and cancel for a selected file"> |
+
+## Sessions and Files
+
+- **Sessions** shows up to seven rendered lines from the last visible screen of each open shell. This is a read-only last view, not live output from a hidden shell. Use **Resume** to work in the shell again. Files tabs stay in compact rows below it.
+- Previews are held only in memory while the session is open. They do not capture keystrokes, open a connection, save a transcript, or share output with any model. The last viewed lines themselves can contain sensitive data: turn off **Settings → Terminal appearance → Session previews** when needed. Sessions previews are protected in Android Recents. On Android 8–12, the same protection also blocks screen capture while Sessions previews are enabled and shells are open.
+- **Files** keeps the labeled **Shell here** action to open a shell in the current directory, without the extra toolbar icon. The expanded shortcut tray blends into the selected terminal color; the rounded keys remain distinct.
+
+| Sessions · read-only snapshots | Files · Shell here |
+| --- | --- |
+| <img src="docs/workspace/terminal-session-previews.png" width="240" alt="Two SSH cards with distinct terminal excerpts and a compact Files row"> | <img src="docs/workspace/files-single-shell-action.png" width="240" alt="Files toolbar without a duplicate terminal action"> |
+
+## Try the new assistant
+
+| Choose a mode | Inspect the request | Read a diagnosis |
+| --- | --- | --- |
+| <img src="docs/workspace/assistant-dark.png" width="240" alt="Shelly assistant modes in dark theme"> | <img src="docs/workspace/context-dark.png" width="240" alt="Request preview with history options and a masked test token"> | <img src="docs/workspace/diagnosis-dark.png" width="240" alt="Example diagnostic reply from a test provider"> |
+
+After [setting up a model](#ai-assistant), open **Library → AI Assistant → Try a sample log**. Shelly highlights a possible cause locally. **Focus errors** keeps the relevant lines with their neighbors. **Restore lines** undoes the selection. **Attach** prepares a draft, not a request. Open **Context** to check the destination, instructions and included messages. **Send** contacts the selected model; only that provider determines the actual response. The screenshots use sample data and a mock provider.
 
 ## Arrange terminal shortcuts
 
@@ -95,7 +133,7 @@ In a terminal, choose **Find output** or search the selected text. The counter s
 
 ## Install and connect
 
-1. Download the APK from the [stable release](https://github.com/nullstacks/shelly/releases/latest) or the [AI preview](https://github.com/nullstacks/shelly/releases/tag/v0.5.3-preview.3) and open it on Android.
+1. Download the APK from the [latest release](https://github.com/nullstacks/shelly/releases/latest) and open it on Android.
 2. In **Home**, choose **New host** or paste an SSH command such as `ssh user@server.example -p 22` into **Quick connect**.
 3. Enter your credentials and compare the displayed server fingerprint with one from your server administrator before trusting it.
 
@@ -127,16 +165,22 @@ Stable releases use `com.shelly.app`. The preview uses `com.shelly.app.debug` an
 
 | Provider settings | Library chat | Example reply |
 | --- | --- | --- |
-| <img src="docs/workspace/provider.png" width="240" alt="Base URL, API key, model ID and connection controls"> | <img src="docs/workspace/assistant.png" width="240" alt="Six prompts for working with commands and output"> | <img src="docs/workspace/answer.png" width="240" alt="Example reply with a shell command, copy and bookmark buttons"> |
+| <img src="docs/workspace/provider.png" width="240" alt="Base URL, API key, model ID and connection controls"> | <img src="docs/workspace/assistant.png" width="240" alt="Choose a response mode or open a sample log"> | <img src="docs/workspace/answer.png" width="240" alt="Example reply with a shell command, copy and bookmark buttons"> |
 
-AI is off by default. To set it up in this preview, open **Settings → AI Assistant**.
+AI is off by default and uses your own provider account. To set it up, open **Settings → AI Assistant**.
 
-1. Enable the assistant and enter the base URL for a provider that supports OpenAI Chat Completions. For example, use `https://api.openai.com/v1` or `https://openrouter.ai/api/v1`. Shelly preserves the path prefix and adds `/v1` if omitted. HTTP works only on the Android device’s own loopback address.
+1. Enable the assistant and pick a provider: **OpenAI**, **Anthropic**, **OpenRouter**, **Groq**, **Ollama** or **Custom**. A preset fills in the base URL. Custom accepts any endpoint that supports OpenAI Chat Completions; Shelly preserves the path prefix and adds `/v1` if omitted. HTTP works only on the Android device’s own loopback address. Saved providers, per-host access and memory are under **Advanced**.
 2. Enter a bearer API key if your provider requires one. Tap **Fetch models** to search the result of `GET /v1/models`, or enter a chat model ID directly.
 3. Tap **Test connection** to send a short request to `POST /v1/chat/completions`. Provider charges may apply. If the server does not support streaming, turn off **Stream responses**. Add any custom instructions, then tap **Save**.
 4. Ask a question in **Library → AI Assistant**, or tap the sparkle icon in a terminal. If you select terminal text first, the assistant opens **Review output** with that selection, even when the keyboard closes. Review up to 12,000 characters, remove secrets and tap **Attach**. You can also use **+** to choose selected text or visible output. Only **Send** shares the reviewed text with the provider.
 5. Copy a code block or bookmark it as an encrypted snippet. In a connected terminal, **Insert** shows a confirmation for a single line. Check the active prompt first. Shelly pastes the text without pressing Enter. Multiline scripts are available to copy or save.
 6. To run a single line in one tap, enable **Settings → AI Assistant → Show Run button** and tap **Save**. This is off by default. **Run** sends the command and Enter immediately to the connected terminal, without confirmation. Check the full command, active host and prompt first. Any input already at the prompt may be submitted along with the command. If command history is enabled, these entries are labeled **AI**.
+
+**Ask** is for general questions. **Diagnose** requests evidence, likely cause and a non-destructive next check. **Explain** asks for a plain-language breakdown. **Review** asks about risks and safer alternatives. Follow-up chips only fill the input. Edit or discard them freely.
+
+**Context** shows the outgoing text, model and endpoint. Expand **System instructions** to inspect the prompt, including the selected mode. Choose **None**, **Last only**, or the configured number of recent exchanges. Only completed exchanges are used; older messages are bounded to 8,000 characters each and 24,000 in total. Shortening triggers review. Retrying uses the original mode and a new confirmation, with no more history than before. The prior attachments themselves are excluded from follow-ups; earlier answers can still quote them.
+
+Sensitive patterns such as common tokens, authorization headers and private key blocks are masked locally. This is a best-effort filter: inspect your text manually, including filenames and private addresses. Shelly does not add the on-device clue to the request. The API credential is sent separately to authenticate to the selected endpoint and is never shown in the request preview.
 
 Each terminal session has a separate in-memory conversation. The provider receives your instructions, question, up to six earlier exchanges from that chat, and any output you explicitly attach. Retrying resends that attachment. Follow-ups can include details quoted in prior replies. Shelly never automatically attaches terminal output, SSH credentials or command history. Closing a session clears that chat. **Clear conversations** and disabling AI stop replies and clear all local chats. The provider may retain its own records.
 
@@ -155,13 +199,32 @@ Use JDK 17 and Android SDK Platform 35. Open the project in Android Studio or ru
 | Task | macOS or Linux | Windows PowerShell |
 | --- | --- | --- |
 | Build a debug APK | `./gradlew :app:assembleDebug` | `.\gradlew.bat :app:assembleDebug` |
+| Build this isolated Terminal preview | `./gradlew -PshellyPreview=true -PshellySideBySide=true -PshellyTerminalPreview=true :app:assembleRelease` | `.\gradlew.bat -PshellyPreview=true -PshellySideBySide=true -PshellyTerminalPreview=true :app:assembleRelease` |
+| Build for the existing AI preview channel | `./gradlew -PshellyPreview=true -PshellySideBySide=true -PshellyAiPreview=true :app:assembleRelease` | `.\gradlew.bat -PshellyPreview=true -PshellySideBySide=true -PshellyAiPreview=true :app:assembleRelease` |
 | Build an optimized preview | `./gradlew -PshellyPreview=true :app:assembleRelease` | `.\gradlew.bat -PshellyPreview=true :app:assembleRelease` |
 | Build a release APK | `./gradlew :app:assembleRelease` | `.\gradlew.bat :app:assembleRelease` |
 | Run unit and Compose UI tests | `./gradlew :app:testDebugUnitTest` | `.\gradlew.bat :app:testDebugUnitTest` |
 | Run lint | `./gradlew :app:lintDebug` | `.\gradlew.bat :app:lintDebug` |
 
+The Terminal preview flags create **Shelly Terminal Preview** (`com.shelly.app.terminal.preview`). The AI preview flags retain the earlier `com.shelly.app.ai.preview` package, but Android only permits upgrades signed by the same key as the installed app. For local builds, keep your local preview signing key. Never uninstall an app containing settings or data you still need.
+
 Find the APKs under `app/build/outputs/apk/`. The optimized preview uses R8 and resource shrinking with the debug package name and local debug signing key. Android requires the same signing key to update an installed preview. For a separate installation named **Shelly Preview** (package `com.shelly.app.preview`), add `-PshellySideBySide=true` alongside `-PshellyPreview=true`. Each installation has its own data. For public distribution, build without the preview flag and sign with your Android release key.
 
-For the bundled Mosh executable, licensing, and native bridge build instructions, see [native/README.md](native/README.md).
+### Release signing
+
+`app:assembleRelease` signs the release APK automatically when `keystore.properties` exists in the repository root. Both the properties file and the keystore are git-ignored, so never commit them. Preview builds (`-PshellyPreview=true`) still use the debug signing key.
+
+```properties
+storeFile=shelly-release.jks
+storePassword=<password>
+keyAlias=shelly
+keyPassword=<password>
+```
+
+Without `keystore.properties` the release variant still builds, but the APK is left unsigned.
+
+Back up `shelly-release.jks` and its password somewhere safe: every future update of an installed Shelly build must be signed with the same key, and losing it means shipping under a new application identity.
+
+For the bundled Mosh and PRoot executables, their licences (PRoot is GPL-2.0; its source is linked there), and native bridge build instructions, see [native/README.md](native/README.md).
 
 Shelly uses Jetpack Compose for its UI, JSch for SSH and SFTP, and xterm.js for the terminal. [Bundled font and color scheme notices](app/src/main/assets/terminal/)

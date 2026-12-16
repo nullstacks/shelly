@@ -61,10 +61,13 @@ internal fun HostSelector(hosts: List<Host>, active: Host?, select: (Host) -> Un
         }
 }
 
+/** Compiled once; monitor output is split on every refresh. */
+internal val Whitespace = Regex("\\s+")
+
 internal data class Usage(val name: String, val percent: Int, val detail: String)
 
 internal fun resources(text: String): List<Usage> {
-    val rows = text.lineSequence().map { it.trim().split(Regex("\\s+")) }.toList()
+    val rows = text.lineSequence().map { it.trim().split(Whitespace) }.toList()
     val memory = rows.firstOrNull { it.firstOrNull() == "Mem:" }
     val root = rows.firstOrNull { it.lastOrNull() == "/" && it.size >= 6 }
     return buildList {

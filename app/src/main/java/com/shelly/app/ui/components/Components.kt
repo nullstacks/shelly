@@ -41,7 +41,7 @@ import com.shelly.app.ui.theme.*
 /** Reserved at the end of scrolling content, never around the viewport. */
 val LocalDockInset = compositionLocalOf { 0.dp }
 
-val CardBorder: Color @Composable get() = ShellColors.Outline.copy(alpha = .62f)
+val CardBorder: Color @Composable get() = ShellColors.Outline.copy(alpha = if (ShellColors.dark) .9f else .75f)
 
 // region Status & identity
 
@@ -165,11 +165,13 @@ fun ScreenScaffold(
     }
 }
 
+/** A quiet overline that groups content without competing with it. */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, topPadding: Dp = 20.dp, bottomPadding: Dp = 8.dp) {
     Text(
-        text, modifier.padding(top = topPadding, bottom = bottomPadding).semantics { heading() }, color = ShellColors.TextHi,
-        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        text, modifier.padding(start = 4.dp, top = topPadding + 4.dp, bottom = bottomPadding).semantics { heading() },
+        color = ShellColors.TextLo, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -179,6 +181,23 @@ fun SurfaceCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.
         Column(content = content)
     }
 }
+
+/**
+ * Related rows share one surface, separated by inset hairlines, instead of each row
+ * carrying its own card and border.
+ */
+@Composable
+fun ListGroup(modifier: Modifier = Modifier, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth()) {
+        if (title != null) SectionLabel(title, topPadding = 12.dp)
+        SurfaceCard(content = content)
+    }
+}
+
+/** Hairline between rows of a [ListGroup], aligned with the row text rather than the icon. */
+@Composable
+fun GroupDivider(startInset: Dp = 64.dp) =
+    HorizontalDivider(Modifier.padding(start = startInset), thickness = 1.dp, color = CardBorder)
 
 // endregion
 
@@ -312,9 +331,9 @@ fun SwitchRow(
             .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
             .heightIn(min = 64.dp).padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (icon != null) Icon(icon, null, Modifier.size(22.dp), tint = if (enabled) ShellColors.Accent else ShellColors.Offline)
+        if (icon != null) IconTile(icon, if (enabled) ShellColors.Accent else ShellColors.Offline, 36.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = if (enabled) ShellColors.TextHi else ShellColors.TextLo)
             if (subtitle != null) Text(subtitle, color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
@@ -346,8 +365,8 @@ fun EmptyState(
         modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(72.dp).background(ShellColors.AccentSurface, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(32.dp), tint = ShellColors.Accent)
+        Box(Modifier.size(64.dp).background(ShellColors.AccentSurface, RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(30.dp), tint = ShellColors.Accent)
         }
         Spacer(Modifier.height(20.dp))
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)

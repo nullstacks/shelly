@@ -1,9 +1,9 @@
 package com.shelly.app.ui.connections
 
-import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -33,7 +33,6 @@ import com.shelly.app.ui.sftp.SftpViewModel
 import com.shelly.app.ui.terminal.TerminalStatus
 import com.shelly.app.ui.terminal.TerminalTab
 import com.shelly.app.ui.theme.*
-import kotlinx.coroutines.delay
 
 @Composable
 fun ConnectionsScreen(
@@ -50,6 +49,9 @@ fun ConnectionsScreen(
     onFavorite: (String, Boolean) -> Unit,
     openFiles: Map<String, SftpViewModel> = emptyMap(),
     onCloseFiles: (String) -> Unit = {},
+    terminalScheme: String = "Midnight",
+    onResumeFiles: (String) -> Unit = { host -> onFiles(host) },
+    localLinux: Host? = null,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf(false) }
@@ -59,7 +61,7 @@ fun ConnectionsScreen(
     val query = input.trim()
     val target = remember(query) { parseSshTarget(query) }
     val matches = remember(hosts, query) { matchingHosts(hosts, query, target) }
-    val byId = remember(hosts) { hosts.associateBy(Host::id) }
+    val byId = remember(hosts, localLinux) { (hosts + listOfNotNull(localLinux)).associateBy(Host::id) }
     val available = remember(hosts, tabs) {
         val open = tabs.mapTo(hashSetOf()) { it.hostId }
         hosts.filterNot { it.id in open }
@@ -154,6 +156,14 @@ fun ConnectionsScreen(
                         if (workspace.shows(Feature.HomeHistory)) Shortcut("History", ShellIcons.History, ShellColors.Online, onHistory)
                     }
                 }
+                if (localLinux != null && tabs.none { it.hostId == localLinux.id }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        SectionLabel("This device", topPadding = 10.dp, bottomPadding = 0.dp)
+                    }
+                    item(key = "local-linux") {
+                        LocalLinuxCard(localLinux, { openMatch(localLinux.id) }) { onFiles(localLinux.id) }
+                    }
+                }
                 if (tabs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     SectionLabel("Open sessions", topPadding = 10.dp, bottomPadding = 0.dp)
                 }
@@ -161,7 +171,7 @@ fun ConnectionsScreen(
                     val status by tab.status.collectAsStateWithLifecycle()
                     byId[tab.hostId]?.let { host ->
                         val row=host.copy(id=tab.id,label=(host.label+" "+tab.title).trim())
-                        SessionCard(row, status, { onConnect(tab.id) }, { onFiles(tab.hostId) }, { closing = row })
+                        SessionCard(row, status, terminalScheme, { onConnect(tab.id) }, { onFiles(tab.hostId) }, { closing = row })
                     }
                 }
                 if (openFiles.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -169,9 +179,9 @@ fun ConnectionsScreen(
                 }
                 items(openFiles.keys.toList(), key = { "files-$it" }) { id ->
                     val browser = openFiles[id]
-                    val host = byId[id]
+                    val host = browser?.hostId?.let(byId::get)
                     if (browser != null && host != null) {
-                        FileSessionCard(host, browser, { onFiles(id) }, { onCloseFiles(id) })
+                        FileSessionCard(host, browser, { onResumeFiles(id) }, { onCloseFiles(id) })
                     }
                 }
                 if (hosts.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -210,9 +220,9 @@ private fun FileSessionCard(host: Host, browser: SftpViewModel, resume: () -> Un
     var confirm by remember { mutableStateOf(false) }
     Surface(resume, Modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
         border = BorderStroke(1.dp, CardBorder)) {
-        Row(Modifier.heightIn(min = 68.dp).padding(start = 12.dp, end = 4.dp),
+        Row(Modifier.heightIn(min = 56.dp).padding(start = 10.dp, end = 3.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            IconTile(if (preview != null) ShellIcons.Description else ShellIcons.FolderOpen, ShellColors.Amber, 38.dp)
+            IconTile(if (preview != null) ShellIcons.Description else ShellIcons.FolderOpen, ShellColors.Amber, 34.dp)
             Column(Modifier.weight(1f)) {
                 Text(preview?.file?.name ?: host.label, style = MaterialTheme.typography.titleSmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -221,7 +231,7 @@ private fun FileSessionCard(host: Host, browser: SftpViewModel, resume: () -> Un
                     dirty -> host.label + " · Unsaved edits"
                     preview != null -> host.label + " · " + state.path
                     else -> state.operation ?: state.path.ifEmpty { "Open folder" }
-                }, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                }.let { "SFTP · " + it }, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (dirty) ShellColors.Amber else ShellColors.TextLo)
             }
             IconButton({ if (dirty) confirm = true else close() }, enabled = !busy) {
@@ -254,17 +264,22 @@ internal fun matchingHosts(hosts: List<Host>, query: String, target: SshTarget?)
 
 @Composable
 private fun ConnectionHeading(onNew: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 4.dp, top = 20.dp, bottom = 8.dp)) {
         val compact = maxWidth < 302.dp * LocalDensity.current.fontScale
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BrandMark(size = 36.dp)
-            Spacer(Modifier.width(10.dp))
+            BrandMark(size = 34.dp)
+            Spacer(Modifier.width(12.dp))
             Text("Shelly", Modifier.weight(1f).semantics { heading() },
                 style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
+            // Secondary weight: the empty state and quick connect own the primary action.
             if (compact) {
-                FilledIconButton(onNew) { Icon(ShellIcons.Add, "New host") }
+                FilledTonalIconButton(onNew) { Icon(ShellIcons.Add, "New host") }
             } else {
-                PrimaryAction("New host", ShellIcons.Add, onNew)
+                FilledTonalButton(onNew, shape = CircleShape, contentPadding = ActionPadding) {
+                    Icon(ShellIcons.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("New host")
+                }
             }
         }
     }
@@ -274,14 +289,14 @@ private fun ConnectionHeading(onNew: () -> Unit) {
 private fun RowScope.Shortcut(label: String, icon: ImageVector, color: Color, action: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Column(
-        Modifier.weight(1f).pressFeedback(interaction).clip(ControlShape)
-            .clickable(interactionSource = interaction, indication = ripple(), onClick = action).padding(vertical = 8.dp),
+        Modifier.weight(1f).pressFeedback(interaction).clip(CardShape)
+            .background(ShellColors.Surface).border(1.dp, CardBorder, CardShape)
+            .clickable(interactionSource = interaction, indication = ripple(), onClick = action).padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(52.dp).background(color.copy(alpha = .13f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(25.dp), tint = color)
-        }
-        Text(label, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextHi, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        IconTile(icon, color, 40.dp)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = ShellColors.TextHi,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -323,52 +338,57 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
 }
 
 @Composable
-private fun SessionCard(host: Host, status: TerminalStatus, onOpen: () -> Unit, onFiles: () -> Unit, onClose: () -> Unit) {
-    Surface(
-        onOpen, Modifier.fillMaxWidth(), shape = CardShape,
-        color = ShellColors.Surface, border = BorderStroke(1.dp, if (status.connected) ShellColors.Online.copy(alpha = .32f) else CardBorder),
-    ) {
-        Row(
-            Modifier.background(androidx.compose.ui.graphics.Brush.horizontalGradient(
-                listOf(ShellColors.Online.copy(alpha = if (status.connected) .08f else 0f), Color.Transparent)
-            )).padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconTile(ShellIcons.Terminal, if (status.connected) ShellColors.Online else ShellColors.Accent, 44.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(host.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+private fun SessionCard(host: Host, status: TerminalStatus, scheme: String, onOpen: () -> Unit, onFiles: () -> Unit, onClose: () -> Unit) {
+    // One row, one surface: the state reads from the tinted icon and the status line, not a nested box.
+    val tint = when {
+        status.connected -> ShellColors.Online
+        status.connecting -> ShellColors.Amber
+        else -> ShellColors.Offline
+    }
+    val state = when {
+        status.connected -> "Connected"
+        status.connecting -> "Connecting…"
+        else -> "Disconnected"
+    }
+    Surface(onOpen, Modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
+        border = BorderStroke(1.dp, if (status.connected) tint.copy(alpha = .35f) else CardBorder)) {
+        Row(Modifier.heightIn(min = 72.dp).padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box {
+                IconTile(ShellIcons.Terminal, if (status.connected) tint else ShellColors.Accent, 40.dp)
+                if (status.connected) StatusBadge(Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(host.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = ShellColors.TextHi, style = MaterialTheme.typography.titleMedium)
                 Text(host.endpoint, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ShellColors.TextLo,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StatusDot(status.connected)
-                    val now by produceState(SystemClock.elapsedRealtime(), status.connectedAt) {
-                        while (status.connectedAt > 0) {
-                            delay(15_000)
-                            value = SystemClock.elapsedRealtime()
-                        }
-                    }
-                    Text(when {
-                        status.connected -> "Connected · ${uptime(now - status.connectedAt)}"
-                        status.connecting -> "Connecting"
-                        else -> "Disconnected"
-                    }, color = if (status.connected) ShellColors.Online else ShellColors.TextLo,
-                        style = MaterialTheme.typography.labelMedium)
+                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TagChip(if (host.local) "Local" else "SSH")
+                    Text(state, color = tint, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
             IconButton(onFiles) { Icon(ShellIcons.FolderOpen, "Browse files on ${host.label}", tint = ShellColors.TextLo) }
-            IconButton(onClose) { Icon(ShellIcons.Close, "Close session for ${host.label}") }
+            IconButton(onClose) { Icon(ShellIcons.Close, "Close session for ${host.label}", tint = ShellColors.TextLo) }
         }
     }
 }
-
-private fun uptime(millis: Long): String {
-    val minutes = (millis / 60_000).coerceAtLeast(0)
-    return when {
-        minutes < 1 -> "just now"
-        minutes < 60 -> "$minutes min"
-        minutes < 24 * 60 -> "${minutes / 60} h ${minutes % 60} min"
-        else -> "${minutes / (24 * 60)} d ${minutes / 60 % 24} h"
+@Composable
+private fun LocalLinuxCard(host: Host, onOpen: () -> Unit, onFiles: () -> Unit) {
+    Surface(onOpen, Modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
+        border = BorderStroke(1.dp, CardBorder)) {
+        Row(Modifier.heightIn(min = 72.dp).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconTile(ShellIcons.Terminal, ShellColors.Online, 40.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(host.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Local shell · no server needed", color = ShellColors.TextLo,
+                    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            TagChip("Local")
+            IconButton(onFiles) { Icon(ShellIcons.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
+        }
     }
 }
 

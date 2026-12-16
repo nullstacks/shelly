@@ -25,6 +25,7 @@ object ShellIcons {
 
     val Add by outline("plus", "M5 12h14M12 5v14")
     val Analytics by outline("chart-no-axes-combined", "M12 16v5M16 14v7M20 10v11M0 0m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15M4 18v3M8 14v7")
+    val ArrowBack by outline("arrow-left", "M12 19l-7-7 7-7M5 12h14")
     val ArrowUpward by outline("arrow-up", "M0 0m5 12 7-7 7 7M12 19V5")
     val AttachFile by outline("paperclip", "M13.234 20.252 21 12.3M0 0m16 6-8.414 8.586a2 2 0 0 0 0 2.828 2 2 0 0 0 2.828 0l8.414-8.586a4 4 0 0 0 0-5.656 4 4 0 0 0-5.656 0l-8.415 8.585a6 6 0 1 0 8.486 8.486")
     val AudioFile by outline("file-audio", "M17.5 22h.5a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3M14 2v4a2 2 0 0 0 2 2h4M2 19a2 2 0 1 1 4 0v1a2 2 0 1 1-4 0v-4a6 6 0 0 1 12 0v4a2 2 0 1 1-4 0v-1a2 2 0 1 1 4 0")

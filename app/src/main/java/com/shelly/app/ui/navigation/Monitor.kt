@@ -28,7 +28,7 @@ internal fun counters(raw: String): Map<String, Pair<Long, Long>> {
             section = line
             continue
         }
-        val f = line.trim().split(Regex("\\s+"))
+        val f = line.trim().split(Whitespace)
         runCatching {
             when (section) {
                 "· CPU counters" -> {

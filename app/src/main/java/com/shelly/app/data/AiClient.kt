@@ -21,6 +21,7 @@ import okhttp3.Response
 import okio.ByteString.Companion.encodeUtf8
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONException
 
 internal data class AiConfig(
     val enabled: Boolean = false,
@@ -103,14 +104,33 @@ internal class AiClient(
                     "length", "content_filter" -> throw AiError("The provider cut the reply short. Try a different question.")
                 }
                 val part = choice.optJSONObject("delta") ?: choice.optJSONObject("message") ?: return
-                val text = part.opt("content") as? String ?: return
-                length += text.length
-                if (length > 128_000) throw AiError("Response too long. Ask for a shorter answer.")
-                if (text.isNotEmpty()) emit(text)
+                fun sendText(text: String) {
+                    length += text.length
+                    if (length > 128_000) throw AiError("Response too long. Ask for a shorter answer.")
+                    if (text.isNotEmpty()) emit(text)
+                }
+                // Some compatible providers deliver text in parts. Do not display reasoning,
+                // tool requests or remote content as an assistant answer.
+                when (val content = part.opt("content")) {
+                    is String -> sendText(content)
+                    is JSONArray -> for (index in 0 until content.length()) {
+                        val block = content.optJSONObject(index) ?: continue
+                        if (block.optString("type") !in setOf("text", "output_text")) continue
+                        (block.opt("text") as? String)?.let(::sendText)
+                    }
+                }
             }
             val source = response.body!!.source()
             if (response.header("Content-Type").orEmpty().startsWith("text/event-stream", true) ||
                 source.rangeEquals(0, "data:".encodeUtf8())) {
+                val pending = StringBuilder()
+                fun flushEvent() {
+                    if (pending.isEmpty()) return
+                    val event = try { JSONObject(pending.toString()) }
+                    catch (_: JSONException) { throw AiError("Incomplete provider event. Retry or turn off streaming.") }
+                    pending.clear()
+                    readChoice(event)
+                }
                 while (!source.exhausted()) {
                     val line = try {
                         source.readUtf8LineStrict(1_048_576)
@@ -118,14 +138,26 @@ internal class AiClient(
                         if (source.buffer.size > 1_048_576) throw AiError("Provider event is too large.")
                         source.readUtf8() // Some providers omit the final newline.
                     }
+                    if (line.isEmpty()) { flushEvent(); continue }
                     if (!line.startsWith("data:")) continue
                     val data = line.substring(5).trim()
                     if (data == "[DONE]") {
+                        flushEvent()
                         finished = true
                         break
                     }
-                    if (data.isNotEmpty()) readChoice(JSONObject(data))
+                    // Accept multi-line data fields and servers with no empty event separators.
+                    if (data.isNotEmpty()) {
+                        if (pending.isNotEmpty()) pending.append('\n')
+                        pending.append(data)
+                        if (pending.length > 1_048_576) throw AiError("Provider event is too large.")
+                        if (data.endsWith('}')) {
+                            val event = try { JSONObject(pending.toString()) } catch (_: JSONException) { null }
+                            if (event != null) { pending.clear(); readChoice(event) }
+                        }
+                    }
                 }
+                flushEvent()
                 if (!finished) throw AiError("The stream ended early. Retry or turn off streaming.")
             } else readChoice(json(response))
             if (length == 0) throw AiError("No text returned. Check your model or turn off streaming.")
@@ -149,6 +181,8 @@ internal class AiClient(
                         if (!it.isSuccessful) throw AiError(when (it.code) {
                             401, 403 -> "Access denied. Check your API key and model permissions."
                             404 -> "Endpoint or model not found. Check the base URL and model ID."
+                            413 -> "Request too large. Choose less history in Context or shorten the attached text."
+                            502, 503, 504 -> "The provider is temporarily unavailable. Try again later."
                             429 -> "Rate limit or quota reached. Check your account or try again later."
                             in 300..399 -> "Redirect blocked. Enter the provider’s final API URL."
                             else -> "Provider returned HTTP " + it.code + ". Check model support and settings."

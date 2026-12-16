@@ -9,7 +9,7 @@ data class AppSettings(
     val strictHostKeys: Boolean = true,
     val keepAwake: Boolean = true,
     val haptics: Boolean = false,
-    val fontSize: Float = 14f,
+    val fontSize: Float = DefaultTerminalFont,
     val scheme: String = "Midnight",
     val fontId: String = "system",
     /** Keep open shells alive with a foreground service while Shelly is in the background. */
@@ -68,6 +68,11 @@ interface ShellRepository {
         hostId: String, folder: String, path: String, source: () -> InputStream, confirm: ConfirmHost,
         progress: TransferProgress = TransferProgress.None,
     ): Result<RemoteDirectory>
+    /** Send a single, explicitly chosen document without touching an existing remote file. */
+    suspend fun uploadTemporary(
+        plan: TemporaryUploadPlan, source: () -> InputStream, confirm: ConfirmHost,
+        progress: TransferProgress = TransferProgress.None,
+    ): String = error("Temporary uploads are unavailable for this connection.")
     suspend fun download(
         hostId: String, path: String, destination: () -> OutputStream, confirm: ConfirmHost,
         progress: TransferProgress = TransferProgress.None,

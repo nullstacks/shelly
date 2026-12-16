@@ -78,10 +78,11 @@ internal enum class ModifiedWindow(val title: String, val chip: String, val mill
 internal fun SftpScreen(
     vm: SftpViewModel, onSelect: (String) -> Unit, onTerminal: (String) -> Unit,
     assistant:com.shelly.app.ui.ai.AssistantViewModel?=null,
-    shellHere:(SftpLocation)->Unit={}, onHosts: () -> Unit, onMinimize: () -> Unit, onBack: () -> Unit,
+    shellHere:(SftpLocation)->Unit={}, embeddedDock: Boolean = false, onHosts: () -> Unit, onMinimize: () -> Unit, onBack: () -> Unit,
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
-    val hosts by vm.hosts.collectAsStateWithLifecycle()
+    val localEnabled = com.shelly.app.di.ServiceLocator.repo.settings.collectAsStateWithLifecycle().value.workspace.localLinux
+    val hosts = com.shelly.app.ui.local.rememberShellHosts(vm.hosts.collectAsStateWithLifecycle().value, localEnabled)
     val preview by vm.preview.collectAsStateWithLifecycle()
     var hostMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -215,16 +216,13 @@ internal fun SftpScreen(
         },
         navigationIcon = {
             if (searching) IconButton({ closeSearch() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close search") }
-            else WorkspaceBack(onBack)
+            else if (!embeddedDock) WorkspaceBack(onBack)
         },
         actions = {
             if (s.hostId != null) {
                 if (searching) {
                     FileViewOptions(order, { order = it }, showHidden, { showHidden = it }, window, { window = it }, enabled = !busy)
                 } else {
-                    IconButton({ s.hostId?.let(onTerminal) }) {
-                        Icon(ShellIcons.Terminal, "Switch to terminal", tint = ShellColors.Accent)
-                    }
                     IconButton({ searching = true }, enabled = location != null) { Icon(ShellIcons.Search, "Search this folder") }
                     FileViewOptions(order, { order = it }, showHidden, { showHidden = it }, window, { window = it },
                         enabled = !busy && location != null)
@@ -662,14 +660,14 @@ private fun FileViewOptions(
 
 private fun countLabel(count: Int, noun: String) = "$count $noun" + if (count == 1) "" else "s"
 
-private fun ContentResolver.documentName(uri: Uri): String {
+internal fun ContentResolver.documentName(uri: Uri): String {
     val name = query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
         if (it.moveToFirst()) it.getString(0) else null
     }
     return checkNotNull(name) { "Could not read the selected file name." }
 }
 
-private fun ContentResolver.documentSize(uri: Uri): Long? =
+internal fun ContentResolver.documentSize(uri: Uri): Long? =
     runCatching {
         query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
             if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null

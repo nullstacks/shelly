@@ -10,6 +10,8 @@ enum class Feature {
     Tmux, Containers,
 }
 
+enum class ConnectionBarPosition { Top, Bottom }
+
 data class WorkspaceSettings(
     val hidden: Set<Feature> = emptySet(),
     val refreshSeconds: Int = 5,
@@ -20,6 +22,10 @@ data class WorkspaceSettings(
     val timeoutSeconds: Int = 30,
     val tunnelType: String = "Local",
     val confirmTunnel: Boolean = false,
+    val sessionPreviews: Boolean = true,
+    val connectionBarPosition: ConnectionBarPosition = ConnectionBarPosition.Top,
+    /** Opt-in: show the on-device Alpine Linux terminal. */
+    val localLinux: Boolean = false,
 ) {
     fun shows(feature: Feature) = feature !in hidden
 
@@ -36,6 +42,9 @@ data class WorkspaceSettings(
         .put("timeoutSeconds", timeoutSeconds)
         .put("tunnelType", tunnelType)
         .put("confirmTunnel", confirmTunnel)
+        .put("sessionPreviews", sessionPreviews)
+        .put("connectionBar", connectionBarPosition.name)
+        .put("localLinux", localLinux)
 
     companion object {
         val intervals = listOf(5, 15, 30)
@@ -57,6 +66,11 @@ data class WorkspaceSettings(
                 timeoutSeconds = json.optInt("timeoutSeconds").takeIf { it in timeouts } ?: 30,
                 tunnelType = json.optString("tunnelType").takeIf { it in tunnelTypes } ?: "Local",
                 confirmTunnel = json.optBoolean("confirmTunnel"),
+                sessionPreviews = json.optBoolean("sessionPreviews", true),
+                connectionBarPosition = ConnectionBarPosition.entries.firstOrNull {
+                    it.name == json.optString("connectionBar")
+                } ?: ConnectionBarPosition.Top,
+                localLinux = json.optBoolean("localLinux"),
             )
         }
     }

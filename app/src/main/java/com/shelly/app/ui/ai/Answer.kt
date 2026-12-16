@@ -54,12 +54,13 @@ internal fun answerBlocks(answer: String): List<AnswerBlock> = buildList {
     flush(language == null)
 }
 
+private val bullet = Regex("""^[-*] """)
 private val inline = Regex("""`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*""")
 private fun prose(text: String, accent: Color) = buildAnnotatedString {
     text.lines().forEachIndexed { index, raw ->
         if (index > 0) append('\n')
         val heading = raw.startsWith("#")
-        val line = if (heading) raw.trimStart('#', ' ') else raw.replaceFirst(Regex("""^[-*] """), "• ")
+        val line = if (heading) raw.trimStart('#', ' ') else raw.replaceFirst(bullet, "• ")
         withStyle(SpanStyle(fontWeight = if (heading) FontWeight.Bold else null)) {
             var start = 0
             inline.findAll(line).forEach { token ->

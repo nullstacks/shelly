@@ -150,4 +150,23 @@ class AiClientTest {
             assertFalse(canInsert("pwd" + unsafe))
         }
     }
+
+    @Test fun textPartsAndMultilineStreamsIgnoreProviderActions() = runBlocking {
+        MockWebServer().use { server ->
+            val config = AiConfig(true, server.url("/").toString(), "local")
+            val input = listOf(AiMessage("user", "Explain"))
+            val chunks = """[{"type":"text","text":"First "},{"type":"tool_call","text":"not displayed"},{"type":"reasoning","text":"hidden"},{"type":"output_text","text":"part."}]"""
+            server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":$chunks}}]}"""))
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
+                .setChunkedBody("data: {\"choices\":[\ndata: {\"delta\":{\"content\":$chunks}}]}\n\ndata: [DONE]", 7))
+            repeat(2) {
+                assertEquals("First part.", client.chat(config, "", input).toList().joinToString(""))
+            }
+            server.enqueue(MockResponse().setResponseCode(413).setBody("secret provider message"))
+            val error = runCatching { client.chat(config, "", input).toList() }.exceptionOrNull()!!
+            assertTrue(aiErrorMessage(error).contains("Context"))
+            assertFalse(aiErrorMessage(error).contains("secret"))
+            assertEquals(3, server.requestCount)
+        }
+    }
 }

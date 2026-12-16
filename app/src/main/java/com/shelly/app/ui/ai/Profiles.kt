@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.shelly.app.ui.components.*
+import com.shelly.app.ui.theme.*
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.shelly.app.data.*
@@ -12,13 +16,6 @@ import com.shelly.app.ui.navigation.*
 import com.shelly.app.ui.sftp.*
 import kotlinx.coroutines.*
 import org.json.*
-
-private val sensitive =
-    Regex(
-        """(?is)-----BEGIN [^\n]*PRIVATE KEY-----.*?(?:-----END [^\n]*PRIVATE KEY-----|\z)|(?:bearer\s+|(?:token|api[_-]?key|password|secret)\s*[:=]\s*)[^\s,;]+|sk-[\w-]{10,}|[a-z][a-z0-9+.-]*://[^/\s:]+:[^/\s]+@"""
-    )
-
-internal fun masked(text: String) = sensitive.replace(text, "[redacted]")
 
 internal data class Provider(val name: String, val config: AiConfig)
 
@@ -63,122 +60,141 @@ internal fun token(s: LocalShellStore, p: Provider): String {
 
 internal fun aiPolicy(host: String) = runCatching { storage.note("policy.$host") }.getOrDefault("")
 
+/** Saved provider profiles: load one into the form, or store the current provider under a name. */
 @Composable
-internal fun Profiles(vm: AssistantViewModel, load: (AiConfig, String) -> Unit) {
-    var expand by remember { mutableStateOf(false) }
+internal fun ProvidersSheet(vm: AssistantViewModel, load: (AiConfig, String) -> Unit, close: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
-    var saved by remember {
-        mutableStateOf(runCatching { providers(storage) }.getOrDefault(emptyList()))
+    var saved by remember { mutableStateOf(runCatching { providers(storage) }.getOrDefault(emptyList())) }
+    AiSheet("Saved providers", "Switch between providers and models without retyping keys.", close) {
+        if (saved.isEmpty()) Text("No saved providers yet.", color = ShellColors.TextLo,
+            style = MaterialTheme.typography.bodyMedium)
+        else ListGroup {
+            saved.forEachIndexed { index, p ->
+                if (index > 0) GroupDivider(startInset = 16.dp)
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(p.name, style = MaterialTheme.typography.titleMedium)
+                        Text(p.config.model + " · " + p.config.endpoint.substringAfter("://").substringBefore('/'),
+                            color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                    TextButton({ load(p.config.copy(showRun = vm.config.showRun), token(storage, p)); close() }) {
+                        Text("Use")
+                    }
+                    IconButton({
+                        saved = saved - p
+                        storage.note("profiles", profileList(saved))
+                        storage.note("token." + p.name, "")
+                        vm.clearAll()
+                    }) { Icon(ShellIcons.DeleteOutline, "Delete ${p.name}", tint = ShellColors.TextLo) }
+                }
+            }
+        }
+        SectionLabel("Save the current provider")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ShellTextField(name, { name = it.take(32) }, "Profile name", Modifier.weight(1f))
+            FilledTonalButton({
+                runCatching {
+                    val p = Provider(name.trim(), vm.config)
+                    val list = saved.filterNot { it.name == p.name } + p
+                    val key = storage.aiKey(p.config.endpoint)
+                    storage.note("token.${p.name}", if (key.isBlank()) "" else
+                        JSONObject().put("url", p.config.endpoint).put("key", key).toString())
+                    storage.note("profiles", profileList(list))
+                    saved = list
+                    name = ""
+                    vm.clearAll()
+                }.onFailure { error = "Unable to store this profile" }
+            }, enabled = vm.config.enabled && vm.config.model.isNotBlank() && name.isNotBlank()) { Text("Save") }
+        }
+        Text(if (vm.config.model.isBlank()) "Save the provider settings first." else "Saves ${vm.config.model} with its key.",
+            color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
+        if (error.isNotEmpty()) Text(error, color = ShellColors.Danger)
     }
-    TextButton({ expand = !expand }) { Text("Providers & privacy") }
-    if (expand)
-        Panel(
-            "Provider profiles",
-            "Save current settings first. Load a profile, then tap Save to use it as the default.",
-        ) {
-            OutlinedTextField(
-                name,
-                { name = it.take(32) },
-                singleLine = true,
-                label = { Text("Profile name") },
-            )
-            TextButton(
-                {
-                    runCatching {
-                            val p = Provider(name, vm.config)
-                            val list = saved.filterNot { it.name == name } + p
-                            val key = storage.aiKey(p.config.endpoint)
-                            storage.note(
-                                "token.$name",
-                                if (key.isBlank()) ""
-                                else
-                                    JSONObject()
-                                        .put("url", p.config.endpoint)
-                                        .put("key", key)
-                                        .toString(),
-                            )
-                            storage.note("profiles", profileList(list))
-                            saved = list
-                            name = ""
+}
+
+/** Which provider each host uses, and whether AI may see that host's output at all. */
+@Composable
+internal fun HostAccessSheet(vm: AssistantViewModel, close: () -> Unit) {
+    val names = remember { listOf("Default") + runCatching { providers(storage) }.getOrDefault(emptyList()).map { it.name } }
+    val hosts by com.shelly.app.di.ServiceLocator.repo.hosts.collectAsState()
+    AiSheet("Per-host access", "Pick a provider for each host, or keep AI away from production machines.", close) {
+        if (hosts.isEmpty()) Text("Add a host to set its access.", color = ShellColors.TextLo)
+        else ListGroup {
+            hosts.forEachIndexed { index, h ->
+                if (index > 0) GroupDivider(startInset = 16.dp)
+                var provider by remember(h.id) { mutableStateOf(storage.note("provider." + h.id).ifEmpty { "Default" }) }
+                var policy by remember(h.id) { mutableStateOf(aiPolicy(h.id).ifEmpty { "Allow" }) }
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(h.label, style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChoiceMenu(provider, names, ShellIcons.Route, "Provider") {
+                            provider = it
+                            storage.note("provider." + h.id, if (it == "Default") "" else it)
                             vm.clearAll()
                         }
-                        .onFailure { error = "Unable to store this profile" }
-                },
-                enabled = vm.config.enabled && vm.config.model.isNotBlank() && name.isNotBlank(),
-            ) {
-                Text("Store current provider")
-            }
-            for (p in saved) Actions {
-                TextButton({
-                    load(p.config.copy(showRun = vm.config.showRun), token(storage, p))
-                }) {
-                    Text("Load " + p.name)
-                }
-                TextButton({
-                    saved = saved - p
-                    storage.note("profiles", profileList(saved))
-                    storage.note("token." + p.name, "")
-                    vm.clearAll()
-                }) {
-                    Text("Delete")
-                }
-            }
-            if (error.isNotEmpty()) Text(error)
-            val hosts by com.shelly.app.di.ServiceLocator.repo.hosts.collectAsState()
-            for (h in hosts) {
-                Text(h.label)
-                var selected by remember(h.id) { mutableStateOf(storage.note("provider." + h.id)) }
-                Actions {
-                    for (id in listOf("") + saved.map { it.name }) FilterChip(
-                        selected == id,
-                        {
-                            selected = id
-                            storage.note("provider." + h.id, id)
+                        ChoiceMenu(policy, listOf("Allow", "Review only", "Off"), ShellIcons.GppGood, "AI access") {
+                            policy = it
+                            storage.note("policy." + h.id, if (it == "Allow") "" else it)
                             vm.clearAll()
-                        },
-                        { Text(id.ifEmpty { "Default" }) },
-                    )
-                }
-                var policy by remember(h.id) { mutableStateOf(aiPolicy(h.id)) }
-                Actions {
-                    for (id in listOf("", "Review only", "Off")) FilterChip(
-                        policy == id,
-                        {
-                            policy = id
-                            storage.note("policy." + h.id, id)
-                            vm.clearAll()
-                        },
-                        { Text(id.ifEmpty { "Allow" }) },
-                    )
+                        }
+                    }
                 }
             }
-            var n by remember { mutableStateOf(storage.note("context").toIntOrNull() ?: 6) }
-            Text("Earlier exchanges · $n")
-            Slider(
-                n.toFloat(),
-                { n = it.toInt() },
-                valueRange = 0f..6f,
-                steps = 5,
-                onValueChangeFinished = {
-                    storage.note("context", n.toString())
-                    vm.clearAll()
-                },
-            )
-            var ttl by remember { mutableStateOf(storage.note("expiry")) }
-            Text("Clear idle conversations")
-            Actions {
-                for (v in listOf("", "15", "60")) FilterChip(
-                    ttl == v,
-                    {
+        }
+    }
+}
+
+/** How much earlier chat goes with each request, and when idle chats are cleared. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MemorySheet(vm: AssistantViewModel, close: () -> Unit) {
+    var n by remember { mutableStateOf(storage.note("context").toIntOrNull() ?: 6) }
+    var ttl by remember { mutableStateOf(storage.note("expiry")) }
+    AiSheet("Memory", "Less history means smaller, cheaper and more private requests.", close) {
+        SurfaceCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Earlier exchanges sent", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text(if (n == 0) "None" else "$n", color = ShellColors.Accent, style = MaterialTheme.typography.titleMedium)
+                }
+                Slider(n.toFloat(), { n = it.toInt() }, valueRange = 0f..6f, steps = 5,
+                    onValueChangeFinished = { storage.note("context", n.toString()); vm.clearAll() })
+            }
+        }
+        SurfaceCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Clear idle chats", style = MaterialTheme.typography.titleMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (v in listOf("", "15", "60")) FilterChip(ttl == v, {
                         ttl = v
                         storage.note("expiry", v)
                         vm.clearAll()
-                    },
-                    { Text(if (v == "") "On close" else "$v min") },
-                )
+                    }, { Text(if (v == "") "When closed" else "After $v min") })
+                }
             }
         }
+        Text("Changing these clears current chats. Chats are never written to disk.",
+            color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AiSheet(title: String, description: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ShellColors.Ink) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding()
+            .padding(start = PageGutter, end = PageGutter, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.headlineSmall)
+                Text(description, color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
+            }
+            content()
+        }
+    }
 }
 
 internal data class Hunk(val index: Int, val before: String?, val after: String?)

@@ -28,9 +28,12 @@ data class Host(
     val keepAliveSec: Int = 30,
     val agentForwarding: Boolean = false,
     val favorite: Boolean = false,
+    /** The on-device Alpine environment, not a remote server. Never persisted. */
+    val local: Boolean = false,
 ) {
     val endpoint: String
         get() {
+            if (local) return "alpine · this device"
             val endpointAddress = if (':' in address && !address.startsWith('[')) "[$address]" else address
             return "$username@$endpointAddress:$port"
         }

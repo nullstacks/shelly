@@ -1,11 +1,14 @@
 package com.shelly.app.ui.terminal
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -15,10 +18,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,10 +43,8 @@ import com.shelly.app.ui.theme.Mono
 import com.shelly.app.ui.theme.ShellColors
 
 internal val TerminalControlHeight = 48.dp
-/** Same limits as Settings → Terminal appearance. */
-internal const val MinTerminalFont = 10f
-internal const val MaxTerminalFont = 22f
-
+private val ShortcutKeyMinHeight = 40.dp
+private val ShortcutRowGap = 2.dp
 @Composable
 internal fun TerminalActions(
     connected: Boolean,
@@ -49,7 +57,6 @@ internal fun TerminalActions(
     onFind: () -> Unit,
     onLast: () -> Unit,
     onSelect: () -> Unit,
-    onFiles: () -> Unit,
     onSnippets: () -> Unit,
     hasHistory: Boolean,
     onHistory: () -> Unit,
@@ -59,7 +66,7 @@ internal fun TerminalActions(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }) { Icon(ShellIcons.MoreVert, "Terminal actions") }
+        DockIcon(ShellIcons.MoreVert, "Terminal actions", { expanded = true })
         ShellMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             Row(
                 Modifier.padding(start = 12.dp, end = 4.dp).heightIn(min = 48.dp),
@@ -79,7 +86,7 @@ internal fun TerminalActions(
                 }
                 Text(
                     fontSize.toInt().toString(),
-                    Modifier.widthIn(min = 22.dp),
+                    Modifier.widthIn(min = 22.dp).testTag("terminal-menu-text-size"),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono),
                 )
@@ -122,14 +129,6 @@ internal fun TerminalActions(
                 onClick = {
                     expanded = false
                     onPaste()
-                },
-            )
-            ShellMenuItem(
-                text = { Text("Browse files") },
-                leadingIcon = { Icon(ShellIcons.FolderOpen, null) },
-                onClick = {
-                    expanded = false
-                    onFiles()
                 },
             )
             if (hasSnippets) {
@@ -187,6 +186,7 @@ internal fun TerminalActions(
     }
 }
 
+
 @Composable
 internal fun TerminalKeyBar(
     selected: String,
@@ -195,75 +195,240 @@ internal fun TerminalKeyBar(
     layout: ShortcutLayout,
     customize: () -> Unit,
     enabled: (Shortcut) -> Boolean,
+    onUpload: (() -> Unit)? = null,
+    uploadAvailable: Boolean = true,
+    terminalBackground: androidx.compose.ui.graphics.Color = ShellColors.Ink,
     onKey: (Shortcut) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val quick = layout.inArea(KeyArea.Bar)
-    val extra = layout.inArea(KeyArea.Menu)
-    val width =
-        (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 32)
-            .coerceIn(184, 352)
-            .dp
-    val columns =
-        (width.value / (if (extra.any { it.kind != KeyKind.BuiltIn }) 104 else 76))
-            .toInt()
-            .coerceIn(1, 4)
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val quick = remember(layout) { layout.inArea(KeyArea.Bar) }
+    val extra = remember(layout) { layout.inArea(KeyArea.Menu) }
     fun armed(k: Shortcut) = k.kind == KeyKind.BuiltIn && k.value == selected
-    HorizontalDivider(color = CardBorder)
-    Row(
-        Modifier.fillMaxWidth()
-            .heightIn(min = TerminalControlHeight)
-            .background(ShellColors.Surface),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box {
-            IconButton({ expanded = true }) {
-                if (selected.isNotEmpty() && quick.none(::armed)) {
-                    Text(
-                        selected,
-                        Modifier.semantics { contentDescription = "More keys, $selected armed" },
-                        color = ShellColors.Accent,
+    BackHandler(enabled = expanded && !imeVisible) { expanded = false }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val inline = maxHeight >= 115.dp
+        Column(
+            Modifier.fillMaxWidth().background(terminalBackground).padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            if (expanded && inline) {
+                Box(Modifier.weight(1f, fill = false).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    MoreKeysTray(
+                        extra,
+                        armed = ::armed,
+                        enabled = enabled,
+                        customize = { expanded = false; customize() },
+                        onKey = { k ->
+                            // Keep the tray open for repeated navigation and multi-key shortcuts.
+                            // An action with its own review UI should release the tray first.
+                            if (k.kind == KeyKind.Snippet) expanded = false
+                            onKey(k)
+                        },
                     )
-                } else Icon(ShellIcons.MoreHoriz, "More keys", tint = ShellColors.TextLo)
+                }
             }
-            DropdownMenu(
-                expanded,
-                { expanded = false },
-                modifier = Modifier.width(width),
-                shape = com.shelly.app.ui.theme.CardShape,
-                containerColor = ShellColors.Surface,
-                properties = androidx.compose.ui.window.PopupProperties(focusable = false),
-                border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder),
-            ) {
-                ShellMenuItem(
-                    { Text("Customize shortcut keys") },
-                    {
-                        expanded = false
-                        customize()
-                    },
-                    leadingIcon = { Icon(ShellIcons.Tune, null) },
-                )
-                if (extra.isNotEmpty()) HorizontalDivider(color = CardBorder)
-                extra.chunked(columns).forEach { keys ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-                        keys.forEach { k ->
-                            TerminalKey(k, armed(k), Modifier.weight(1f), enabled(k)) {
-                                expanded = false
-                                onKey(k)
+            ShortcutRail(
+                quick,
+                first = {
+                    Box {
+                        if (selected.isNotEmpty() && quick.none(::armed)) {
+                        IconButton({ expanded = !expanded }, Modifier.size(44.dp)) {
+                            Box(Modifier.size(34.dp).clip(TerminalKeyShape).background(ShellColors.AccentSurface),
+                                contentAlignment = Alignment.Center) {
+                                Text(selected, Modifier.semantics { contentDescription = "More keys, $selected armed" },
+                                    color = ShellColors.Accent, style = MaterialTheme.typography.labelSmall)
                             }
                         }
-                        repeat(columns - keys.size) { Spacer(Modifier.weight(1f)) }
+                    } else DockIcon(ShellIcons.MoreHoriz, "More keys", { expanded = !expanded },
+                        tint = if (expanded) ShellColors.Accent else ShellColors.TextLo,
+                        highlighted = expanded, modifier = Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" })
+                        if (expanded && !inline) {
+                            val width = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 28)
+                                .coerceIn(200, 340).dp
+                            DropdownMenu(
+                                expanded = true, onDismissRequest = { expanded = false },
+                                modifier = Modifier.width(width).heightIn(max = 234.dp),
+                                shape = TerminalTrayShape, border = BorderStroke(1.dp, CardBorder),
+                                containerColor = ShellColors.Surface,
+                                properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+                            ) {
+                                ShellMenuItem({ Text("Customize shortcut keys") }, {
+                                    expanded = false
+                                    customize()
+                                }, leadingIcon = { Icon(ShellIcons.Tune, null) })
+                                for (row in shortcutRows(extra, 4)) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        for ((key, span) in row) {
+                                            TerminalKey(key, armed(key), Modifier.weight(span.toFloat()), enabled(key)) {
+                                                expanded = false
+                                                onKey(key)
+                                            }
+                                        }
+                                        val used = row.sumOf { it.second }
+                                        if (used < 4) Spacer(Modifier.weight((4 - used).toFloat()))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                last = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onUpload != null) DockIcon(ShellIcons.FileUpload, "Upload file to server",
+                            onUpload, tint = ShellColors.Online, enabled = uploadAvailable)
+                        DockIcon(keyboardIcon(imeVisible), keyboardLabel(imeVisible), onKeyboard,
+                            tint = ShellColors.Accent, highlighted = imeVisible)
+                    }
+                },
+            ) { k ->
+                TerminalKey(k, armed(k), Modifier.width(railWidth(k)), enabled(k)) { onKey(k) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreKeysTray(
+    keys: List<Shortcut>,
+    armed: (Shortcut) -> Boolean,
+    enabled: (Shortcut) -> Boolean,
+    customize: () -> Unit,
+    onKey: (Shortcut) -> Unit,
+) {
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val scroll = rememberLazyListState()
+    val thumb = ShellColors.TextLo.copy(alpha = .54f)
+    Surface(
+        Modifier.widthIn(max = 284.dp).fillMaxWidth().heightIn(max = 228.dp).testTag("more-keys-tray"),
+        shape = TerminalTrayShape, color = ShellColors.Surface, border = BorderStroke(1.dp, CardBorder),
+    ) {
+        BoxWithConstraints(Modifier.padding(start = 8.dp, end = 5.dp, top = 2.dp, bottom = 5.dp)) {
+            val columns = ((maxWidth.value - 5) / (58f * fontScale.coerceAtLeast(1f))).toInt().coerceIn(1, 4)
+            val rows = remember(keys, columns) { shortcutRows(keys, columns) }
+            Column {
+                Row(Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(TerminalKeyShape)
+                    .clickable(role = Role.Button, onClick = customize).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(ShellIcons.Tune, null, Modifier.size(17.dp), tint = ShellColors.Accent)
+                    Text("Customize shortcut keys", Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge, color = ShellColors.TextHi)
+                }
+                if (rows.isEmpty()) {
+                    Text("No extra keys. Add them in Customize.", Modifier.padding(8.dp),
+                        style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+                } else {
+                    LazyColumn(
+                        Modifier.fillMaxWidth().heightIn(max = ShortcutKeyMinHeight * 4 + ShortcutRowGap * 3).testTag("extra-shortcut-scroll")
+                            .drawWithContent {
+                                drawContent()
+                                val info = scroll.layoutInfo
+                                if ((scroll.canScrollBackward || scroll.canScrollForward) && info.totalItemsCount > 0) {
+                                    val row = info.visibleItemsInfo.firstOrNull()
+                                    val rowSize = (row?.size ?: 0).coerceAtLeast(1)
+                                    val pitch = rowSize + ShortcutRowGap.toPx()
+                                    val total = pitch * info.totalItemsCount - ShortcutRowGap.toPx()
+                                    val thumbHeight = (size.height * size.height / total).coerceAtLeast(9.dp.toPx())
+                                        .coerceAtMost(size.height)
+                                    val progress = ((scroll.firstVisibleItemIndex * pitch +
+                                        scroll.firstVisibleItemScrollOffset) / (total - size.height).coerceAtLeast(1f))
+                                        .coerceIn(0f, 1f)
+                                    drawRoundRect(
+                                        thumb, Offset(size.width - 2.dp.toPx(), (size.height - thumbHeight) * progress),
+                                        Size(2.dp.toPx(), thumbHeight), CornerRadius(1.dp.toPx()))
+                                }
+                            },
+                        state = scroll,
+                        contentPadding = PaddingValues(end = 5.dp),
+                        verticalArrangement = Arrangement.spacedBy(ShortcutRowGap),
+                    ) {
+                        items(rows, key = { row -> row.first().first.id }) { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                for ((k, span) in row) {
+                                    TerminalKey(k, armed(k), Modifier.weight(span.toFloat()), enabled(k)) { onKey(k) }
+                                }
+                                val used = row.sumOf { it.second }
+                                if (used < columns) Spacer(Modifier.weight((columns - used).toFloat()))
+                            }
+                        }
                     }
                 }
             }
         }
-        LazyRow(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            items(quick, key = { it.id }) { k ->
-                TerminalKey(k, armed(k), enabled = enabled(k)) { onKey(k) }
-            }
+    }
+}
+
+internal fun shortcutRows(keys: List<Shortcut>, columns: Int): List<List<Pair<Shortcut, Int>>> {
+    val count = columns.coerceIn(1, 4)
+    val rows = mutableListOf<List<Pair<Shortcut, Int>>>()
+    val row = mutableListOf<Pair<Shortcut, Int>>()
+    var remaining = count
+    for (key in keys) {
+        val length = key.label.length + if (key.symbol != KeySymbol.None) 2 else 0
+        val span = ((length + 4) / 6 + if (length >= 7) 1 else 0).coerceIn(1, count)
+        if (span > remaining) {
+            rows.add(row.toList())
+            row.clear()
+            remaining = count
         }
-        IconButton(onKeyboard) {
-            Icon(keyboardIcon(imeVisible), keyboardLabel(imeVisible), tint = ShellColors.Accent)
+        row += key to span
+        remaining -= span
+    }
+    if (row.isNotEmpty()) rows += row.toList()
+    return rows
+}
+
+@Composable
+private fun railWidth(k: Shortcut): Dp {
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    if (k.kind == KeyKind.BuiltIn && fontScale <= 1.2f) return 38.dp
+    val icon = if (k.symbol == KeySymbol.None) 0 else 16
+    return (k.label.length * 8 * fontScale + 12 + icon).coerceIn(38f, 146f).dp
+}
+
+@Composable
+private fun ShortcutRail(
+    keys: List<Shortcut>,
+    first: @Composable () -> Unit,
+    last: @Composable () -> Unit,
+    content: @Composable (Shortcut) -> Unit,
+) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        color = ShellColors.Surface, shape = TerminalTrayShape, border = BorderStroke(1.dp, CardBorder),
+    ) {
+        Row(Modifier.fillMaxWidth().heightIn(min = TerminalControlHeight).padding(horizontal = 1.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            first()
+            LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                contentPadding = PaddingValues(horizontal = 1.dp)) {
+                items(keys, key = { it.id }) { content(it) }
+            }
+            last()
+        }
+    }
+}
+
+@Composable
+internal fun ShortcutPreview(layout: ShortcutLayout, modifier: Modifier = Modifier) {
+    Box(modifier) {
+        ShortcutRail(
+            layout.inArea(KeyArea.Bar),
+            first = {
+                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    Icon(ShellIcons.MoreHoriz, "More keys preview", Modifier.size(18.dp), tint = ShellColors.TextLo)
+                }
+            },
+            last = {
+                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    Icon(ShellIcons.Keyboard, null, Modifier.size(18.dp), tint = ShellColors.Accent)
+                }
+            },
+        ) { key ->
+            Box(Modifier.width(railWidth(key)).heightIn(min = TerminalControlHeight),
+                contentAlignment = Alignment.Center) { KeyFace(key, modifier = Modifier.fillMaxWidth()) }
         }
     }
 }
@@ -287,7 +452,7 @@ internal fun KeySymbol.image() =
     }
 
 @Composable
-internal fun KeyFace(k: Shortcut, selected: Boolean = false, enabled: Boolean = true) {
+internal fun KeyFace(k: Shortcut, modifier: Modifier = Modifier, selected: Boolean = false, enabled: Boolean = true) {
     val custom = k.kind != KeyKind.BuiltIn
     val accent = k.accent.tint()
     val tint =
@@ -304,10 +469,10 @@ internal fun KeyFace(k: Shortcut, selected: Boolean = false, enabled: Boolean = 
             else -> ShellColors.Raised
         }
     Row(
-        Modifier.widthIn(min = 40.dp, max = 180.dp)
-            .clip(ControlShape)
+        modifier.widthIn(min = 34.dp, max = 168.dp).heightIn(min = 32.dp)
+            .clip(TerminalKeyShape)
             .background(fill)
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .padding(horizontal = if (custom) 5.dp else 3.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
     ) {
@@ -322,7 +487,7 @@ internal fun KeyFace(k: Shortcut, selected: Boolean = false, enabled: Boolean = 
                     else -> null
                 }
         if (rotation != null)
-            Icon(ShellIcons.ArrowUpward, null, Modifier.size(18.dp).rotate(rotation), tint)
+            Icon(ShellIcons.ArrowUpward, null, Modifier.size(17.dp).rotate(rotation), tint)
         else {
             k.symbol.image()?.let { Icon(it, null, Modifier.size(16.dp), tint) }
             Text(
@@ -330,7 +495,7 @@ internal fun KeyFace(k: Shortcut, selected: Boolean = false, enabled: Boolean = 
                 color = tint,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono),
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                maxLines = if (custom) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -358,19 +523,19 @@ private fun TerminalKey(
         }
     val action =
         if (k.kind == KeyKind.BuiltIn && (label == "Ctrl" || label == "Alt")) {
-            Modifier.toggleable(selected, role = Role.Switch, onValueChange = { onClick() })
+            Modifier.toggleable(selected, enabled = enabled, role = Role.Switch, onValueChange = { onClick() })
         } else {
             Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         }
     Box(
         modifier
-            .sizeIn(minWidth = 48.dp, minHeight = TerminalControlHeight)
+            .sizeIn(minWidth = 38.dp, minHeight = ShortcutKeyMinHeight)
             .then(action)
             .semantics { contentDescription = description }
-            .padding(horizontal = 2.dp, vertical = 5.dp),
+            .padding(vertical = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
-        KeyFace(k, selected, enabled)
+        KeyFace(k, Modifier.fillMaxWidth(), selected, enabled)
     }
 }
 

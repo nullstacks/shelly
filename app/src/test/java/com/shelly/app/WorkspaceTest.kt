@@ -15,6 +15,7 @@ import org.junit.Assert.assertTrue
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.shelly.app.data.Host
@@ -24,6 +25,10 @@ import com.shelly.app.di.ServiceLocator
 import com.shelly.app.ui.connections.ConnectionsScreen
 import com.shelly.app.ui.navigation.AppNav
 import com.shelly.app.ui.navigation.Tab
+import androidx.compose.ui.unit.dp
+import com.shelly.app.ui.terminal.TerminalChrome
+import com.shelly.app.ui.terminal.TerminalBridge
+import com.shelly.app.ui.terminal.TerminalKeyBar
 import com.shelly.app.ui.terminal.TerminalStatus
 import com.shelly.app.ui.terminal.AssistantSheet
 import com.shelly.app.ui.terminal.TerminalTab
@@ -48,11 +53,11 @@ class WorkspaceTest {
         ServiceLocator::class.java.getDeclaredField("repo").apply { isAccessible = true }.set(null, null)
     }
 
-    private fun launchApp() {
+    private fun launchApp(onSessionPreview: (Boolean) -> Unit = {}) {
         ServiceLocator.initialize(compose.activity)
         compose.setContent {
             val settings by ServiceLocator.repo.settings.collectAsState()
-            ShellyTheme(settings.accent, settings.appearance) { AppNav {} }
+            ShellyTheme(settings.accent, settings.appearance) { AppNav(onSessionPreview) {} }
         }
     }
 
@@ -745,7 +750,8 @@ class WorkspaceTest {
         filesFixture()
         launchApp()
         compose.onNodeWithText("Dev box").performClick()
-        compose.onNodeWithContentDescription("New terminal tab").performClick()
+        compose.onNodeWithContentDescription("Open new tab").performClick()
+        compose.onNodeWithText("New terminal").performClick()
         // The active tab and the picker share the host label. Only the picker lists the endpoint.
         compose.onNode(hasText("Dev box") and hasText("root@dev.test:22")).performClick()
         compose.onNodeWithText("Dev box #2").assertExists()
@@ -1047,12 +1053,12 @@ class WorkspaceTest {
         assertTrue(end.bottom < compose.onRoot().getUnclippedBoundsInRoot().bottom)
         capture("file-bottom")
         compose.onNodeWithContentDescription("Switch to terminal").performClick()
-        compose.onNodeWithContentDescription("Switch to files").performClick()
+        compose.onNode(hasContentDescription("Files tab, Dev box", substring = true)).performClick()
         compose.onNodeWithText(last).assertIsDisplayed()
         compose.onNodeWithContentDescription("Edit file").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("unsaved draft")
         compose.onNodeWithContentDescription("Switch to terminal").performClick()
-        compose.onNodeWithContentDescription("Switch to files").performClick()
+        compose.onNode(hasContentDescription("Files tab, Dev box", substring = true)).performClick()
         compose.onNodeWithText("unsaved draft").assertExists()
         compose.onNodeWithContentDescription("File actions").performClick()
         compose.onNodeWithText("Minimize to Connections").performClick()
@@ -1215,7 +1221,8 @@ class WorkspaceTest {
             }
         }
         compose.onNodeWithText("Review output").assertIsDisplayed()
-        compose.onNodeWithText("Token: private", substring = true).performTextReplacement("Build failed on line 42.")
+        compose.onNodeWithText("Token: private", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("[redacted]", substring = true).performTextReplacement("Build failed on line 42.")
         compose.runOnIdle { expanded = true }
         compose.onNodeWithText("Build failed on line 42.").assertIsDisplayed()
         capture("selection-review")
@@ -1250,6 +1257,610 @@ class WorkspaceTest {
         assertEquals(null, sheet.outputReview.value)
     }
 
+
+    @Test fun assistantReviewUsesExactlyTheSelectedContext() {
+        MockWebServer().use { server ->
+            val store = LocalShellStore(compose.activity)
+            store.saveSettings(store.settings().copy(appearance = "Dark", accent = "Mint"))
+            store.saveAi(AiConfig(true, server.url("/v1").toString(), "local-model"), null)
+            launchApp()
+            compose.onNodeWithText("Library").performClick()
+            compose.onNodeWithText("AI Assistant").performClick()
+            capture("assistant-dark")
+            compose.onNodeWithText("Try a sample log").performScrollTo().performClick()
+            compose.onNodeWithText("On-device clue").assertIsDisplayed()
+            compose.onNodeWithText("example-only", substring = true).assertDoesNotExist()
+            capture("sample-dark")
+            compose.onNodeWithText("Cancel").performClick()
+            compose.onNodeWithText("Ask").assertIsDisplayed()
+            assertEquals(0, server.requestCount)
+            compose.onNodeWithText("Diagnose").performClick()
+            compose.onNodeWithText("Use this question").assertIsDisplayed()
+            compose.onNode(hasSetTextAction()).performTextInput("Why did my backup fail?\nNo space left on device\nTOKEN=dummy-private-data")
+            compose.onNodeWithContentDescription("Send question").performClick()
+            compose.onNodeWithText("Request preview").assertIsDisplayed()
+            compose.onNodeWithText("dummy-private-data", substring = true).assertDoesNotExist()
+            compose.onNodeWithText("[redacted]", substring = true).assertExists()
+            assertEquals(0, server.requestCount)
+            capture("context-dark")
+            compose.onNodeWithText("System instructions").performClick()
+            compose.onNodeWithText("Likely cause", substring = true).assertExists()
+            compose.onNodeWithText("System instructions").performClick()
+            val answer = "## Evidence\nThe backup reported **No space left on device**.\n\n" +
+                "## Likely cause\nThe destination may be full. It could also be out of file entries (inodes).\n\n" +
+                "## Next check\nCompare free space and inode usage for the backup folder. Neither check changes files."
+            server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":${JSONObject.quote(answer)}}}]}"""))
+            compose.onNodeWithText("Send").performClick()
+            awaitText("Rule it out")
+            val payload = JSONObject(server.takeRequest().body.readUtf8())
+            val messages = payload.getJSONArray("messages")
+            assertEquals(2, messages.length())
+            assertTrue(messages.getJSONObject(0).getString("content").contains("Mode: Diagnose"))
+            assertFalse(payload.toString().contains("dummy-private-data"))
+            assertEquals("Why did my backup fail?\nNo space left on device\n[redacted]", messages.getJSONObject(1).getString("content"))
+            capture("diagnosis-dark")
+            compose.onNodeWithText("Rule it out").performScrollTo().performClick()
+            assertEquals(1, server.requestCount)
+            compose.onNodeWithText("Context").performClick()
+            compose.onNodeWithText("Earlier question").assertExists()
+            compose.onNodeWithText("None").performClick()
+            compose.onNodeWithText("Earlier question").assertDoesNotExist()
+            compose.onNodeWithText("Earlier reply").assertDoesNotExist()
+            compose.onNodeWithText("Edit").performClick()
+            compose.onNode(hasSetTextAction()).performTextReplacement("What does an inode represent?")
+            compose.onNodeWithText("Diagnose").performClick()
+            compose.onNodeWithText("Explain").performClick()
+            server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"A file record."}}]}"""))
+            compose.onNodeWithContentDescription("Send question").performClick()
+            awaitText("A file record.")
+            val next = JSONObject(server.takeRequest().body.readUtf8()).getJSONArray("messages")
+            assertEquals(2, next.length())
+            assertTrue(next.getJSONObject(0).getString("content").contains("Mode: Explain"))
+            assertEquals("What does an inode represent?", next.getJSONObject(1).getString("content"))
+            assertFalse(next.toString().contains("backup"))
+        }
+    }
+
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun assistantNarrowOutputReviewAndUndoAreLocal() {
+        val requests = mutableListOf<List<AiMessage>>()
+        val terminalLog = listOf("scheduled job", "TOKEN=example-private", "preparing archive", "copying report",
+            "ERROR: no space left", "stopping copy", "job finished", "normal system activity").joinToString("\n")
+        val chat = Conversation(CoroutineScope(Dispatchers.Main.immediate),
+            provider = AiConfig(true, "https://example.test/v1", "sample-model")) { messages, receive ->
+            requests += messages; receive("Reviewed.")
+        }
+        compose.setContent {
+            ShellyTheme("Violet", "Light") {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize(),
+                    color = com.shelly.app.ui.theme.ShellColors.Ink) {
+                    Chat(chat, "Demo", { _, callback -> callback(terminalLog) })
+                }
+            }
+        }
+        compose.onNodeWithText("Review").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Attach terminal output").performClick()
+        compose.onNodeWithText("Visible output").performClick()
+        compose.onNodeWithText("example-private", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Focus errors").assertIsDisplayed()
+        capture("focus-narrow")
+        compose.onNodeWithText("Focus errors").performClick()
+        compose.onNodeWithText("scheduled job", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Restore lines").performClick()
+        compose.onNodeWithText("scheduled job", substring = true).assertExists()
+        compose.onNodeWithText("Focus errors").performClick()
+        compose.onNodeWithText("Attach").performClick()
+        assertTrue(requests.isEmpty())
+        compose.onNode(hasSetTextAction()).performTextReplacement("Check for side effects")
+        compose.onNodeWithText("Context").performClick()
+        compose.onNodeWithText("Send").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertEquals(1, requests.size)
+        assertTrue(requests.single().first().text.contains("Mode: Review"))
+        val body = requests.single().last().text
+        assertTrue(body.contains("ERROR: no space left"))
+        assertFalse(body.contains("example-private") || body.contains("scheduled job"))
+    }
+
+
+    @Test fun terminalAppearanceSavesPositionAcrossReloadsWithoutChangingPalette() {
+        val store = LocalShellStore(compose.activity)
+        store.saveSettings(AppSettings(scheme = "Paper", workspace = WorkspaceSettings(
+            hidden = setOf(Feature.TerminalFiles), connectionBarPosition = ConnectionBarPosition.Bottom)))
+        launchApp()
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNode(hasText("Terminal appearance") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("Connection bar position").assertIsDisplayed()
+        compose.onNodeWithText("Bottom").assertIsSelected()
+        capture("terminal-placement-settings")
+        compose.onNodeWithText("Top").performClick().assertIsSelected()
+        val saved = LocalShellStore(compose.activity).settings()
+        assertEquals(ConnectionBarPosition.Top, saved.workspace.connectionBarPosition)
+        assertEquals("Paper", saved.scheme)
+        assertFalse(saved.workspace.shows(Feature.TerminalFiles))
+        val invalid = JSONObject("""{"connectionBar":"left"}""")
+        assertEquals(ConnectionBarPosition.Top, WorkspaceSettings.decode(invalid).connectionBarPosition)
+        assertEquals(ConnectionBarPosition.Top, WorkspaceSettings.decode(JSONObject()).connectionBarPosition)
+    }
+
+    @Test fun savedBarPlacementDoesNotReplaceWebViewOrTransport() {
+        val store = LocalShellStore(compose.activity)
+        val host = Host("demo", "Demo server", "demo.example", favorite = true)
+        store.saveHosts(listOf(host))
+        store.saveSettings(AppSettings(appearance = "Dark", accent = "Mint", backgroundSessions = false))
+        ServiceLocator.initialize(compose.activity)
+        val original = ServiceLocator.repo
+        val opens = java.util.concurrent.atomic.AtomicInteger()
+        val closes = java.util.concurrent.atomic.AtomicInteger()
+        val pipe = java.io.PipedInputStream()
+        val output = java.io.PipedOutputStream(pipe)
+        val transport = object : TerminalTransport {
+            override val input: java.io.InputStream = pipe
+            override val lost: Boolean = false
+            override fun send(bytes: ByteArray) = Unit
+            override fun resize(columns: Int, rows: Int, width: Int, height: Int) = Unit
+            override fun close() { closes.incrementAndGet(); pipe.close() }
+        }
+        val fake = object : ShellRepository by original {
+            override suspend fun openTerminal(hostId: String, confirm: ConfirmHost): TerminalTransport {
+                assertEquals(host.id, hostId)
+                check(opens.incrementAndGet() == 1)
+                return transport
+            }
+        }
+        ServiceLocator::class.java.getDeclaredField("repo").apply { isAccessible = true }.set(null, fake)
+
+        fun webView(root: android.view.View): android.webkit.WebView? {
+            if (root is android.webkit.WebView) return root
+            if (root is android.view.ViewGroup) for (i in 0 until root.childCount) {
+                webView(root.getChildAt(i))?.let { return it }
+            }
+            return null
+        }
+        fun chrome(tag: String) = compose.onNodeWithTag("terminal-$tag").getUnclippedBoundsInRoot()
+        try {
+            launchApp()
+            compose.onNode(hasText(host.label) and hasClickAction()).performScrollTo().performClick()
+            compose.waitUntil(8000) { opens.get() == 1 && compose.onAllNodesWithTag("terminal-viewport").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForIdle()
+            output.write("DEMO_TRANSCRIPT_PRIVATE".toByteArray())
+            output.flush()
+            val before = compose.runOnIdle { requireNotNull(webView(compose.activity.window.decorView)) }
+            assertTrue(chrome("connection-bar").bottom <= chrome("viewport").top)
+            val header = chrome("connection-bar")
+            val rail = chrome("shortcuts")
+            assertEquals(header.bottom - header.top, rail.bottom - rail.top)
+            capture("terminal-top")
+            compose.onNodeWithContentDescription("Switch to files").assertDoesNotExist()
+            compose.runOnIdle {
+                val state = fake.settings.value
+                fake.updateSettings(state.copy(workspace = state.workspace.copy(connectionBarPosition = ConnectionBarPosition.Bottom)))
+            }
+            compose.waitForIdle()
+            assertTrue(chrome("viewport").bottom <= chrome("connection-bar").top)
+            assertTrue(chrome("connection-bar").bottom <= chrome("shortcuts").top)
+            assertEquals(ConnectionBarPosition.Bottom, LocalShellStore(compose.activity).settings().workspace.connectionBarPosition)
+            assertTrue(compose.runOnIdle { webView(compose.activity.window.decorView) === before })
+            assertEquals(1, opens.get())
+            assertEquals(0, closes.get())
+            capture("terminal-bottom")
+
+            compose.onNodeWithContentDescription("More keys").performClick()
+            compose.onNodeWithTag("more-keys-tray").assertIsDisplayed()
+            compose.onNodeWithText("Customize shortcut keys").assertIsDisplayed()
+            compose.onNodeWithText("F12").assertIsDisplayed()
+            compose.onNodeWithText("End").assertIsDisplayed()
+            compose.onNodeWithText("PgUp").assertIsNotDisplayed()
+            val tray = compose.onNodeWithTag("more-keys-tray").getUnclippedBoundsInRoot()
+            assertTrue(tray.right - tray.left <= 284.dp)
+            capture("terminal-more-keys")
+            compose.onNodeWithContentDescription("Next shortcut page").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Previous shortcut page").assertDoesNotExist()
+            compose.onNodeWithTag("extra-shortcut-scroll").performTouchInput { swipeUp() }
+            compose.onNodeWithText("PgUp").assertIsDisplayed()
+            capture("terminal-more-keys-scrolled")
+            compose.onNodeWithTag("extra-shortcut-scroll").performScrollToIndex(0)
+            compose.onNodeWithText("F1").assertIsDisplayed()
+            compose.onNodeWithText("Customize shortcut keys").performClick()
+            compose.onNodeWithTag("shortcut-preview").assertIsDisplayed()
+            capture("terminal-shortcut-editor")
+            compose.onNode(hasContentDescription("Back") and hasAnyAncestor(isDialog())).performClick()
+            compose.runOnIdle {
+                val state = fake.settings.value
+                fake.updateSettings(state.copy(workspace = state.workspace.copy(connectionBarPosition = ConnectionBarPosition.Top)))
+            }
+            assertTrue(chrome("connection-bar").bottom <= chrome("viewport").top)
+            assertTrue(compose.runOnIdle { webView(compose.activity.window.decorView) === before })
+            assertEquals(0, closes.get())
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.onNodeWithText("SSH").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("DEMO_TRANSCRIPT_PRIVATE", substring = true).assertDoesNotExist()
+            assertEquals(0, closes.get())
+            capture("terminal-session-cards")
+        } finally { output.close() }
+    }
+
+    @Test @Config(qualifiers = "w320dp-h690dp-xhdpi")
+    fun terminalTrayRemainsReachableInAShortViewportWithKeyboard() {
+        var ime by mutableStateOf(false)
+        var position by mutableStateOf(ConnectionBarPosition.Top)
+        var released = 0
+        var attached = 0
+        var chosen: Shortcut? = null
+        compose.setContent {
+            ShellyTheme("Mint", "Dark") {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    TerminalChrome(position, Modifier.fillMaxWidth().height(if (ime) maxHeight - 340.dp else maxHeight),
+                        connectionBar = { androidx.compose.material3.Text("Existing session", Modifier.height(54.dp)) },
+                        viewport = {
+                            DisposableEffect(Unit) {
+                                attached++
+                                onDispose { released++ }
+                            }
+                        },
+                        shortcuts = {
+                            TerminalKeyBar("", ime, { ime = !ime }, ShortcutLayout.defaults(),
+                                {}, { true }) { key -> chosen = key }
+                        })
+                }
+            }
+        }
+        val first = compose.onNodeWithContentDescription("Tab").getUnclippedBoundsInRoot()
+        val second = compose.onNodeWithContentDescription("Ctrl").getUnclippedBoundsInRoot()
+        assertEquals(first.right - first.left, second.right - second.left)
+        assertTrue(second.left > first.right)
+        compose.onNodeWithContentDescription("Show keyboard").performClick()
+        compose.runOnIdle { position = ConnectionBarPosition.Bottom }
+        compose.onNodeWithContentDescription("Hide keyboard").assertIsDisplayed()
+        val viewport = compose.onNodeWithTag("terminal-viewport").getUnclippedBoundsInRoot()
+        val connection = compose.onNodeWithTag("terminal-connection-bar").getUnclippedBoundsInRoot()
+        assertTrue(viewport.bottom - viewport.top > 120.dp)
+        assertTrue(viewport.bottom <= connection.top)
+        compose.onNodeWithContentDescription("More keys").performClick()
+        compose.onNodeWithText("Customize shortcut keys").assertIsDisplayed()
+        compose.onNodeWithText("F1").performClick()
+        assertEquals("F1", chosen?.label)
+        compose.onNodeWithContentDescription("Hide keyboard").performClick()
+        assertEquals(1, attached)
+        assertEquals(0, released)
+    }
+
+
+    @Test fun plusOpensIndependentFilesTabsAndNewTerminal() {
+        val store = LocalShellStore(compose.activity)
+        val host = Host("demo", "Demo host", "demo.example", favorite = true)
+        store.saveHosts(listOf(host))
+        store.saveSettings(AppSettings(appearance = "Dark", accent = "Mint", backgroundSessions = false))
+        ServiceLocator.initialize(compose.activity)
+        val original = ServiceLocator.repo
+        val opens = java.util.concurrent.atomic.AtomicInteger()
+        val pipes = java.util.concurrent.CopyOnWriteArrayList<java.io.PipedOutputStream>()
+        val fake = object : ShellRepository by original {
+            override suspend fun openTerminal(hostId: String, confirm: ConfirmHost): TerminalTransport {
+                opens.incrementAndGet()
+                val pipe = java.io.PipedInputStream()
+                pipes.add(java.io.PipedOutputStream(pipe))
+                return object : TerminalTransport {
+                    override val input = pipe
+                    override val lost = false
+                    override fun send(bytes: ByteArray) = Unit
+                    override fun resize(columns: Int, rows: Int, width: Int, height: Int) = Unit
+                    override fun close() { pipe.close() }
+                }
+            }
+            override suspend fun browse(hostId: String, path: String, confirm: ConfirmHost) = when (path) {
+                "/home/demo/logs" -> RemoteDirectory(path, listOf(RemoteFile("log-only.txt", false)))
+                "/home/demo/reports" -> RemoteDirectory(path, listOf(RemoteFile("report-only.txt", false)))
+                else -> RemoteDirectory("/home/demo", listOf(RemoteFile("logs", true), RemoteFile("reports", true)))
+            }
+        }
+        ServiceLocator::class.java.getDeclaredField("repo").apply { isAccessible = true }.set(null, fake)
+        fun add(label: String) {
+            compose.onNodeWithContentDescription("Open new tab").performClick()
+            if (label == "New files tab" && opens.get() == 1) capture("workspace-plus-menu")
+            compose.onNodeWithText(label).performClick()
+            compose.onNode(hasText(host.label) and hasAnyAncestor(isDialog())).performClick()
+        }
+        try {
+            launchApp()
+            compose.onNode(hasText(host.label) and hasClickAction()).performScrollTo().performClick()
+            compose.waitUntil(8000) { opens.get() == 1 }
+            add("New files tab")
+            awaitText("logs")
+            compose.onNodeWithText("logs").performClick()
+            awaitText("log-only.txt")
+            add("New files tab")
+            awaitText("log-only.txt")
+            compose.onNodeWithText("demo").performClick()
+            awaitText("reports")
+            compose.onNodeWithText("reports").performClick()
+            awaitText("report-only.txt")
+
+            compose.onNodeWithTag("connection-tabs").performScrollToNode(hasContentDescription("Files tab, Demo host · logs, /home/demo/logs"))
+            compose.onNodeWithContentDescription("Files tab, Demo host · logs, /home/demo/logs").performClick()
+            awaitText("log-only.txt")
+            compose.onNodeWithText("report-only.txt").assertDoesNotExist()
+            compose.onNodeWithTag("connection-tabs").performScrollToNode(hasContentDescription("Files tab, Demo host · reports, /home/demo/reports"))
+            compose.onNodeWithContentDescription("Files tab, Demo host · reports, /home/demo/reports").performClick()
+            awaitText("report-only.txt")
+            capture("parallel-files-tabs")
+            assertEquals(1, opens.get())
+            add("New terminal")
+            compose.waitUntil(8000) { opens.get() == 2 }
+            compose.onNodeWithTag("terminal-viewport").assertIsDisplayed()
+        } finally { pipes.forEach { it.close() } }
+    }
+
+    @Test fun terminalUploadFromPickerShowsProgressAndCopiesPathWithoutTyping() {
+        val store = LocalShellStore(compose.activity)
+        val host = Host("upload-host", "Upload demo", "fixture.example", favorite = true)
+        store.saveHosts(listOf(host))
+        store.saveSettings(AppSettings(appearance = "Dark", accent = "Mint", backgroundSessions = false))
+        ServiceLocator.initialize(compose.activity)
+        val original = ServiceLocator.repo
+        val terminalInput = java.io.PipedInputStream()
+        val pipe = java.io.PipedOutputStream(terminalInput)
+        val sent = java.util.concurrent.atomic.AtomicInteger(0)
+        val finish = CompletableDeferred<Unit>()
+        val names = mutableListOf<String>()
+        val content = "Hello".toByteArray()
+        val provider = object : android.content.ContentProvider() {
+            override fun onCreate() = true
+            override fun query(uri: android.net.Uri, projection: Array<out String>?, selection: String?,
+                selectionArgs: Array<out String>?, sortOrder: String?): android.database.Cursor {
+                val names = projection?.map { it }?.toTypedArray()
+                    ?: arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE)
+                return android.database.MatrixCursor(names).apply {
+                    addRow(names.map { if (it == android.provider.OpenableColumns.SIZE) content.size else "test.txt" })
+                }
+            }
+            override fun getType(uri: android.net.Uri) = "text/plain"
+            override fun insert(uri: android.net.Uri, values: android.content.ContentValues?) = error("read only")
+            override fun delete(uri: android.net.Uri, selection: String?, args: Array<out String>?) = 0
+            override fun update(uri: android.net.Uri, values: android.content.ContentValues?,
+                selection: String?, args: Array<out String>?) = 0
+        }
+        val uri = android.net.Uri.parse("content://shelly-fixture/selected")
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("shelly-fixture", provider)
+        org.robolectric.Shadows.shadowOf(compose.activity.applicationContext.contentResolver)
+            .registerInputStreamSupplier(uri) { java.io.ByteArrayInputStream(content) }
+        val fake = object : ShellRepository by original {
+            override suspend fun openTerminal(hostId: String, confirm: ConfirmHost) = object : TerminalTransport {
+                override val input = terminalInput
+                override val lost = false
+                override fun send(bytes: ByteArray) { sent.incrementAndGet() }
+                override fun resize(columns: Int, rows: Int, width: Int, height: Int) = Unit
+                override fun close() { input.close() }
+            }
+            override suspend fun uploadTemporary(plan: TemporaryUploadPlan, source: () -> java.io.InputStream,
+                confirm: ConfirmHost, progress: TransferProgress): String {
+                assertEquals(host.endpoint, plan.endpoint)
+                assertEquals(host.id, plan.hostId)
+                names += plan.path
+                assertTrue(content.contentEquals(source().use { it.readBytes() }))
+                assertTrue(progress.onBytes(2L))
+                finish.await()
+                return plan.path
+            }
+        }
+        ServiceLocator::class.java.getDeclaredField("repo").apply { isAccessible = true }.set(null, fake)
+        try {
+            launchApp()
+            compose.onNode(hasText(host.label) and hasClickAction()).performScrollTo().performClick()
+            compose.waitUntil(12000) {
+                compose.onAllNodes(hasContentDescription("Upload file to server") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithContentDescription("Upload file to server").performClick()
+            compose.runOnIdle {
+                val shadow = org.robolectric.Shadows.shadowOf(compose.activity)
+                val launched = requireNotNull(shadow.nextStartedActivityForResult).intent
+                assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT, launched.action)
+                shadow.receiveResult(launched, android.app.Activity.RESULT_OK, android.content.Intent().setData(uri))
+            }
+            awaitText("Upload to this server?")
+            assertTrue(names.isEmpty())
+            compose.onNodeWithText("Upload file").performClick()
+            compose.waitUntil(7000) {
+                compose.onAllNodesWithText("Uploading test.txt").fetchSemanticsNodes().isNotEmpty() ||
+                    compose.onAllNodesWithText("Couldn’t upload", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Uploading test.txt").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Cancel upload").assertIsDisplayed()
+            capture("terminal-uploading")
+            compose.runOnIdle { finish.complete(Unit) }
+            awaitText("Uploaded")
+            val remote = names.single()
+            assertTrue(remote.startsWith("/tmp/shelly-"))
+            assertTrue(remote.endsWith("/test.txt"))
+            compose.onNodeWithText(remote).assertIsDisplayed()
+            capture("terminal-upload-path")
+            compose.onNodeWithText("Copy remote path").performClick()
+            compose.runOnIdle {
+                val clipboard = compose.activity.getSystemService(android.content.ClipboardManager::class.java)
+                assertEquals(remote, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+            }
+            assertEquals(0, sent.get())
+        } finally {
+            finish.complete(Unit)
+            pipe.close()
+        }
+    }
+
+    @Test fun pinchCommitAndMenuUseTheSameSizeAcrossShells() {
+        val store = LocalShellStore(compose.activity)
+        val host = Host("zoom", "Zoom demo", "zoom.example", favorite = true)
+        store.saveHosts(listOf(host))
+        store.saveSettings(AppSettings(appearance = "Dark", accent = "Mint", backgroundSessions = false,
+            workspace = WorkspaceSettings(connectionBarPosition = ConnectionBarPosition.Top)))
+        ServiceLocator.initialize(compose.activity)
+        val original = ServiceLocator.repo
+        val pipes = java.util.concurrent.CopyOnWriteArrayList<java.io.PipedOutputStream>()
+        val fake = object : ShellRepository by original {
+            override suspend fun openTerminal(hostId: String, confirm: ConfirmHost): TerminalTransport {
+                val pipe = java.io.PipedInputStream()
+                pipes.add(java.io.PipedOutputStream(pipe))
+                return object : TerminalTransport {
+                    override val input = pipe
+                    override val lost = false
+                    override fun send(bytes: ByteArray) = Unit
+                    override fun resize(columns: Int, rows: Int, width: Int, height: Int) = Unit
+                    override fun close() { pipe.close() }
+                }
+            }
+        }
+        ServiceLocator::class.java.getDeclaredField("repo").apply { isAccessible = true }.set(null, fake)
+        fun findView(root: android.view.View): android.webkit.WebView? {
+            if (root is android.webkit.WebView) return root
+            if (root is android.view.ViewGroup) for (i in 0 until root.childCount)
+                findView(root.getChildAt(i))?.let { return it }
+            return null
+        }
+        fun relay() = compose.runOnIdle {
+            val view = requireNotNull(findView(compose.activity.window.decorView))
+            org.robolectric.Shadows.shadowOf(view).getJavascriptInterface("Shelly") as TerminalBridge.Callbacks
+        }
+        fun size(value: Int) {
+            compose.onNodeWithTag("terminal-menu-text-size").assertTextEquals(value.toString())
+            assertEquals(value.toFloat(), LocalShellStore(compose.activity).settings().fontSize)
+        }
+        try {
+            launchApp()
+            compose.onNode(hasText(host.label) and hasClickAction()).performScrollTo().performClick()
+            val first = relay()
+            first.fontSize(21)
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Terminal actions").performClick()
+            size(21)
+            compose.onNodeWithText("Browse files").assertDoesNotExist()
+            compose.onNodeWithText("Move bar to bottom").assertDoesNotExist()
+            showScreenshotOfTerminalMenu()
+            compose.onNodeWithContentDescription("Larger text").performClick()
+            size(22)
+            first.fontSize(12)
+            compose.waitForIdle()
+            size(12)
+            compose.onNodeWithContentDescription("Smaller text").performClick()
+            size(11)
+            first.fontSize(90)
+            compose.waitForIdle()
+            size(11)
+            // Close the overflow without losing the saved font. Open a different terminal via +.
+            compose.onNodeWithTag("terminal-viewport").performTouchInput {
+                click(androidx.compose.ui.geometry.Offset(8f, height - 8f))
+            }
+            compose.onNodeWithContentDescription("Open new tab").performClick()
+            compose.onNodeWithText("New files tab").assertIsDisplayed()
+            compose.onNodeWithText("New terminal").performClick()
+            compose.onNode(hasText(host.label) and hasAnyAncestor(isDialog())).performClick()
+            compose.onNodeWithText("Zoom demo #2").assertIsDisplayed()
+            val second = relay()
+            assertTrue(first !== second)
+            first.fontSize(31)
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Terminal actions").performClick()
+            size(11)
+            second.fontSize(30)
+            compose.waitForIdle()
+            size(30)
+        } finally { pipes.forEach { it.close() } }
+    }
+
+    @Test fun sessionsPreviewUsesTheExistingShellOnlyAndCanBeHidden() {
+        val store = LocalShellStore(compose.activity)
+        val host = Host("preview", "Demo workspace", "demo.example", favorite = true)
+        store.saveHosts(listOf(host))
+        store.saveSettings(AppSettings(appearance = "Dark", accent = "Mint", backgroundSessions = false))
+        ServiceLocator.initialize(compose.activity)
+        val original = ServiceLocator.repo
+        val opens = java.util.concurrent.atomic.AtomicInteger()
+        val writes = java.util.concurrent.atomic.AtomicInteger()
+        val connections = java.util.concurrent.CopyOnWriteArrayList<java.io.PipedOutputStream>()
+        val fake = object : ShellRepository by original {
+            override suspend fun openTerminal(hostId: String, confirm: ConfirmHost): TerminalTransport {
+                val input = java.io.PipedInputStream()
+                connections.add(java.io.PipedOutputStream(input))
+                opens.incrementAndGet()
+                return object : TerminalTransport {
+                    override val input = input
+                    override val lost = false
+                    override fun send(bytes: ByteArray) { writes.incrementAndGet() }
+                    override fun resize(columns: Int, rows: Int, width: Int, height: Int) = Unit
+                    override fun close() { input.close() }
+                }
+            }
+            override suspend fun browse(hostId: String, path: String, confirm: ConfirmHost) =
+                RemoteDirectory("/srv/demo", listOf(RemoteFile("releases", true), RemoteFile("readme.txt", false)))
+        }
+        ServiceLocator::class.java.getDeclaredField("repo").apply { isAccessible = true }.set(null, fake)
+        val privacy = mutableListOf<Boolean>()
+        fun add(name: String) {
+            compose.onNodeWithContentDescription("Open new tab").performClick()
+            compose.onNodeWithText(name).performClick()
+            compose.onNode(hasText(host.label) and hasAnyAncestor(isDialog())).performClick()
+        }
+        fun webView(root: android.view.View): android.webkit.WebView? {
+            if (root is android.webkit.WebView) return root
+            if (root is android.view.ViewGroup) for (i in 0 until root.childCount) webView(root.getChildAt(i))?.let { return it }
+            return null
+        }
+        fun snapshot(text: String) {
+            compose.runOnIdle {
+                val view = requireNotNull(webView(compose.activity.window.decorView))
+                val bridge = org.robolectric.Shadows.shadowOf(view).getJavascriptInterface("Shelly") as TerminalBridge.Callbacks
+                bridge.sessionPreview(text)
+            }
+            compose.waitForIdle()
+        }
+        val previews = compose.onAllNodesWithContentDescription("Read-only terminal preview")
+        try {
+            launchApp { privacy.add(it) }
+            compose.onNodeWithText("Sessions").performClick()
+            compose.onNodeWithText("New shell").performScrollTo().performClick()
+            compose.waitUntil(8000) { opens.get() == 1 }
+            snapshot("demo@server:~$ pwd\n/srv/demo\n\ndemo@server:~$ ls\nreleases/    readme.txt\ndemo@server:~$")
+            add("New terminal")
+            compose.waitUntil(8000) { opens.get() == 2 }
+            snapshot("demo@server:~$ date\nTue Dec 15 17:42:08 UTC 2026\n\ndemo@server:~$")
+            add("New files tab")
+            awaitText("readme.txt")
+            compose.onNodeWithContentDescription("Switch to terminal").assertDoesNotExist()
+            compose.onNodeWithText("Shell here").assertIsDisplayed()
+            compose.onNodeWithText("File tools").assertIsDisplayed()
+            capture("files-single-shell-action")
+            compose.onNodeWithText("Sessions").performClick()
+            previews.assertCountEquals(2)
+            compose.onAllNodesWithText("Resume").assertCountEquals(2)
+            compose.onNodeWithText("Files · Demo workspace · demo").assertExists()
+            compose.onNodeWithText("Tue Dec", substring = true).assertDoesNotExist()
+            assertTrue(privacy.last())
+            assertTrue(compose.runOnIdle { webView(compose.activity.window.decorView) == null })
+            assertFalse(storage.note("sessions").contains("Tue Dec"))
+            assertEquals(2, opens.get())
+            assertEquals(0, writes.get())
+            capture("terminal-session-previews")
+            compose.onNodeWithText("Settings").performClick()
+            compose.onNode(hasText("Terminal appearance") and hasClickAction()).performScrollTo().performClick()
+            compose.onNodeWithContentDescription("Session previews").assertIsOn().performClick().assertIsOff()
+            capture("terminal-session-preview-setting")
+            assertFalse(store.settings().workspace.sessionPreviews)
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.onNodeWithText("Sessions").performClick()
+            previews.assertCountEquals(0)
+            assertFalse(privacy.last())
+            compose.onAllNodesWithText("Resume").assertCountEquals(2)
+            assertEquals(2, opens.get())
+            assertEquals(0, writes.get())
+        } finally { connections.forEach { it.close() } }
+    }
+
+    private fun showScreenshotOfTerminalMenu() {
+        val directory = System.getenv("SHELLY_SCREENSHOTS") ?: return
+        compose.waitForIdle()
+        val bitmap = runCatching { compose.onNode(isPopup()).captureToImage().asAndroidBitmap() }.getOrNull() ?: return
+        java.io.File(directory, "terminal-actions-zoom.png").outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
     private fun capture(name: String) {
         val directory = System.getenv("SHELLY_SCREENSHOTS") ?: return
         compose.waitForIdle()

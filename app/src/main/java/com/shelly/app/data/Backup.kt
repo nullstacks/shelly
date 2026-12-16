@@ -175,6 +175,7 @@ internal fun LocalShellStore.prepareBackup(raw: ByteArray): Map<String, Any> {
 internal fun LocalShellStore.applyBackup(data: Map<String, Any>) {
     val old = prefs.all.toMap()
     fun commit(values: Map<String, *>): Boolean {
+        forgetNotes()
         val edit = prefs.edit()
         prefs.all.keys.filter { allowed(it, true, true, true) }.forEach { edit.remove(it) }
         values.forEach { (k, v) ->

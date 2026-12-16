@@ -1,6 +1,7 @@
 package com.shelly.app
 
 import com.shelly.app.ui.components.ShellIcons
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
@@ -52,6 +53,20 @@ class MainActivity : FragmentActivity() {
     private var prompting by mutableStateOf(false)
     private var authenticationResult: ((Boolean, String?) -> Unit)? = null
     private lateinit var biometricPrompt: BiometricPrompt
+    private var sessionPreviewProtected = false
+
+    private fun applyCapturePolicy(biometric: Boolean, preview: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!preview)
+        // Before Android 13 there is no Recents-only control. Protect just the Sessions surface.
+        if (biometric || (preview && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    private fun protectSessionPreview(protect: Boolean) {
+        sessionPreviewProtected = protect
+        applyCapturePolicy(ServiceLocator.repo.settings.value.biometric, protect)
+    }
 
     private fun receive(i:android.content.Intent){
         if(i.action==android.content.Intent.ACTION_SEND){
@@ -106,10 +121,7 @@ class MainActivity : FragmentActivity() {
     private fun showContent() {
         setContent {
             val settings by ServiceLocator.repo.settings.collectAsStateWithLifecycle()
-            SideEffect {
-                if (settings.biometric) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            }
+            SideEffect { applyCapturePolicy(settings.biometric, sessionPreviewProtected) }
             ShellyTheme(settings.accent, settings.appearance) {
                 val light = !ShellColors.dark
                 SideEffect {
@@ -118,7 +130,7 @@ class MainActivity : FragmentActivity() {
                     bars.isAppearanceLightNavigationBars = light
                 }
                 if (!settings.biometric || unlocked) {
-                    AppNav(::enableBiometric)
+                    AppNav(onSessionPreview = ::protectSessionPreview, enableBiometric = ::enableBiometric)
                     HostTrustDialog(ServiceLocator.hostTrust)
                     com.shelly.app.data.ChallengeDialog()
                 } else {

@@ -57,32 +57,33 @@ fun LibraryScreen(
                     LibraryTile("Known hosts", knownCount, ShellIcons.Fingerprint, ShellColors.Online, Modifier.weight(1f), onKnown)
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                SectionLabel("Tools", topPadding = 10.dp, bottomPadding = 0.dp)
-            }
-            if (workspace.shows(Feature.Automation)) item {
-                WorkspaceRow("Automation", "Runbooks and multi-host commands", ShellIcons.PlayCircle, onClick = onAutomation)
+            item {
+                ListGroup(title = "Tools") {
+                    if (workspace.shows(Feature.Automation)) {
+                        GroupRow("Automation", "Runbooks and multi-host commands", ShellIcons.PlayCircle, onClick = onAutomation)
+                        GroupDivider()
+                    }
+                    GroupRow(
+                        if (tunnels) "Access & tunnels" else "SSH access",
+                        if (tunnels) "Mosh, MFA, keys and forwarding" else "Mosh, MFA and SSH keys",
+                        ShellIcons.Route, tint = ShellColors.Sky, onClick = onAccess,
+                    )
+                    if (onAssistant != null) {
+                        GroupDivider()
+                        GroupRow("AI Assistant", "Ask a question or draft a command", ShellIcons.AutoAwesome,
+                            tint = ShellColors.Lilac, onClick = onAssistant)
+                    }
+                }
             }
             item {
-                WorkspaceRow(
-                    if (tunnels) "Access & tunnels" else "SSH access",
-                    if (tunnels) "Mosh, MFA, keys and forwarding" else "Mosh, MFA and SSH keys",
-                    ShellIcons.Route, tint = ShellColors.Sky, onClick = onAccess,
-                )
-            }
-            if (onAssistant != null) item(span = { GridItemSpan(maxLineSpan) }) {
-                WorkspaceRow("AI Assistant", "Ask a question or draft a command", ShellIcons.AutoAwesome,
-                    tint = ShellColors.Accent, onClick = onAssistant)
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                SectionLabel("Activity", topPadding = 14.dp, bottomPadding = 0.dp)
-            }
-            item {
-                WorkspaceRow("Command history", if (historyCount == 0) "Commands you run in a terminal"
-                    else countLabel(historyCount, "command"), ShellIcons.Terminal, tint = ShellColors.Online, onClick = onCommands)
-            }
-            if (workspace.shows(Feature.RecentConnections)) item {
-                WorkspaceRow("Recent connections", "Last connection to each host", ShellIcons.History, onClick = onHistory)
+                ListGroup(title = "Activity") {
+                    GroupRow("Command history", if (historyCount == 0) "Commands you run in a terminal"
+                        else countLabel(historyCount, "command"), ShellIcons.Terminal, tint = ShellColors.Online, onClick = onCommands)
+                    if (workspace.shows(Feature.RecentConnections)) {
+                        GroupDivider()
+                        GroupRow("Recent connections", "Last connection to each host", ShellIcons.History, onClick = onHistory)
+                    }
+                }
             }
         }
     }
@@ -94,19 +95,18 @@ private fun countLabel(count: Int, noun: String) = "$count $noun" + if (count ==
 private fun LibraryTile(title: String, count: Int, icon: ImageVector, tint: Color, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick, modifier.fillMaxHeight(), shape = CardShape, color = ShellColors.Surface,
-        border = BorderStroke(1.dp, tint.copy(alpha = .16f)),
+        border = BorderStroke(1.dp, CardBorder),
     ) {
         Column(
-            Modifier.fillMaxSize().background(
-                Brush.linearGradient(listOf(tint.copy(alpha = .14f), tint.copy(alpha = .035f)))
-            ).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(28.dp), tint = tint)
+            IconTile(icon, tint, 36.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                // Value outranks its label.
                 Text(count.toString(), style = MaterialTheme.typography.headlineMedium, color = ShellColors.TextHi)
+                Text(title, style = MaterialTheme.typography.bodyMedium, color = ShellColors.TextLo)
             }
-            Text(title, style = MaterialTheme.typography.titleMedium)
         }
     }
 }

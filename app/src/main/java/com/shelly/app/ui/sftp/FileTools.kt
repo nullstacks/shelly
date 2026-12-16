@@ -360,10 +360,16 @@ internal fun FileTools(
                     for (f in batch) {
                         val src = loc.child(f.name)
                         val to = loc.copy(folder = target).child(f.name)
-                        when (op) {
-                            "Move" ->
+                        when {
+                            op == "Move" ->
                                 device.rename(loc.hostId, loc.folder, src, to, trust).getOrThrow()
-                            "Permissions" ->
+                            // The local Alpine rootfs is edited directly; it has no SSH server to run these on.
+                            loc.hostId == com.shelly.app.data.LocalLinux.HostId ->
+                                kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
+                                    val files = com.shelly.app.data.LocalLinux.files()
+                                    if (op == "Permissions") files.chmod(src, target.toInt(8)) else files.copy(src, to)
+                                }
+                            op == "Permissions" ->
                                 device.sftp(loc.hostId, trust) {
                                     chmod(
                                         target.toInt(8),

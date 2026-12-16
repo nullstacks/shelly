@@ -87,7 +87,7 @@ data class FilePreviewState(
     val position: PreviewPosition = PreviewPosition(),
 )
 
-/** One browser per saved host, owned by the activity rather than a navigation entry. */
+/** Each tab owns its browser, folder, scroll and drafts independently of navigation. */
 internal class FileSessions(private val repo: ShellRepository, private val confirm: ConfirmHost) : ViewModel() {
     private val stores = mutableMapOf<String, ViewModelStore>()
     private val browsers = mutableStateMapOf<String, SftpViewModel>()
@@ -103,18 +103,39 @@ internal class FileSessions(private val repo: ShellRepository, private val confi
         return ViewModelProvider(store, vmFactory { SftpViewModel(repo, confirm) })[SftpViewModel::class.java]
     }
 
-    fun select(id: String) {
-        val host = repo.hosts.value.firstOrNull { it.id == id } ?: return
-        if (browsers[id]?.endpoint != host.endpoint) {
-            close(id)
-            browsers[id] = browser(id).also { it.start(host) }
-        }
+    fun select(hostId: String) {
+        val host = repo.host(hostId) ?: return
+        val active = current?.let(browsers::get)
+        if (active?.hostId == hostId && active.endpoint == host.endpoint) return
+        val saved = browsers.entries.firstOrNull { (_, b) -> b.hostId == hostId && b.endpoint == host.endpoint }
+        if (saved != null) current = saved.key
+        else add(host, host.id, "")
+    }
+
+    fun create(hostId: String, path: String = ""): String? {
+        val host = repo.host(hostId) ?: return null
+        val tab = "files-" + java.util.UUID.randomUUID().toString()
+        add(host, tab, path)
+        return tab
+    }
+
+    private fun add(host: Host, id: String, path: String) {
+        close(id)
+        browsers[id] = browser(id).also { it.start(host, path) }
         current = id
+    }
+
+    fun activate(id: String): Boolean {
+        if (browsers[id] == null) return false
+        current = id
+        return true
     }
 
     fun retain(hosts: List<Host>) {
         val endpoints = hosts.associate { it.id to it.endpoint }
-        browsers.keys.toList().filter { browsers[it]?.endpoint != endpoints[it] }.forEach(::close)
+        browsers.keys.toList().filter { id ->
+            browsers[id]?.let { it.endpoint != endpoints[it.hostId] } ?: true
+        }.forEach(::close)
     }
 
     fun close(id: String) {
@@ -133,6 +154,7 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
     val hosts = repo.hosts
     private val screen = MutableStateFlow(SftpState())
     val state = screen.asStateFlow()
+    val hostId: String? get() = screen.value.hostId
     val documents=mutableStateMapOf<String,FilePreviewState>()
     val recent=mutableStateListOf<String>()
     fun stash(){
@@ -167,10 +189,10 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
     internal var showHidden by mutableStateOf(true)
     internal var window by mutableStateOf(ModifiedWindow.Any)
 
-    internal fun start(host: Host) {
+    internal fun start(host: Host, path: String = "") {
         endpoint = host.endpoint
         screen.value = SftpState(hostId = host.id)
-        open("")
+        open(path)
     }
 
     fun open(path: String) {
@@ -237,6 +259,14 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         mutate(location, "Deleting ${file.name}…", "Deleted ${file.name}.") {
             repo.delete(location.hostId, location.folder, location.child(file.name), confirm)
         }
+
+    internal fun hasUnsavedFiles(): Boolean {
+        val openFiles = listOfNotNull(preview.value) + documents.values
+        return openFiles.any {
+            val draft = it.position.draft
+            draft != null && draft.text != (it.content as? PreviewContent.Text)?.source
+        }
+    }
 
     fun openPreview(location: SftpLocation, file: RemoteFile, position: PreviewPosition = PreviewPosition()) {
         if (previewing.value?.saving == true || previewing.value?.position?.draft != null) return

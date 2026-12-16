@@ -1,8 +1,20 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Release signing credentials live in keystore.properties (git-ignored).
+// Without that file, release builds stay unsigned instead of failing.
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
@@ -15,9 +27,23 @@ android {
     defaultConfig {
         applicationId = "com.shelly.app"
         minSdk = 26; targetSdk = 35
-        versionCode = 26
-        versionName = "0.15.0"
+        versionCode = 32
+        versionName = "0.21.0"
         manifestPlaceholders["shellyLabel"] = "Shelly"
+    }
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                // minSdk is 26, so v2/v3 signatures are enough; v1 (JAR) is not needed.
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
     buildTypes {
         debug {
@@ -25,11 +51,24 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
+            signingConfig = signingConfigs.findByName("release")
             // Optional optimized preview can upgrade the separately installed debug app.
             if (providers.gradleProperty("shellyPreview").orNull == "true") {
                 val separate = providers.gradleProperty("shellySideBySide").orNull == "true"
-                applicationIdSuffix = if (separate) ".preview" else ".debug"
-                if (separate) manifestPlaceholders["shellyLabel"] = "Shelly Preview"
+                // A different preview certificate cannot upgrade a previous .preview install.
+                val aiPreview = separate && providers.gradleProperty("shellyAiPreview").orNull == "true"
+                val terminalPreview = separate && providers.gradleProperty("shellyTerminalPreview").orNull == "true"
+                applicationIdSuffix = when {
+                    terminalPreview -> ".terminal.preview"
+                    aiPreview -> ".ai.preview"
+                    separate -> ".preview"
+                    else -> ".debug"
+                }
+                if (separate) manifestPlaceholders["shellyLabel"] = when {
+                    terminalPreview -> "Shelly Terminal Preview"
+                    aiPreview -> "Shelly AI Preview"
+                    else -> "Shelly Preview"
+                }
                 versionNameSuffix = "-preview.1"
                 signingConfig = signingConfigs.getByName("debug")
             }

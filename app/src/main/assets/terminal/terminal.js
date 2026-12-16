@@ -133,6 +133,9 @@
   terminal.onResize(({ cols, rows }) => Shelly.resize(cols, rows, container.clientWidth, container.clientHeight));
   let pendingFit = 0;
   let configuring = true;
+  let minFontSize = 8, maxFontSize = 32;
+  let pinch = null;
+  const fitFontSize = size => Math.min(maxFontSize, Math.max(minFontSize, Math.round(size)));
   function scheduleFit() {
     if (configuring || pendingFit) return;
     pendingFit = requestAnimationFrame(() => {
@@ -143,9 +146,37 @@
   new ResizeObserver(scheduleFit).observe(container);
   window.addEventListener("resize", scheduleFit);
 
+  // Keep a small read-only sample of the live screen for this tab's Sessions card.
+  // Capture rendered cells (not input, escapes, links, or hidden scrollback).
+  let previews = false, previewTimer = 0, lastPreviewAt = -250, lastPreview = '';
+  function publishSessionPreview() {
+    previewTimer = 0;
+    if (!previews) return;
+    const buffer = terminal.buffer.active;
+    const lines = [];
+    for (let row = buffer.baseY; row < buffer.baseY + terminal.rows; row++) {
+      const line = buffer.getLine(row);
+      if (line) lines.push(line.translateToString(true).slice(0, 100));
+    }
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+    const excerpt = lines.slice(-7).join('\n');
+    if (excerpt !== lastPreview) {
+      lastPreview = excerpt;
+      lastPreviewAt = performance.now();
+      Shelly.sessionPreview(excerpt);
+    }
+  }
+  function scheduleSessionPreview() {
+    if (!previews || previewTimer) return;
+    const wait = 250 - (performance.now() - lastPreviewAt);
+    if (wait <= 0) publishSessionPreview();
+    else previewTimer = setTimeout(publishSessionPreview, wait);
+  }
+  window.shellySessionPreview = scheduleSessionPreview;
+  terminal.onResize(scheduleSessionPreview);
   const loadedFonts = new Map();
   let configuration = 0;
-  window.shellyConfigure = async (fontSize, theme, fontFile) => {
+  window.shellyConfigure = async (fontSize, theme, fontFile, min = 8, max = 32, sessionPreviews = false) => {
     const version = ++configuration;
     configuring = true;
     terminal.options.theme = theme;
@@ -166,10 +197,23 @@
       }
     }
     if (version !== configuration) return;
-    terminal.options.fontSize = fontSize;
+    if (Number.isFinite(min) && Number.isFinite(max) && min <= max) {
+      minFontSize = min;
+      maxFontSize = max;
+    }
+    // A late settings echo must not jump the text under an active pinch.
+    if (!pinch) terminal.options.fontSize = fitFontSize(fontSize);
     terminal.options.fontFamily = fontFamily;
+    previews = sessionPreviews === true;
+    if (!previews) {
+      clearTimeout(previewTimer);
+      previewTimer = 0;
+      lastPreview = '';
+      lastPreviewAt = -250;
+    }
     configuring = false;
     fit.fit();
+    scheduleSessionPreview();
     Shelly.resize(terminal.cols, terminal.rows, container.clientWidth, container.clientHeight);
     Shelly.configured();
   };
@@ -188,6 +232,7 @@
     terminal.options.disableStdin = replay;
     terminal.write(bytes, () => {
       terminal.options.disableStdin = false;
+      if (!replay) scheduleSessionPreview();
       Shelly.written(token);
     });
   };
@@ -284,12 +329,31 @@
     if(from&&to&&!from.isDisposed&&!to.isDisposed&&to.line>from.line) terminal.selectLines(from.line,to.line-1);
     else terminal.selectLines(terminal.buffer.active.viewportY,terminal.buffer.active.viewportY+terminal.rows-1);
   };
-  let pinch;
-  const span=t=>Math.hypot(t[1].clientX-t[0].clientX,t[1].clientY-t[0].clientY);
-  container.addEventListener('touchstart',e=>{if(e.touches.length===2)pinch=[span(e.touches),terminal.options.fontSize]},true);
-  container.addEventListener('touchmove',e=>{
-    if(e.touches.length===2&&pinch){e.preventDefault();terminal.options.fontSize=Math.min(32,Math.max(8,Math.round(pinch[1]*span(e.touches)/pinch[0])));fit.fit()}
-  },{passive:false,capture:true});
+  const span = t => Math.hypot(t[1].clientX - t[0].clientX, t[1].clientY - t[0].clientY);
+  container.addEventListener('touchstart', e => {
+    if (!configuring && !pinch && e.touches.length === 2) {
+      pinch = {distance: Math.max(1, span(e.touches)), startSize: terminal.options.fontSize};
+    }
+  }, true);
+  container.addEventListener('touchmove', e => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    const size = fitFontSize(pinch.startSize * span(e.touches) / pinch.distance);
+    if (size !== terminal.options.fontSize) {
+      terminal.options.fontSize = size;
+      fit.fit();
+    }
+  }, {passive: false, capture: true});
+  const finishPinch = e => {
+    if (!pinch || e.touches.length >= 2) return;
+    const start = pinch.startSize;
+    pinch = null;
+    const size = terminal.options.fontSize;
+    // Draw immediately while zooming, then save only the completed gesture.
+    if (size !== start) Shelly.fontSize(size);
+  };
+  container.addEventListener('touchend', finishPinch, true);
+  container.addEventListener('touchcancel', finishPinch, true);
   terminal.attachCustomKeyEventHandler(e=>{
     if(e.ctrlKey&&e.shiftKey&&e.code==='KeyC'&&terminal.hasSelection()){if(e.type==='keydown')Shelly.copyShortcut();return false}
     return true;

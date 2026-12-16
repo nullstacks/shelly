@@ -2,6 +2,9 @@ package com.shelly.app.ui.ai
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -36,7 +39,9 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val busy = loading != null
     val dirty = draft != saved || key != null
-    val storedKey = vm.hasKey && key == null && draft.endpoint == saved.endpoint
+    val address = remember(draft.endpoint) { runCatching { aiBaseUrl(draft.endpoint) }.getOrNull() }
+    val storedKey = vm.hasKey && key == null && address?.toString() == saved.endpoint
+    val valid = address != null && draft.model.isNotBlank()
 
     fun back() {
         if (dirty) discard = true else onBack()
@@ -48,7 +53,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
         notice = null
     }
     fun probe(test: Boolean) {
-        if (busy || !saved.enabled) return
+        if (busy || !saved.enabled || address == null || (test && !valid)) return
         notice = null
         val task = scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -68,6 +73,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
         task.start()
     }
 
+    var sheet by remember { mutableStateOf<String?>(null) }
     ScreenScaffold(
         "AI Assistant", compact = true, navigationIcon = { WorkspaceBack(::back) },
         actions = {
@@ -78,7 +84,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                     draft = vm.config
                     onBack()
                 } catch (e: AiError) { failure = e.message }
-            }, enabled = !busy) { Text("Save") }
+            }, enabled = !busy && valid) { Text("Save") }
         },
     ) {
         Column(
@@ -86,92 +92,152 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                 .padding(horizontal = PageGutter).padding(top = 16.dp, bottom = LocalDockInset.current + 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SurfaceCard {
-                SwitchRow("Enable AI Assistant", "Ask questions in Library or a terminal tab.", saved.enabled, {
-                    stop()
-                    try {
-                        vm.enable(it)
-                        draft = vm.config
-                        key = null
-                        fetched = null
-                    } catch (e: AiError) { failure = e.message }
-                }, icon = ShellIcons.AutoAwesome)
+            ListGroup {
+                SwitchRow("Enable AI Assistant",
+                    if (saved.enabled) "Available in Library and terminal tabs" else "Off. Nothing is sent anywhere.",
+                    saved.enabled, {
+                        stop()
+                        try {
+                            vm.enable(it)
+                            draft = vm.config
+                            key = null
+                            fetched = null
+                        } catch (e: AiError) { failure = e.message }
+                    }, icon = ShellIcons.AutoAwesome)
             }
             if (!saved.enabled) {
-                WorkspaceEmpty(ShellIcons.PrivacyTip, "AI is off",
-                    "No requests will be sent. Your provider settings stay on this device.")
+                Intro()
                 if (vm.hasKey) OutlinedButton({
                     try { vm.save(saved, "") } catch (e: AiError) { failure = e.message }
-                }) { Text("Remove saved key") }
+                }, Modifier.fillMaxWidth()) { Text("Remove saved key") }
                 return@Column
             }
-            Text("Your provider receives your messages and any output you attach. Review attachments for secrets before sending.",
-                style = MaterialTheme.typography.bodyMedium, color = ShellColors.TextLo)
-            Profiles(vm){v,k->draft=v;key=k;fetched=null}
-            SectionLabel("Provider", topPadding = 4.dp, bottomPadding = 0.dp)
-            ShellTextField(draft.endpoint, {
-                if (it != draft.endpoint) {
-                    key = null
-                    draft = draft.copy(endpoint = it, model = "")
-                    notice = null
+
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel("Provider", Modifier.weight(1f), topPadding = 0.dp, bottomPadding = 0.dp)
+                val (status, tint) = when {
+                    busy -> "Connecting…" to ShellColors.Amber
+                    notice != null -> "Connected" to ShellColors.Online
+                    address == null -> "Check URL" to ShellColors.Danger
+                    draft.model.isBlank() -> "Choose a model" to ShellColors.Amber
+                    dirty -> "Unsaved" to ShellColors.Accent
+                    else -> "Ready" to ShellColors.Online
                 }
-            }, "API base URL", enabled = !busy, leadingIcon = ShellIcons.Link,
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
-                supportingText = "HTTPS or localhost. The /v1 suffix is optional.")
-            ShellTextField(key.orEmpty(), { key = it; notice = null },
-                if (storedKey) "API key saved · type to replace" else "API key (optional)",
-                enabled = !busy, leadingIcon = ShellIcons.Key,
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
-                visualTransformation = PasswordVisualTransformation(),
-                trailingIcon = {
-                    if (storedKey || !key.isNullOrEmpty()) IconButton({ key = ""; notice = null }, enabled = !busy) {
-                        Icon(ShellIcons.DeleteOutline, "Remove API key")
-                    }
-                },
-                supportingText = when {
-                    vm.hasKey && !storedKey && key.isNullOrEmpty() -> "Saving will remove the previous key."
-                    else -> "Encrypted on this device. Changing the URL clears the key."
-                })
-            ShellTextField(draft.model, { draft = draft.copy(model = it); notice = null }, "Model ID",
-                enabled = !busy, leadingIcon = ShellIcons.Memory,
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii))
-            if (busy) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LinearProgressIndicator(Modifier.weight(1f))
-                    TextButton(::stop) { Text("Cancel") }
-                }
-            } else {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton({ probe(false) }) {
-                        Icon(ShellIcons.Refresh, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Fetch models")
-                    }
-                    OutlinedButton({ probe(true) }, enabled = draft.model.isNotBlank()) { Text("Test connection") }
+                Row(Modifier.background(tint.copy(alpha = .12f), CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(7.dp).background(tint, CircleShape))
+                    Text(status, color = tint, style = MaterialTheme.typography.labelMedium)
                 }
             }
-            notice?.let { StatusBanner(it, failed = false) }
-            Text("Testing sends a short request to the selected model. Provider charges may apply.",
-                style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
-            SectionLabel("Chat", topPadding = 6.dp, bottomPadding = 0.dp)
+            val preset = AiPresets.firstOrNull { address?.host == it.host }?.name ?: "Custom"
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AiPresets.forEach { p ->
+                    FilterChip(preset == p.name, {
+                        if (!busy && preset != p.name) {
+                            key = null
+                            draft = draft.copy(endpoint = p.url, model = "")
+                            notice = null
+                        }
+                    }, { Text(p.name) }, shape = CircleShape)
+                }
+                FilterChip(preset == "Custom", {
+                    if (!busy && preset != "Custom") {
+                        key = null
+                        draft = draft.copy(endpoint = "https://", model = "")
+                        notice = null
+                    }
+                }, { Text("Custom") }, shape = CircleShape)
+            }
             SurfaceCard {
-                SwitchRow("Stream responses", "Show the reply as it arrives.", draft.stream,
-                    { draft = draft.copy(stream = it); notice = null }, enabled = !busy)
-                HorizontalDivider(color = CardBorder)
-                SwitchRow("Show Run button",
-                    "Run sends a single line and presses Enter immediately. Check the command and active prompt first.",
-                    draft.showRun, { draft = draft.copy(showRun = it) }, enabled = !busy,
-                    icon = ShellIcons.PlayArrow)
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ShellTextField(draft.endpoint, {
+                        if (it != draft.endpoint) {
+                            key = null
+                            draft = draft.copy(endpoint = it, model = "")
+                            notice = null
+                        }
+                    }, "API base URL", enabled = !busy, leadingIcon = ShellIcons.Link, isError = address == null,
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
+                        supportingText = if (address == null) "Use HTTPS, or HTTP on localhost." else null)
+                    ShellTextField(key.orEmpty(), { key = it; notice = null },
+                        if (storedKey) "API key saved · type to replace" else "API key",
+                        enabled = !busy, leadingIcon = ShellIcons.Key,
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+                        visualTransformation = PasswordVisualTransformation(),
+                        trailingIcon = {
+                            if (storedKey || !key.isNullOrEmpty()) IconButton({ key = ""; notice = null }, enabled = !busy) {
+                                Icon(ShellIcons.DeleteOutline, "Remove API key")
+                            }
+                        },
+                        supportingText = if (vm.hasKey && !storedKey && key.isNullOrEmpty()) "Saving will remove the previous key."
+                            else "Encrypted on this device.")
+                    ShellTextField(draft.model, { draft = draft.copy(model = it); notice = null }, "Model ID",
+                        enabled = !busy, leadingIcon = ShellIcons.Memory,
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii))
+                    if (busy) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            LinearProgressIndicator(Modifier.weight(1f))
+                            TextButton(::stop) { Text("Cancel") }
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton({ probe(false) }, Modifier.weight(1f), enabled = address != null,
+                                contentPadding = PaddingValues(horizontal = 12.dp)) {
+                                Icon(ShellIcons.Search, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Fetch models", maxLines = 1)
+                            }
+                            OutlinedButton({ probe(true) }, Modifier.weight(1f), enabled = valid,
+                                contentPadding = PaddingValues(horizontal = 12.dp)) {
+                                Icon(ShellIcons.Bolt, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Test connection", maxLines = 1)
+                            }
+                        }
+                    }
+                    notice?.let { StatusBanner(it, failed = false) }
+                }
+            }
+
+            ListGroup(title = "Chat") {
+                SwitchRow("Stream responses", "Show replies as they're written", draft.stream,
+                    { draft = draft.copy(stream = it); notice = null }, enabled = !busy, icon = ShellIcons.Bolt)
+                GroupDivider()
+                SwitchRow("Show Run button", "Adds Run next to commands. It sends one line and presses Enter.",
+                    draft.showRun, { draft = draft.copy(showRun = it) }, enabled = !busy, icon = ShellIcons.PlayArrow)
             }
             OutlinedTextField(
                 draft.instructions, { draft = draft.copy(instructions = it.take(4000)) },
                 Modifier.fillMaxWidth(), label = { Text("Custom instructions") }, minLines = 3,
-                placeholder = { Text("For example, prefer POSIX shell commands.") }, shape = ControlShape,
+                placeholder = { Text("For example: prefer POSIX shell and explain flags.") }, shape = ControlShape,
             )
-            Text("Conversations stay in memory. Closing a terminal clears its chat. Disabling AI or changing providers clears all chats.",
-                color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
-            OutlinedButton({ clear = true }) { Text("Clear conversations") }
+
+            ListGroup(title = "Advanced") {
+                val count = remember(sheet) { runCatching { providers(storage).size }.getOrDefault(0) }
+                GroupRow("Saved providers", if (count == 0) "Switch models in one tap" else "$count saved",
+                    ShellIcons.Layers, tint = ShellColors.Sky) { sheet = "providers" }
+                GroupDivider()
+                GroupRow("Per-host access", "Provider and privacy for each host", ShellIcons.GppGood,
+                    tint = ShellColors.Online) { sheet = "hosts" }
+                GroupDivider()
+                GroupRow("Memory", "History sent and idle clearing", ShellIcons.History,
+                    tint = ShellColors.Lilac) { sheet = "memory" }
+            }
+            Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(ShellIcons.Lock, null, Modifier.size(16.dp), tint = ShellColors.TextLo)
+                Text("Chats live in memory only. Tap Context in a chat to see exactly what will be sent.",
+                    style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+            }
+            OutlinedButton({ clear = true }, Modifier.fillMaxWidth()) {
+                Text("Clear conversations", color = ShellColors.Danger)
+            }
         }
+    }
+    when (sheet) {
+        "providers" -> ProvidersSheet(vm, { v, k -> draft = v; key = k; fetched = null; notice = null }) { sheet = null }
+        "hosts" -> HostAccessSheet(vm) { sheet = null }
+        "memory" -> MemorySheet(vm) { sheet = null }
     }
     fetched?.let { models ->
         ModalBottomSheet(onDismissRequest = { fetched = null }, sheetState = rememberModalBottomSheetState(true),
@@ -179,6 +245,8 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
             var query by remember { mutableStateOf("") }
             Column(Modifier.fillMaxWidth().fillMaxHeight(.8f).imePadding().padding(horizontal = PageGutter)) {
                 Text("Choose a model", style = MaterialTheme.typography.headlineSmall)
+                Text("${models.size} available  ·  ${address?.host.orEmpty()}", color = ShellColors.TextLo,
+                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(14.dp))
                 SearchField(query, { query = it }, "Search models")
                 val matches = models.filter { it.contains(query.trim(), true) }
@@ -213,5 +281,50 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                 }
             },
             dismissButton = { TextButton(dismiss) { Text("Cancel") } })
+    }
+}
+
+internal class AiPreset(val name: String, val url: String) {
+    val host: String? = runCatching { aiBaseUrl(url).host }.getOrNull()
+}
+
+/** Common OpenAI-compatible endpoints. Anything else is Custom. */
+internal val AiPresets = listOf(
+    AiPreset("OpenAI", "https://api.openai.com/v1"),
+    AiPreset("Anthropic", "https://api.anthropic.com/v1"),
+    AiPreset("OpenRouter", "https://openrouter.ai/api/v1"),
+    AiPreset("Groq", "https://api.groq.com/openai/v1"),
+    AiPreset("Ollama", "http://localhost:11434/v1"),
+)
+
+@Composable
+private fun Intro() {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            IconTile(ShellIcons.AutoAwesome, ShellColors.Lilac, 56.dp)
+            Spacer(Modifier.height(4.dp))
+            Text("Bring your own AI", style = MaterialTheme.typography.titleLarge)
+            Text("Explain errors, review commands and get help in any terminal.", color = ShellColors.TextLo,
+                style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        ListGroup {
+            IntroRow(ShellIcons.Route, "Your provider, your key", "OpenAI, Anthropic, OpenRouter, Groq, Ollama or any compatible API.")
+            GroupDivider()
+            IntroRow(ShellIcons.Visibility, "You see what's sent", "Nothing leaves the device until you send it, and secrets are masked.")
+            GroupDivider()
+            IntroRow(ShellIcons.Terminal, "Never runs on its own", "Commands are only inserted or run when you tap.")
+        }
+    }
+}
+
+@Composable
+private fun IntroRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        IconTile(icon, ShellColors.Accent, 36.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }

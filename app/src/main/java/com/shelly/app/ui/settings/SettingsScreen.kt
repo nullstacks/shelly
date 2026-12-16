@@ -29,7 +29,7 @@ import com.shelly.app.ui.terminal.terminalPalette
 import com.shelly.app.ui.theme.*
 
 @Composable
-fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStatus: String, onAssistant: () -> Unit, onBackup: () -> Unit, onFeatures: () -> Unit, onBackground: () -> Unit, onAppearance: () -> Unit) {
+fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStatus: String, onAssistant: () -> Unit, onBackup: () -> Unit, onFeatures: () -> Unit, onBackground: () -> Unit, onLocalLinux: () -> Unit = {}, onAppearance: () -> Unit) {
     val repo = ServiceLocator.repo
     val settings by repo.settings.collectAsStateWithLifecycle()
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -48,29 +48,40 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                 WorkspaceTitle("Settings", mark = true, horizontalPadding = 0.dp)
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                WorkspaceRow(
-                    "Features & navigation", "Tabs, shortcuts and tool defaults",
-                    ShellIcons.Tune, onClick = onFeatures,
-                )
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
                 AppearancePicker(settings, onBackground,
                     onTheme = { mode -> update { it.copy(appearance = mode) } },
                     onAccent = { accent -> update { it.copy(accent = accent.name) } },
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                WorkspaceRow(
-                    "Terminal appearance", "${terminalPalette(settings.scheme).label} · ${terminalFont(settings.fontId).label}",
-                    ShellIcons.Palette, tint = ShellColors.Sky, onClick = onAppearance,
-                )
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                WorkspaceRow("AI Assistant", aiStatus, ShellIcons.AutoAwesome, tint = ShellColors.Lilac,
-                    onClick = onAssistant)
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                WorkspaceRow("Backup & restore","Encrypted archives and recovery",ShellIcons.Backup,tint=ShellColors.Amber,onClick=onBackup)
+                ListGroup(title = "General") {
+                    GroupRow(
+                        "Features & navigation", "Tabs, shortcuts and tool defaults",
+                        ShellIcons.Tune, onClick = onFeatures,
+                    )
+                    GroupDivider()
+                    GroupRow(
+                        "Terminal appearance", "${terminalPalette(settings.scheme).label} · ${terminalFont(settings.fontId).label}",
+                        ShellIcons.Palette, tint = ShellColors.Sky, onClick = onAppearance,
+                    )
+                    GroupDivider()
+                    GroupRow(
+                        "Local Linux",
+                        when (val linux = com.shelly.app.data.LocalLinux.state.collectAsStateWithLifecycle().value) {
+                            is com.shelly.app.data.LocalLinuxState.Ready -> if (settings.workspace.localLinux) "Alpine · On" else "Alpine · Off"
+                            is com.shelly.app.data.LocalLinuxState.Working -> linux.step + "…"
+                            com.shelly.app.data.LocalLinuxState.Unsupported -> "Not available on this device"
+                            else -> "Run Alpine Linux on this device"
+                        },
+                        ShellIcons.Terminal, tint = ShellColors.Online, onClick = onLocalLinux,
+                    )
+                    GroupDivider()
+                    GroupRow("AI Assistant", aiStatus, ShellIcons.AutoAwesome, tint = ShellColors.Lilac,
+                        onClick = onAssistant)
+                    GroupDivider()
+                    GroupRow("Backup & restore", "Encrypted archives and recovery", ShellIcons.Backup,
+                        tint = ShellColors.Amber, onClick = onBackup)
+                }
             }
             item {
                 Group("Security") {
@@ -152,14 +163,11 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
 
 @Composable
 internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column {
-        SectionLabel(title, topPadding = 12.dp)
-        SurfaceCard(content = content)
-    }
+    ListGroup(title = title, content = content)
 }
 
 @Composable
-internal fun SettingDivider() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = CardBorder)
+internal fun SettingDivider() = GroupDivider()
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -171,7 +179,7 @@ private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, on
     }
     SurfaceCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Appearance", style = MaterialTheme.typography.titleMedium)
+            Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             BoxWithConstraints {
                 val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 val large = maxWidth < 276.dp * scale

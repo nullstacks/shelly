@@ -39,7 +39,16 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     override val hosts = savedHosts.asStateFlow()
     override val keys = savedKeys.asStateFlow()
     override val settings = preferences.asStateFlow()
-    override fun host(id: String) = hosts.value.firstOrNull { it.id == id }
+    override fun host(id: String) = hosts.value.firstOrNull { it.id == id } ?: localHost(id)
+
+    init {
+        LocalLinux.initialize(app)
+    }
+
+    /** The Alpine environment counts as a host only while it is enabled and installed. */
+    private fun localHost(id: String) = LocalLinux.host.takeIf {
+        id == LocalLinux.HostId && preferences.value.workspace.localLinux && LocalLinux.ready
+    }
     override fun hasPassword(id: String) = store.hasPassword(id)
 
     @Synchronized
@@ -209,19 +218,28 @@ class DeviceShellRepository(context: Context) : ShellRepository {
 
     @Synchronized
     override fun updateSettings(value: AppSettings) {
-        store.saveSettings(value)
-        preferences.value = value
+        val normalized = value.copy(fontSize = terminalFontSize(value.fontSize))
+        store.saveSettings(normalized)
+        preferences.value = normalized
     }
 
     override suspend fun openTerminal(hostId: String, confirm: ConfirmHost) = shell(hostId,confirm,true,null)
-    internal suspend fun shell(hostId:String,confirm:ConfirmHost,initial:Boolean,mux:String?,folder:String?=null): TerminalTransport {
+    internal suspend fun shell(hostId:String,confirm:ConfirmHost,initial:Boolean,mux:String?,folder:String?=null,
+        expectedEndpoint: String? = null): TerminalTransport {
         val host = checkNotNull(host(hostId)) { "This host has been removed." }
+        check(expectedEndpoint == null || expectedEndpoint == host.endpoint) { "The saved connection changed. Reopen the terminal." }
+        if (host.local) {
+            check(mux == null) { "tmux sessions are only for remote hosts." }
+            return runInterruptible(Dispatchers.IO) {
+                LocalLinux.launch(app, folder) {}
+            }
+        }
         if(store.note("mosh.$hostId")=="yes" && mux==null && folder==null){
             val transport=mobile(app,host){terminalClosed(hostId)}
             recordConnection(hostId,terminal=true)
             return transport
         }
-        val connection = ssh.connect(hostId, confirm)
+        val connection = ssh.connect(hostId, confirm, host.endpoint)
         var terminal: SshTerminal? = null
         var startupCommand: String? = null
         try {
@@ -256,8 +274,12 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         }
     }
 
+    /** Runs a file operation on the local Alpine rootfs, or returns null for a remote host. */
+    private suspend fun <T : Any> local(hostId: String, block: LocalFiles.() -> T): T? =
+        if (hostId != LocalLinux.HostId) null else runInterruptible(Dispatchers.IO) { LocalLinux.files().block() }
+
     override suspend fun browse(hostId: String, path: String, confirm: ConfirmHost): RemoteDirectory =
-        sftp(hostId, confirm, record = true) { readDirectory(path) }
+        local(hostId) { browse(path) } ?: sftp(hostId, confirm, record = true) { readDirectory(path) }
 
     private fun ChannelSftp.readDirectory(path: String): RemoteDirectory {
         val actualPath = if (path.isEmpty()) pwd() else realpath(path)
@@ -282,7 +304,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     }
 
     override suspend fun mkdir(hostId: String, folder: String, path: String, confirm: ConfirmHost): Result<RemoteDirectory> =
-        sftp(hostId, confirm, record = true) {
+        local(hostId) { mkdir(path); runCatching { browse(folder) } } ?: sftp(hostId, confirm, record = true) {
             mkdir(path)
             runCatching { readDirectory(folder) }
         }
@@ -291,6 +313,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         hostId: String, folder: String, path: String, source: () -> InputStream, confirm: ConfirmHost,
         progress: TransferProgress,
     ): Result<RemoteDirectory> =
+        local(hostId) { upload(path, source, progress); runCatching { browse(folder) } } ?:
         sftp(hostId, confirm, record = true) {
             val destination = path.literalPath()
             val staging = "${path.substringBeforeLast('/')}/.shelly-upload-${UUID.randomUUID()}".literalPath()
@@ -312,14 +335,49 @@ class DeviceShellRepository(context: Context) : ShellRepository {
             runCatching { readDirectory(folder) }
         }
 
+    override suspend fun uploadTemporary(
+        plan: TemporaryUploadPlan, source: () -> InputStream, confirm: ConfirmHost, progress: TransferProgress,
+    ): String = sftp(plan.hostId, confirm, expectedEndpoint = plan.endpoint) { writeTemporary(plan, source, progress) }
+
+    internal suspend fun uploadTemporaryOn(
+        terminal: SshTerminal, plan: TemporaryUploadPlan, source: () -> InputStream, progress: TransferProgress,
+    ): String = terminal.withSftp { writeTemporary(plan, source, progress) }
+
+    private fun ChannelSftp.writeTemporary(
+        plan: TemporaryUploadPlan, source: () -> InputStream, progress: TransferProgress,
+    ): String {
+        val channel = this
+        return object : TemporaryUploadTarget {
+            override fun create(folder: String) = channel.mkdir(folder)
+            override fun makePrivate(folder: String) {
+                channel.chmod(0b111_000_000, folder)
+                val attrs = channel.lstat(folder)
+                check(attrs.isDir && (attrs.permissions and 0x1ff) == 0b111_000_000) {
+                    "Could not protect the upload folder on this server."
+                }
+            }
+            override fun verifyMissing(path: String) = channel.ensureMissing(path)
+            override fun write(path: String, source: InputStream) = channel.put(source, path)
+            override fun finish(path: String, bytes: Long) {
+                val attrs = channel.lstat(path)
+                check(!attrs.isDir && !attrs.isLink && attrs.size == bytes) { "The uploaded file could not be verified." }
+            }
+            override fun removeFile(path: String) {
+                try { channel.rm(path) }
+                catch (failure: SftpException) { if (failure.id != ChannelSftp.SSH_FX_NO_SUCH_FILE) throw failure }
+            }
+            override fun removeFolder(folder: String) = channel.rmdir(folder)
+        }.uploadIsolated(plan, source, progress)
+    }
+
     override suspend fun download(
         hostId: String, path: String, destination: () -> OutputStream, confirm: ConfirmHost, progress: TransferProgress,
-    ) = sftp<Unit>(hostId, confirm) {
+    ) = local(hostId) { download(path, destination, progress) } ?: sftp<Unit>(hostId, confirm) {
         get(path.literalPath()).use { input -> destination().counted(progress).use { output -> input.copyTo(output) } }
     }
 
     override suspend fun readSample(hostId: String, path: String, maxBytes: Int, confirm: ConfirmHost) =
-        sftp(hostId, confirm) {
+        local(hostId) { readSample(path, maxBytes) } ?: sftp(hostId, confirm) {
             val version = stat(path.literalPath()).version()
             get(path.literalPath()).use { input ->
                 val buffer = ByteArray(maxBytes + 1)
@@ -336,7 +394,8 @@ class DeviceShellRepository(context: Context) : ShellRepository {
 
     override suspend fun writeFile(
         hostId: String, folder: String, path: String, bytes: ByteArray, expected: FileVersion?, confirm: ConfirmHost,
-    ) = sftp(hostId, confirm, record = true) {
+    ) = local(hostId) { SavedFile(writeFile(path, bytes, expected), runCatching { browse(folder) }) } ?:
+        sftp(hostId, confirm, record = true) {
         val target = path.literalPath()
         val current = stat(target)
         require(!current.isDir) { "Only files can be edited." }
@@ -347,7 +406,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     }
 
     override suspend fun rename(hostId: String, folder: String, from: String, to: String, confirm: ConfirmHost) =
-        sftp(hostId, confirm, record = true) {
+        local(hostId) { rename(from, to); runCatching { browse(folder) } } ?: sftp(hostId, confirm, record = true) {
             // Servers with posix-rename replace an existing target silently, so check first.
             ensureMissing(to.literalPath())
             rename(from.literalPath(), to.literalPath())
@@ -355,7 +414,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         }
 
     override suspend fun delete(hostId: String, folder: String, path: String, confirm: ConfirmHost) =
-        sftp(hostId, confirm, record = true) {
+        local(hostId) { delete(path); runCatching { browse(folder) } } ?: sftp(hostId, confirm, record = true) {
             require(path.trimEnd('/').isNotEmpty()) { "Shelly will not delete the root folder." }
             removeTree(path)
             runCatching { readDirectory(folder) }
@@ -427,8 +486,12 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     override suspend fun forgetHost(endpoint: String) = runInterruptible(Dispatchers.IO) { store.forgetHost(endpoint) }
 
 
-    internal suspend fun <T> sftp(hostId: String, confirm: ConfirmHost, record: Boolean = false, block: ChannelSftp.() -> T): T {
-        val connection = ssh.connect(hostId, confirm)
+    internal suspend fun <T> sftp(
+        hostId: String, confirm: ConfirmHost, record: Boolean = false,
+        expectedEndpoint: String? = null, block: ChannelSftp.() -> T,
+    ): T {
+        require(hostId != LocalLinux.HostId) { "Files are not available for the local Linux terminal." }
+        val connection = ssh.connect(hostId, confirm, expectedEndpoint)
         try {
             return runInterruptible(Dispatchers.IO) {
                 val channel = connection.session.openChannel("sftp") as ChannelSftp

@@ -22,6 +22,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewAssetLoader
 import com.shelly.app.data.AppSettings
 import com.shelly.app.data.CommandSource
+import com.shelly.app.data.MinTerminalFont
+import com.shelly.app.data.MaxTerminalFont
+import com.shelly.app.data.terminalFontSize
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
@@ -59,12 +62,17 @@ internal fun TerminalSurface(bridge: TerminalBridge, settings: AppSettings, acti
             bridge.fail()
         }
     }
-    LaunchedEffect(bridge, settings.fontSize, settings.scheme, settings.fontId) {
-        bridge.configure(settings.fontSize, terminalPalette(settings.scheme), terminalFont(settings.fontId))
+    LaunchedEffect(bridge, settings.fontSize, settings.scheme, settings.fontId, settings.workspace.sessionPreviews) {
+        bridge.configure(settings.fontSize, terminalPalette(settings.scheme), terminalFont(settings.fontId),
+            settings.workspace.sessionPreviews)
     }
 }
 
-internal class TerminalBridge(private val tab: TerminalTab) {
+internal class TerminalBridge(
+    private val tab: TerminalTab,
+    private val allowSessionPreview: () -> Boolean = { false },
+    private val onPinchSize: (Int) -> Unit = {},
+) {
     var modifier by mutableStateOf("")
         private set
     var hasSelection by mutableStateOf(false)
@@ -162,6 +170,22 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         }
 
         @JavascriptInterface
+        fun fontSize(size: Int) {
+            if (size !in MinTerminalFont.toInt()..MaxTerminalFont.toInt()) return
+            main.post {
+                if (view != null && active && !failed) onPinchSize(size)
+            }
+        }
+
+        @JavascriptInterface
+        fun sessionPreview(text: String) {
+            if (text.length > SessionPreviewMaxChars) return
+            main.post {
+                if (view != null && active && !failed && allowSessionPreview()) tab.preview(text)
+            }
+        }
+
+        @JavascriptInterface
         fun scrollPosition(away: Boolean) { main.post { if (view != null) awayFromBottom = away } }
 
         @JavascriptInterface
@@ -201,10 +225,10 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         if (active) lastSize?.let(tab::resize)
     }
 
-    suspend fun configure(fontSize: Float, palette: TerminalPalette, font: TerminalFont) {
+    suspend fun configure(fontSize: Float, palette: TerminalPalette, font: TerminalFont, sessionPreviews: Boolean) {
         ready.await()
         val fontFile = font.file?.let(JSONObject::quote) ?: "null"
-        view?.evaluateJavascript("shellyConfigure($fontSize, ${palette.webTheme}, $fontFile)", null)
+        view?.evaluateJavascript("shellyConfigure(${terminalFontSize(fontSize)}, ${palette.webTheme}, $fontFile, $MinTerminalFont, $MaxTerminalFont, $sessionPreviews)", null)
     }
 
     suspend fun renderOutput() {
@@ -213,6 +237,7 @@ internal class TerminalBridge(private val tab: TerminalTab) {
         val batch = OutputBatch()
         try {
             replayHistory(feed.history, batch)
+            view?.evaluateJavascript("shellySessionPreview()", null)
             for (first in feed.updates) {
                 write(batchOutput(first, feed, batch))
             }

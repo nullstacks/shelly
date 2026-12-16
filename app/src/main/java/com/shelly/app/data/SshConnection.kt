@@ -45,8 +45,11 @@ internal class SshConnection(
     private val hosts: () -> List<Host>,
     private val strictHostKeys: () -> Boolean,
 ) {
-    suspend fun connect(id: String, confirm: ConfirmHost): ConnectionChain {
+    suspend fun connect(id: String, confirm: ConfirmHost, expectedEndpoint: String? = null): ConnectionChain {
         val snapshot = hosts().associateBy { it.id }
+        if (expectedEndpoint != null) {
+            check(snapshot[id]?.endpoint == expectedEndpoint) { "The saved connection changed. Reopen the terminal." }
+        }
         val chain = ArrayDeque<Host>()
         val visited = mutableSetOf<String>()
         var next: String? = id
@@ -194,6 +197,18 @@ class SshTerminal internal constructor(
     private val onClose: () -> Unit,
 ) : TerminalTransport {
     private val closed = AtomicBoolean()
+
+    internal suspend fun <T> withSftp(block: com.jcraft.jsch.ChannelSftp.() -> T): T = runInterruptible(Dispatchers.IO) {
+        check(!closed.get()) { "The terminal has disconnected." }
+        val session = connection.session
+        val sftp = session.openChannel("sftp") as com.jcraft.jsch.ChannelSftp
+        try {
+            sftp.connect(15_000)
+            sftp.block()
+        } finally {
+            sftp.disconnect()
+        }
+    }
 
     override val lost get() = !connection.session.isConnected && shell.exitStatus < 0
     override fun send(bytes: ByteArray) {

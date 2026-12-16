@@ -148,8 +148,6 @@ private fun Shortcuts(edit: EditWorkspace,onKeys:()->Unit) {
         Visibility(edit, Feature.HomeHistory, "History", "Recording is controlled under Security", ShellIcons.History)
     }
     Group("Terminal toolbar") {
-        Visibility(edit, Feature.TerminalFiles, "Switch to files", "Files stays available in the menu", ShellIcons.FolderOpen)
-        SettingDivider()
         Visibility(edit, Feature.TerminalNewTab, "New terminal tab", "Show the plus button beside open shells", ShellIcons.Add)
     }
 }

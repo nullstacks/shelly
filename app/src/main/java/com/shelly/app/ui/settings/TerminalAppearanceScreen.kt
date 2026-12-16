@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -34,8 +35,9 @@ import com.shelly.app.ui.components.LocalDockInset
 import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.components.ScreenScaffold
 import com.shelly.app.ui.components.WorkspaceBack
-import com.shelly.app.ui.terminal.MaxTerminalFont
-import com.shelly.app.ui.terminal.MinTerminalFont
+import com.shelly.app.ui.terminal.ConnectionBarPositionPicker
+import com.shelly.app.data.MaxTerminalFont
+import com.shelly.app.data.MinTerminalFont
 import com.shelly.app.ui.terminal.TerminalFont
 import com.shelly.app.ui.terminal.TerminalPalette
 import com.shelly.app.ui.terminal.terminalFont
@@ -60,7 +62,7 @@ internal fun TerminalAppearanceScreen(repo: ShellRepository, onBack: () -> Unit)
             .onFailure { error = it.message ?: "Could not save terminal appearance." }
     }
 
-    ScreenScaffold("Terminal theme & font", compact = true, navigationIcon = { WorkspaceBack(onBack) }) {
+    ScreenScaffold("Terminal appearance", compact = true, navigationIcon = { WorkspaceBack(onBack) }) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(144.dp),
             modifier = Modifier.fillMaxSize().selectableGroup(),
@@ -70,6 +72,12 @@ internal fun TerminalAppearanceScreen(repo: ShellRepository, onBack: () -> Unit)
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    ConnectionBarPositionPicker(settings.workspace.connectionBarPosition, onSelect = { position ->
+                        update { it.copy(workspace = it.workspace.copy(connectionBarPosition = position)) }
+                    })
+                    SessionPreviewPreference(settings.workspace.sessionPreviews) { on ->
+                        update { it.copy(workspace = it.workspace.copy(sessionPreviews = on)) }
+                    }
                     FontControls(settings.fontSize, selectedFont, family,
                         onSize = { size -> update { it.copy(fontSize = size) } },
                         onFont = { font -> update { it.copy(fontId = font.id) } },
@@ -93,6 +101,23 @@ internal fun TerminalAppearanceScreen(repo: ShellRepository, onBack: () -> Unit)
     error?.let { message ->
         AlertDialog(onDismissRequest = { error = null }, title = { Text("Terminal appearance") },
             text = { Text(message) }, confirmButton = { TextButton({ error = null }) { Text("OK") } })
+    }
+}
+
+@Composable
+private fun SessionPreviewPreference(enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Surface(shape = ControlShape, color = ShellColors.Surface, border = BorderStroke(1.dp, CardBorder)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Session previews", style = MaterialTheme.typography.titleSmall)
+                Text("Show the last visible terminal lines in Sessions. Previews stay on this device.",
+                    color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(enabled, onChange, modifier = Modifier.semantics {
+                contentDescription = "Session previews"
+            })
+        }
     }
 }
 

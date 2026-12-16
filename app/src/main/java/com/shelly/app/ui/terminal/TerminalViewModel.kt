@@ -40,7 +40,9 @@ internal fun networkError(e:Exception) = generateSequence<Throwable>(e){it.cause
     it is java.net.SocketException || it is java.net.SocketTimeoutException ||
     it is java.net.UnknownHostException || it is java.io.EOFException
 }
-class TerminalTab(val id: String,val hostId:String=id,val mux:String?=null, name:String="") {
+class TerminalTab(val id: String, val hostId: String = id, val mux: String? = null, name: String = "",
+    internal val connectedEndpoint: String? = null,
+) {
     var cwd by mutableStateOf("")
     var title by mutableStateOf(name)
     internal sealed interface Command {
@@ -50,10 +52,20 @@ class TerminalTab(val id: String,val hostId:String=id,val mux:String?=null, name
 
     private val currentStatus = MutableStateFlow(TerminalStatus())
     val status = currentStatus.asStateFlow()
+    private val sessionPreview = MutableStateFlow("")
+    val lastScreenPreview = sessionPreview.asStateFlow()
+
+    /** Last painted excerpt, held only with the open shell. Never stored, sent or logged. */
+    internal fun preview(text: String) {
+        sessionPreview.value = if (currentStatus.value.connected) safeSessionPreview(text) else ""
+    }
+
+    internal fun clearPreview() { sessionPreview.value = "" }
     internal val commands = Channel<Command>(64)
     internal class OutputFeed(val history: List<ByteArray>, val updates: Channel<ByteArray>)
     private var output: Channel<ByteArray>? = null
     internal var job: Job? = null
+    internal var transport: com.shelly.app.data.TerminalTransport? = null
     @Volatile
     internal var size: TerminalSize? = null
         private set
@@ -86,7 +98,10 @@ class TerminalTab(val id: String,val hostId:String=id,val mux:String?=null, name
         if (currentStatus.value.connected) commands.trySend(Command.Resize(value))
     }
 
-    internal fun status(value: TerminalStatus) { currentStatus.value = value }
+    internal fun status(value: TerminalStatus) {
+        currentStatus.value = value
+        if (!value.connected) clearPreview()
+    }
     internal fun attachOutput(): OutputFeed {
         output?.cancel()
         val updates = Channel<ByteArray>(16)
@@ -125,12 +140,16 @@ class TerminalViewModel(
     val tabs = allTabs.asStateFlow()
     private val selected = MutableStateFlow<String?>(null)
     val active = selected.asStateFlow()
+    internal val uploads = TerminalUploads(viewModelScope, repo, confirm) { tab ->
+        tab in allTabs.value && tab.status.value.connected && repo.host(tab.hostId)?.endpoint == tab.connectedEndpoint
+    }
 
     init {
         viewModelScope.launch { disconnectRequests.collect { closeAll() } }
     }
 
     fun closeAll() {
+        uploads.closeAll()
         allTabs.value.forEach { it.job?.cancel() }
         allTabs.value = emptyList()
         selected.value = null
@@ -165,6 +184,7 @@ class TerminalViewModel(
     }
 
     fun close(id: String) {
+        allTabs.value.firstOrNull { it.id == id }?.let(uploads::onClosed)
         allTabs.value.firstOrNull { it.id == id }?.job?.cancel()
         allTabs.value = allTabs.value.filterNot { it.id == id }
         if (selected.value == id) selected.value = allTabs.value.firstOrNull()?.id
@@ -173,6 +193,7 @@ class TerminalViewModel(
     fun reconnect(id: String) {
         allTabs.value = allTabs.value.map {
             if (it.id == id) {
+                uploads.onClosed(it)
                 it.job?.cancel()
                 start(it.hostId,it.id,it.mux,it.title,false)
             } else it
@@ -180,7 +201,7 @@ class TerminalViewModel(
     }
 
     private fun start(id:String,key:String,mux:String?,name:String,initial:Boolean,attempt:Int=0,folder:String?=null): TerminalTab {
-        val tab = TerminalTab(key,id,mux,name)
+        val tab = TerminalTab(key,id,mux,name, repo.host(id)?.endpoint)
         tab.recorder = { command, source ->
             viewModelScope.launch {
                 try {
@@ -195,12 +216,13 @@ class TerminalViewModel(
         tab.job = viewModelScope.launch {
             try {
                 val start = SystemClock.elapsedRealtime()
-                val terminal = if(repo is DeviceShellRepository) repo.shell(id,confirm,initial,mux,folder) else repo.openTerminal(id,confirm)
+                val terminal = if(repo is DeviceShellRepository) repo.shell(id, confirm, initial, mux, folder, tab.connectedEndpoint) else repo.openTerminal(id,confirm)
+                tab.transport = terminal
                 try {
                     if (!initial) tab.publishOutput(("\r\n[Sessions] "+(if(mux==null) "Fresh shell" else "Connecting to tmux $mux")+"\r\n").toByteArray())
                     val now = SystemClock.elapsedRealtime()
                     tab.status(TerminalStatus(connected = true, connecting = false,
-                        message = "Connected in ${now - start} ms", connectedAt = now))
+                        message = "Connected in " + (now - start).let { if (it < 1000) "$it ms" else String.format(java.util.Locale.US, "%.1f s", it / 1000.0) }, connectedAt = now))
                     coroutineScope {
                         val writer = launch(Dispatchers.IO) {
                             tab.size?.let { terminal.resize(it.columns, it.rows, it.width, it.height) }
@@ -221,6 +243,7 @@ class TerminalViewModel(
                         }
                     }
                 } finally {
+                    tab.transport = null
                     withContext(NonCancellable + Dispatchers.IO) { terminal.close() }
                 }
                 tab.status(TerminalStatus(connecting = false, message = "Disconnected"))
@@ -237,6 +260,7 @@ class TerminalViewModel(
                 }
                 tab.status(TerminalStatus(connecting = false, message = failure.message ?: "SSH connection failed."))
             } finally {
+                uploads.onClosed(tab)
                 tab.commands.close()
             }
         }

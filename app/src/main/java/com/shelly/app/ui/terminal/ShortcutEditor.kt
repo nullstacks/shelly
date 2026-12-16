@@ -132,23 +132,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                 }
             }
             if (error) Text("Couldn’t save shortcut keys. Try again.", color = ShellColors.Danger)
-            Row(
-                Modifier.fillMaxWidth()
-                    .padding(horizontal = PageGutter)
-                    .background(ShellColors.Surface, CardShape)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(ShellIcons.MoreHoriz, "More keys preview", tint = ShellColors.TextLo)
-                LazyRow(
-                    Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                ) {
-                    items(draft.inArea(KeyArea.Bar), key = { it.id }) { KeyFace(it) }
-                }
-                Icon(ShellIcons.Keyboard, null, tint = ShellColors.Accent)
-            }
+            ShortcutPreview(draft, Modifier.fillMaxWidth().padding(horizontal = PageGutter).testTag("shortcut-preview"))
             Text(
                 "Hold and drag to reorder or move between sections. Changes apply to all sessions.",
                 Modifier.padding(horizontal = PageGutter, vertical = 10.dp),
@@ -192,7 +176,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                         item(key = area.name) {
                             Row(
                                 Modifier.fillMaxWidth()
-                                    .heightIn(min = 48.dp)
+                                    .heightIn(min = 42.dp)
                                     .background(
                                         if (drop?.key == area.name) ShellColors.AccentSurface
                                         else androidx.compose.ui.graphics.Color.Transparent,
@@ -317,7 +301,8 @@ private fun ShortcutRow(
     Row(
         Modifier.fillMaxWidth()
             .alpha(if (dragging) .35f else 1f)
-            .background(ShellColors.Surface, ControlShape)
+            .background(ShellColors.Surface, TerminalKeyShape)
+            .border(BorderStroke(1.dp, CardBorder), TerminalKeyShape)
             .semantics {
                 customActions =
                     options.map { (label, action) ->
@@ -327,7 +312,7 @@ private fun ShortcutRow(
                         }
                     }
             }
-            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 10.dp, end = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

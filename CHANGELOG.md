@@ -1,3 +1,48 @@
+# Shelly 0.21.0 · Local Linux
+
+- **Local Linux:** an opt-in Alpine Linux 3.25 shell that runs on the device under PRoot, with no server and no root needed. Turn it on in **Settings → Local Linux**. The rootfs downloads only after you enable it, is checked against a pinned SHA-256, and **Remove** deletes it. Open it from **Home → This device**, install packages with `apk`, and close a tab to end its processes.
+- **Local files:** browse, preview, edit, upload, download, rename, copy, chmod and delete files inside the local Linux system, using the same Files workspace as SFTP. **Shell here** opens a terminal in the current folder.
+- **Simpler AI setup:** provider presets for OpenAI, Anthropic, OpenRouter, Groq and Ollama, with one card for the URL, key and model. **Fetch models** and **Test connection** sit side by side. Saved providers, per-host access and memory moved into **Advanced** sheets. The assistant has a cleaner welcome screen.
+- **UI polish:** modernized Home, Sessions, Library, Settings and terminal surfaces.
+- **Performance:** encrypted notes are cached in memory and the Keystore key handle is reused, cutting repeated decryption. Regexes on hot paths are no longer recompiled on every call.
+- The APK bundles PRoot (GPL-2.0), libtalloc (LGPL-3.0) and libandroid-shmem (BSD-3). See `native/README.md` for sources and checksums.
+
+# Shelly 0.20.0 · Session previews
+
+- Each open SSH shell has a clipped read-only excerpt of its last rendered screen in Sessions. Resume and session options stay available. Files tabs remain compact.
+- Terminal previews stay in memory and are not visible in Recents. Disable them in **Settings → Terminal appearance → Session previews**.
+- Files keeps one labeled **Shell here** action. The expanded shortcut tray blends with the terminal scheme instead of drawing a dark full-width strip.
+
+# Shelly 0.19.0 · Terminal controls
+
+- Use **+ → New files tab**. The terminal no longer has a separate folder shortcut or Browse files menu item.
+- Choose **Top** or **Bottom** in **Settings → Terminal appearance** only.
+- Pinch zoom now updates the saved text size and the **⋮** menu. Both text controls start from the displayed size, including when you switch terminal tabs.
+- The narrow four-column shortcut tray scrolls vertically again instead of paging. All shortcut keys, including the terminal arrows, remain available.
+
+# Shelly 0.18.0 · Files tabs and terminal uploads
+
+- The same connection strip switches between SSH shells and independent SFTP tabs. **+** creates either kind of tab, including multiple folders on one server.
+- Matching connection and shortcut bar heights, and a narrower default shortcut grid with four rows per page. Other keys and customization remain available.
+- Upload an Android-picker document to the current session’s server after reviewing the destination. A new private per-upload folder prevents overwrites. Progress, cancel and Copy remote path are available; no shell input is sent.
+- The supplied build updates the 0.17.0 Terminal Preview in place, with the same signing certificate and package ID.
+
+# Shelly 0.17.0 · Terminal layout
+
+- Choose **Top** or **Bottom** for the connection bar in Settings or from an open terminal. The setting is saved, including in workspace backups. Changing it does not recreate the open terminal.
+- Rounded connection controls, an evenly spaced shortcut strip, and a compact expanded keys grid. Narrow or short viewports keep keyboard access and can scroll the keys. The editor now previews the same key shapes.
+- Rounded connection cards now show a safe SSH status panel and smaller SFTP rows. Terminal output is not shown on the overview.
+- The isolated Terminal Preview keeps the assistant features from 0.16.0 and leaves older preview and release installs in place.
+
+# Shelly 0.16.0 · Assistant workspace
+
+- Choose Ask, Diagnose, Explain or Review in Library or in a terminal. Each mode has its own guidance and editable follow-up suggestions.
+- Review exactly which messages will be sent. Choose how much chat history to include, with a cap on prior content. Requests remain bound to the selected provider. A stale preview cannot silently change the question.
+- Try the sample backup log, identify a local clue and focus on error lines with reversible filtering. Common secrets are masked before sharing. Always double-check sensitive content.
+- Redesigned assistant, composer and provider setup use the existing theme, accent and native controls. Test connection status is separate from saved settings.
+- Support text-part arrays and multi-line events from compatible chat providers. Ignore unsupported action payloads.
+- Added the separate `com.shelly.app.ai.preview` test channel. Existing release, debug and side-by-side preview identities are unchanged.
+
 # Shelly 0.15.0 · Guided tools and custom terminal keys
 
 - **Automation** now has Build, Targets and Results tabs. Tap the info icon for a Disk usage walkthrough. Search saved hosts, review one step at a time and see passed, failed and skipped hosts with their output. Production hosts still require individual selection and extra review. Review retries before running them.
