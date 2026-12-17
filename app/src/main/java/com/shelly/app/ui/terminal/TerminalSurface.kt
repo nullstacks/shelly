@@ -143,7 +143,10 @@ internal class TerminalBridge(
         fun ready() { this@TerminalBridge.ready.complete(Unit) }
 
         @JavascriptInterface
-        fun configured() { this@TerminalBridge.configured.complete(Unit) }
+        fun configured() {
+            this@TerminalBridge.configured.complete(Unit)
+            main.post { if (keyboardLocked) view?.evaluateJavascript("shellyLockKeyboard(true)", null) }
+        }
 
         @JavascriptInterface
         fun written(token: Int) {
@@ -360,6 +363,16 @@ internal class TerminalBridge(
             if (view === terminal) terminal.context.getSystemService(InputMethodManager::class.java)
                 .showSoftInput(terminal, InputMethodManager.SHOW_IMPLICIT)
         }
+    }
+
+    /** Free-hand mode: tapping the terminal no longer opens the on-screen keyboard. */
+    var keyboardLocked = false
+        private set
+
+    fun lockKeyboard(locked: Boolean) {
+        keyboardLocked = locked
+        if (locked) hideKeyboard()
+        if (configured.isCompleted) view?.evaluateJavascript("shellyLockKeyboard($locked)", null)
     }
 
     fun hideKeyboard() {

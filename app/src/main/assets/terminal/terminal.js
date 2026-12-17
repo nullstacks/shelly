@@ -252,6 +252,13 @@
   };
 
   window.shellyFocus = () => terminal.focus();
+  // Free-hand mode: taps keep focus for hardware keys and shortcuts but never raise the on-screen keyboard.
+  window.shellyLockKeyboard = locked => {
+    const input = terminal.textarea;
+    if (!input) return;
+    if (locked) input.setAttribute('inputmode', 'none');
+    else input.removeAttribute('inputmode');
+  };
   window.shellyPaste = text => {
     takeModifier();
     // Shelly records complete pasted lines itself; a trailing partial line is captured when Enter is pressed.

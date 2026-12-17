@@ -202,6 +202,8 @@ internal fun TerminalKeyBar(
     joined: Boolean = false,
     /** With [joined], the expanded tray is shown here, above the connection bar, instead of inline. */
     joinedTray: MutableState<(@Composable () -> Unit)?>? = null,
+    keyboardLocked: Boolean = false,
+    onLockKeyboard: (() -> Unit)? = null,
     onKey: (Shortcut) -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -290,6 +292,10 @@ internal fun TerminalKeyBar(
                 },
                 last = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onLockKeyboard != null) DockIcon(ShellIcons.Lock,
+                            if (keyboardLocked) "Unlock keyboard" else "Lock keyboard", onLockKeyboard,
+                            tint = if (keyboardLocked) ShellColors.Accent else ShellColors.TextLo, highlighted = keyboardLocked,
+                            modifier = Modifier.semantics { stateDescription = if (keyboardLocked) "Locked" else "Unlocked" })
                         if (onUpload != null) DockIcon(ShellIcons.FileUpload, "Upload file to server",
                             onUpload, tint = ShellColors.Online, enabled = uploadAvailable)
                         DockIcon(keyboardIcon(imeVisible), keyboardLabel(imeVisible), onKeyboard,

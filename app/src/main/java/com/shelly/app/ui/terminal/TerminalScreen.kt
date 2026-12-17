@@ -131,6 +131,7 @@ internal fun TerminalScreen(
     val imeVisible = WindowInsets.isImeVisible
     val context = LocalContext.current
     var shortcutsVisible by rememberSaveable { mutableStateOf(true) }
+    var keyboardLocked by rememberSaveable { mutableStateOf(false) }
     var hostPicker by rememberSaveable { mutableStateOf<WorkspaceTabType?>(null) }
     var snippetPicker by remember(activeTab) { mutableStateOf(false) }
     var shortcuts by remember { mutableStateOf(runCatching {storage.shortcuts()}.getOrElse{ShortcutLayout.defaults()}) }
@@ -178,8 +179,15 @@ internal fun TerminalScreen(
         onDispose { root.keepScreenOn = previous }
     }
 
+    LaunchedEffect(activeBridge, keyboardLocked) { activeBridge?.lockKeyboard(keyboardLocked) }
+
     fun toggleKeyboard() {
-        if (imeVisible) activeBridge?.hideKeyboard() else activeBridge?.keyboard()
+        if (imeVisible) activeBridge?.hideKeyboard()
+        else {
+            // Asking for the keyboard explicitly ends free-hand mode.
+            if (keyboardLocked) { keyboardLocked = false; activeBridge?.lockKeyboard(false) }
+            activeBridge?.keyboard()
+        }
     }
 
     fun paste(text: String) {
@@ -341,7 +349,12 @@ internal fun TerminalScreen(
                     TerminalKeyBar(activeBridge.modifier,imeVisible,::toggleKeyboard,shortcuts,{editKeys=true},
                             { k -> connected && (k.kind != KeyKind.Snippet || snippets.any { it.id == k.value }) },
                         onUpload = pickUpload, uploadAvailable = canUpload,
-                        terminalBackground = terminalPalette(settings.scheme).background, joined = joinBars, joinedTray = joinedTray) { k ->
+                        terminalBackground = terminalPalette(settings.scheme).background, joined = joinBars, joinedTray = joinedTray,
+                        keyboardLocked = keyboardLocked, onLockKeyboard = {
+                            keyboardLocked = !keyboardLocked
+                            Toast.makeText(context, if (keyboardLocked) "Keyboard locked. Tap freely to scroll and select."
+                                else "Keyboard unlocked.", Toast.LENGTH_SHORT).show()
+                        }) { k ->
                         if (!connected || activeTab !== currentTab()) return@TerminalKeyBar
                         if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         when(k.kind){

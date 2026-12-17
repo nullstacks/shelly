@@ -1,3 +1,7 @@
+# Shelly 0.21.3 · Keyboard lock
+
+- **Keyboard lock:** a padlock button in the terminal shortcut bar stops the on-screen keyboard from opening when you tap the terminal, so you can scroll, select and read without it popping up. Shortcut keys and hardware keyboards keep working. Tap the padlock again, or the keyboard button, to unlock.
+
 # Shelly 0.21.2 · Clearer restore
 
 - **Backup & restore:** **Restore from a file** has its own **Backup passphrase** field. Restore no longer reads the export passphrase.

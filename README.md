@@ -4,9 +4,9 @@
 
 Shelly is an Android SSH client for managing servers from a phone or tablet. Keep multiple shells and files open, inspect Linux servers, and run reviewed commands across selected hosts.
 
-**[What changed in 0.21.2](CHANGELOG.md)** · Android 8.0+
+**[What changed in 0.21.3](CHANGELOG.md)** · Android 8.0+
 
-[Download Shelly 0.21.2](https://github.com/nullstacks/shelly/releases/download/v0.21.2/Shelly-0.21.2-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
+[Download Shelly 0.21.3](https://github.com/nullstacks/shelly/releases/download/v0.21.3/Shelly-0.21.3-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
 
 ## Local Linux on your phone
 
@@ -144,6 +144,7 @@ Stable releases use `com.shelly.app`. The preview uses `com.shelly.app.debug` an
 - **Connect over SSH** with passwords or keys. Set up a jump host, keepalives, a startup command, or agent forwarding per host.
 - **Switch between live shells** with terminal tabs. Use **Terminal actions → Close session** to disconnect a shell.
 - **Keep sessions running in the background.** Shelly shows a notification while shells stay connected after you leave the app. Tap **Disconnect all** there to end them, or turn this off in **Settings → Background sessions**. Fully stopping Shelly closes all sessions.
+- **Lock the keyboard** with the padlock in the shortcut bar. Tapping the terminal then scrolls and selects without opening the on-screen keyboard.
 - **Use terminal shortcuts** for Tab, Ctrl, and the arrow keys. Open **More keys** for Esc, Alt, Home, End, Page Up, and Page Down. **Terminal actions** lets you change the text size, hide the shortcut row, and review multiline clipboard text before pasting.
 - **Browse and transfer files** over SSH File Transfer Protocol (SFTP). Search the current folder, sort by name or size, hide dotfiles, and pull down to refresh. Tap a file to preview text, code, logs, or images without downloading it, and tap **Edit** to change a text file and save it straight back to the server. Open a file's menu to download, rename, copy its path, or delete it. Transfers show their progress and can be canceled.
 - **Review your command history** in **Library → Command history**: every command you run, grouped by day, with search and a host filter. Copy a command, save it as a snippet, or run it again from **Terminal actions → Run from history**. Shelly reads each command from the terminal screen when you press Enter, so completions and recalled commands are recorded as the shell ran them, and input the shell hides, such as passwords, is never saved. Start a command with a space to keep it out of history, or turn recording off in **Settings → Command history**.
