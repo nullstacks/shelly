@@ -450,7 +450,16 @@ fun AppNav(
             }
             composable("shortcut_editor") { com.shelly.app.ui.terminal.ShortcutEditor { nav.popBackStack() } }
             composable("features") { FeaturesScreen({nav.navigate("shortcut_editor")}) { nav.popBackStack() } }
-            composable("backup"){com.shelly.app.ui.settings.BackupPage(tabs.isNotEmpty()||files.open.isNotEmpty()||Transfers.running||tunnelNames.isNotEmpty()){nav.popBackStack()}}
+            composable("backup"){
+                // Name what blocks a restore; a bare disabled button gives no way forward.
+                val blockers = buildList {
+                    if (tabs.isNotEmpty()) add(if (tabs.size == 1) "1 terminal session" else "${tabs.size} terminal sessions")
+                    if (files.open.isNotEmpty()) add(if (files.open.size == 1) "1 Files tab" else "${files.open.size} Files tabs")
+                    if (Transfers.running) add("a file transfer")
+                    if (tunnelNames.isNotEmpty()) add(if (tunnelNames.size == 1) "1 SSH tunnel" else "${tunnelNames.size} SSH tunnels")
+                }
+                com.shelly.app.ui.settings.BackupPage(blockers){nav.popBackStack()}
+            }
             composable("ai_settings") { AiSettingsScreen(assistant) { nav.popBackStack() } }
             composable("assistant") {
                 if (assistant.config.enabled && assistant.config.model.isNotBlank()) {

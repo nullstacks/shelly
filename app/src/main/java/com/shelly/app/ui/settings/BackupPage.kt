@@ -13,11 +13,13 @@ import kotlinx.coroutines.*
 import org.json.JSONArray
 
 @Composable
-internal fun BackupPage(busy: Boolean, back: () -> Unit) {
+internal fun BackupPage(blockers: List<String>, back: () -> Unit) {
+    val busy = blockers.isNotEmpty()
     val context = LocalContext.current
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
+    var restorePassword by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf(false) }
     var keys by remember { mutableStateOf(false) }
     var api by remember { mutableStateOf(false) }
@@ -31,6 +33,7 @@ internal fun BackupPage(busy: Boolean, back: () -> Unit) {
                 pending = withContext(Dispatchers.IO) { block() }
                 message = if (pending == null) "Backup saved" else "Archive verified"
                 password = ""
+                restorePassword = ""
             } catch (e: Exception) {
                 message = "Check the passphrase, archive and file permissions."
             } finally {
@@ -61,7 +64,7 @@ internal fun BackupPage(busy: Boolean, back: () -> Unit) {
                             data.write(buf, 0, n)
                         }
                     }
-                    storage.prepareBackup(Archive.open(data.toByteArray(), password))
+                    storage.prepareBackup(Archive.open(data.toByteArray(), restorePassword))
                 }
         }
     Page("Backup & restore", back) {
@@ -99,12 +102,28 @@ internal fun BackupPage(busy: Boolean, back: () -> Unit) {
         }
         Panel(
             "Restore from a file",
-            if (busy) "Close sessions, files and transfers before restoring."
-            else "Review contents before replacing local profiles.",
+            "Enter the passphrase the backup was made with. You'll see what it contains before anything is replaced.",
         ) {
+            OutlinedTextField(
+                restorePassword,
+                { restorePassword = it },
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                label = { Text("Backup passphrase") },
+                singleLine = true,
+                enabled = !running,
+                visualTransformation = PasswordVisualTransformation(),
+            )
+            val hint = when {
+                busy -> "Close " + blockers.joinToString(", ") + " first. Restoring replaces the hosts they use."
+                restorePassword.isEmpty() -> null
+                restorePassword.length < 12 -> "Backup passphrases have at least 12 characters."
+                else -> null
+            }
+            if (hint != null) Text(hint, color = com.shelly.app.ui.theme.ShellColors.Amber,
+                style = MaterialTheme.typography.bodySmall)
             OutlinedButton(
                 { read.launch(arrayOf("*/*")) },
-                enabled = !busy && !running && password.length >= 12,
+                enabled = !busy && !running && restorePassword.length >= 12,
             ) {
                 Text("Open backup")
             }

@@ -1,3 +1,8 @@
+# Shelly 0.21.2 · Clearer restore
+
+- **Backup & restore:** **Restore from a file** has its own **Backup passphrase** field. Restore no longer reads the export passphrase.
+- When **Open backup** is unavailable, the screen names what to close first, such as "Close 1 terminal session first." It also warns when a passphrase is shorter than 12 characters.
+
 # Shelly 0.21.1 · Cleaner workspace
 
 - Removed the dark strips behind the bottom navigation, the Files connection bar and the terminal's top bar, so each bar sits on the page or terminal background.

@@ -4,9 +4,9 @@
 
 Shelly is an Android SSH client for managing servers from a phone or tablet. Keep multiple shells and files open, inspect Linux servers, and run reviewed commands across selected hosts.
 
-**[What changed in 0.21.1](CHANGELOG.md)** · Android 8.0+
+**[What changed in 0.21.2](CHANGELOG.md)** · Android 8.0+
 
-[Download Shelly 0.21.1](https://github.com/nullstacks/shelly/releases/download/v0.21.1/Shelly-0.21.1-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
+[Download Shelly 0.21.2](https://github.com/nullstacks/shelly/releases/download/v0.21.2/Shelly-0.21.2-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
 
 ## Local Linux on your phone
 
