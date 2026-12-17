@@ -36,8 +36,8 @@ internal class AssistantViewModel(
         } catch (_: Exception) {
             throw AiError("Could not save the assistant settings securely.")
         }
-        // The Run button is local UI state. Toggling it must preserve drafts and replies.
-        if (value != config.copy(showRun = value.showRun) || replacement != null) clearAll()
+        // The Run button and auto-attach are local UI state. Toggling them must preserve drafts and replies.
+        if (value != config.copy(showRun = value.showRun, autoAttach = value.autoAttach) || replacement != null) clearAll()
         config = value
         hasKey = store.hasAiKey()
     }
@@ -99,7 +99,7 @@ internal class AssistantViewModel(
             if (generation != providerGeneration) throw AiError("Reopen the assistant to use the current settings.")
             val current = forHost(tab?.hostId)
             if (!current.enabled) throw AiError("AI is unavailable for this session.")
-            if (current.copy(showRun = bound.showRun) != bound) {
+            if (current.copy(showRun = bound.showRun, autoAttach = bound.autoAttach) != bound) {
                 throw AiError("The provider changed. Reopen the assistant before sending.")
             }
             return current

@@ -206,6 +206,9 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                 GroupDivider()
                 SwitchRow("Show Run button", "Adds Run next to commands. It sends one line and presses Enter.",
                     draft.showRun, { draft = draft.copy(showRun = it) }, enabled = !busy, icon = ShellIcons.PlayArrow)
+                GroupDivider()
+                SwitchRow("Attach visible output", "Opening the assistant in a terminal attaches the current screen. You can review or remove it before sending.",
+                    draft.autoAttach, { draft = draft.copy(autoAttach = it) }, enabled = !busy, icon = ShellIcons.AttachFile)
             }
             OutlinedTextField(
                 draft.instructions, { draft = draft.copy(instructions = it.take(4000)) },

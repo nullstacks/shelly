@@ -141,7 +141,7 @@ internal fun FilesConnectionBar(
     close: (WorkspaceDockItem) -> Unit,
     onNew: (WorkspaceTabType) -> Unit,
 ) {
-    Box(Modifier.fillMaxWidth().background(ShellColors.Ink).padding(horizontal = 6.dp, vertical = 3.dp)) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp)) {
         Surface(Modifier.fillMaxWidth(), color = ShellColors.Surface, shape = TerminalTrayShape,
             border = BorderStroke(1.dp, CardBorder)) {
             Row(Modifier.heightIn(min = TerminalControlHeight).padding(horizontal = 1.dp),

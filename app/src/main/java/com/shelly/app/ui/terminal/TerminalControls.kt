@@ -198,6 +198,10 @@ internal fun TerminalKeyBar(
     onUpload: (() -> Unit)? = null,
     uploadAvailable: Boolean = true,
     terminalBackground: androidx.compose.ui.graphics.Color = ShellColors.Ink,
+    /** The connection bar sits directly above; draw both as one box. */
+    joined: Boolean = false,
+    /** With [joined], the expanded tray is shown here, above the connection bar, instead of inline. */
+    joinedTray: MutableState<(@Composable () -> Unit)?>? = null,
     onKey: (Shortcut) -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -207,28 +211,39 @@ internal fun TerminalKeyBar(
     BackHandler(enabled = expanded && !imeVisible) { expanded = false }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val inline = maxHeight >= 115.dp
+        val tray: @Composable () -> Unit = {
+            MoreKeysTray(
+                extra,
+                armed = ::armed,
+                enabled = enabled,
+                customize = { expanded = false; customize() },
+                onKey = { k ->
+                    // Keep the tray open for repeated navigation and multi-key shortcuts.
+                    // An action with its own review UI should release the tray first.
+                    if (k.kind == KeyKind.Snippet) expanded = false
+                    onKey(k)
+                },
+            )
+        }
+        val hoisted = joined && joinedTray != null
+        if (joinedTray != null) {
+            val show = hoisted && expanded && inline
+            SideEffect { joinedTray.value = if (show) tray else null }
+            DisposableEffect(joinedTray) { onDispose { joinedTray.value = null } }
+        }
         Column(
-            Modifier.fillMaxWidth().background(terminalBackground).padding(horizontal = 6.dp, vertical = 3.dp),
+            Modifier.fillMaxWidth().background(terminalBackground)
+                .padding(start = 6.dp, end = 6.dp, top = if (joined) 0.dp else 3.dp, bottom = 3.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            if (expanded && inline) {
-                Box(Modifier.weight(1f, fill = false).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    MoreKeysTray(
-                        extra,
-                        armed = ::armed,
-                        enabled = enabled,
-                        customize = { expanded = false; customize() },
-                        onKey = { k ->
-                            // Keep the tray open for repeated navigation and multi-key shortcuts.
-                            // An action with its own review UI should release the tray first.
-                            if (k.kind == KeyKind.Snippet) expanded = false
-                            onKey(k)
-                        },
-                    )
-                }
+            // A joined rail hands the expanded tray to the connection bar so the merged box stays intact.
+            if (expanded && inline && !hoisted) {
+                Box(Modifier.weight(1f, fill = false).fillMaxWidth(), contentAlignment = Alignment.Center) { tray() }
             }
             ShortcutRail(
                 quick,
+                shape = if (joined) JoinedBottomShape else TerminalTrayShape,
+                modifier = if (joined) Modifier.offset(y = (-1).dp) else Modifier,
                 first = {
                     Box {
                         if (selected.isNotEmpty() && quick.none(::armed)) {
@@ -390,13 +405,15 @@ private fun railWidth(k: Shortcut): Dp {
 @Composable
 private fun ShortcutRail(
     keys: List<Shortcut>,
+    shape: androidx.compose.ui.graphics.Shape = TerminalTrayShape,
+    modifier: Modifier = Modifier,
     first: @Composable () -> Unit,
     last: @Composable () -> Unit,
     content: @Composable (Shortcut) -> Unit,
 ) {
     Surface(
-        Modifier.fillMaxWidth(),
-        color = ShellColors.Surface, shape = TerminalTrayShape, border = BorderStroke(1.dp, CardBorder),
+        modifier.fillMaxWidth(),
+        color = ShellColors.Surface, shape = shape, border = BorderStroke(1.dp, CardBorder),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = TerminalControlHeight).padding(horizontal = 1.dp),
             verticalAlignment = Alignment.CenterVertically) {

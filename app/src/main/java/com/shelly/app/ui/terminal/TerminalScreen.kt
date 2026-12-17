@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shelly.app.di.ServiceLocator
+import com.shelly.app.data.ConnectionBarPosition
 import com.shelly.app.data.*
 import com.shelly.app.data.CommandSource
 import com.shelly.app.data.Snippet
@@ -40,6 +41,10 @@ import com.shelly.app.ui.theme.*
 /** Lives only for this tab and connection. Selection is never stored in a saved-state bundle. */
 internal class AssistantSheet {
     val outputReview = mutableStateOf<String?>(null)
+    /** Read the visible screen when the assistant opens without a selection. */
+    var attachVisible = false
+    /** Visible screen text, masked, to attach without an extra review step. Consumed once. */
+    val autoAttachment = mutableStateOf<String?>(null)
     var visible by mutableStateOf(false)
         private set
     private var reading = false
@@ -47,15 +52,23 @@ internal class AssistantSheet {
     fun open(read: ReadOutput, isCurrent: () -> Boolean, hideKeyboard: () -> Unit) {
         if (reading || visible) return
         reading = true
-        // Hiding the IME resizes xterm and can clear its selection. Read before either UI change.
-        read(true) { selection ->
-            if (!reading) return@read
+        fun show(review: String? = null, attach: String? = null) {
             reading = false
             if (isCurrent()) {
-                outputReview.value = selection.takeIf { it.isNotBlank() }?.let { com.shelly.app.ui.ai.reviewedOutput(it) }
+                outputReview.value = review
+                autoAttachment.value = attach
                 hideKeyboard()
                 visible = true
             }
+        }
+        // Hiding the IME resizes xterm and can clear its selection. Read before either UI change.
+        read(true) { selection ->
+            if (!reading) return@read
+            if (selection.isNotBlank()) show(review = com.shelly.app.ui.ai.reviewedOutput(selection))
+            else if (attachVisible) read(false) { screen ->
+                if (!reading) return@read
+                show(attach = screen.takeIf { it.isNotBlank() }?.let { com.shelly.app.ui.ai.reviewedOutput(it) })
+            } else show()
         }
     }
 
@@ -63,6 +76,7 @@ internal class AssistantSheet {
         reading = false
         visible = false
         outputReview.value = null
+        autoAttachment.value = null
     }
 
     fun submit(code: String, tab: TerminalTab, current: TerminalTab?, send: (String) -> Boolean): Boolean {
@@ -143,6 +157,7 @@ internal fun TerminalScreen(
     fun askAssistant() {
         if (provider.model.isBlank()) return onAssistantSettings()
         if (activeTab == null || activeBridge == null) return
+        sheet.attachVisible = provider.autoAttach
         sheet.open({selected,receive->activeBridge.readOutput(selected){output->
             receive(output.ifBlank{if(!connected)selectedStatus?.message.orEmpty() else ""})
         }}, {
@@ -190,14 +205,21 @@ internal fun TerminalScreen(
         }
     }
 
+    val joinBars = settings.workspace.connectionBarPosition == ConnectionBarPosition.Bottom &&
+        activeBridge != null && shortcutsVisible
+    val joinedTray = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     TerminalChrome(
         position = settings.workspace.connectionBarPosition,
         modifier = Modifier.fillMaxSize().background(terminalPalette(settings.scheme).background).systemBarsPadding().imePadding(),
         connectionBar = {
-            Column(Modifier.fillMaxWidth().background(ShellColors.Ink).padding(horizontal = 6.dp, vertical = 3.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 3.dp, bottom = if (joinBars) 0.dp else 3.dp)) {
+                // The expanded shortcut tray opens above the merged box, aligned to its left edge.
+                if (joinBars) joinedTray.value?.let { tray ->
+                    Box(Modifier.fillMaxWidth().padding(bottom = 6.dp), contentAlignment = Alignment.BottomStart) { tray() }
+                }
                 Surface(
                     Modifier.fillMaxWidth(),
-                    color = ShellColors.Surface, shape = TerminalTrayShape,
+                    color = ShellColors.Surface, shape = if (joinBars) JoinedTopShape else TerminalTrayShape,
                     border = BorderStroke(1.dp, CardBorder),
                 ) {
                     Row(Modifier.heightIn(min = TerminalControlHeight).padding(horizontal = 1.dp),
@@ -319,7 +341,7 @@ internal fun TerminalScreen(
                     TerminalKeyBar(activeBridge.modifier,imeVisible,::toggleKeyboard,shortcuts,{editKeys=true},
                             { k -> connected && (k.kind != KeyKind.Snippet || snippets.any { it.id == k.value }) },
                         onUpload = pickUpload, uploadAvailable = canUpload,
-                        terminalBackground = terminalPalette(settings.scheme).background) { k ->
+                        terminalBackground = terminalPalette(settings.scheme).background, joined = joinBars, joinedTray = joinedTray) { k ->
                         if (!connected || activeTab !== currentTab()) return@TerminalKeyBar
                         if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         when(k.kind){
@@ -338,8 +360,15 @@ internal fun TerminalScreen(
     }
     if (sheet.visible && provider.enabled && activeTab != null && activeBridge != null) {
         key(activeTab) {
+            val chat = assistant.conversation(activeTab)
+            val auto by sheet.autoAttachment
+            LaunchedEffect(auto) {
+                // Don't replace output the person already attached or is reviewing.
+                auto?.let { if (chat.attachment.isBlank() && !chat.busy) { chat.attachment = it; chat.touched() } }
+                sheet.autoAttachment.value = null
+            }
             TerminalAssistant(
-                assistant.conversation(activeTab), provider.model+" · "+provider.endpoint, activeLabel, activeBridge::readOutput,
+                chat, provider.model+" · "+provider.endpoint, activeLabel, activeBridge::readOutput,
                 insert = if (!connected) null else ({ code ->
                     sheet.submit(code, activeTab, currentTab(), activeBridge::paste)
                 }),

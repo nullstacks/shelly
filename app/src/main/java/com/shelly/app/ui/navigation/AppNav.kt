@@ -558,13 +558,10 @@ private fun exitBack(from: String?, to: String?): ExitTransition = when {
 /** An inset dock on phones and a scrollable rail in short landscape windows. */
 @Composable
 private fun ShellDock(current: Tab, sessions: Int, wide: Boolean, destinations: List<Tab>, select: (Tab) -> Unit, glow: Boolean = false) {
-    // Preserve the lower arc of Aurora around the opaque dock.
-    val edge = ShellColors.Ink.copy(alpha = if (glow) .22f else 1f)
     val insets = if (wide) {
         Modifier.systemBarsPadding().padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
     } else {
         Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, edge.copy(alpha = edge.alpha * .88f), edge)))
             .padding(horizontal = 12.dp, vertical = 8.dp)
     }
     Box(insets.then(if (wide) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()), contentAlignment = Alignment.Center) {

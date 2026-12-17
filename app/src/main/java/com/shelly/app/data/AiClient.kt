@@ -30,6 +30,8 @@ internal data class AiConfig(
     val instructions: String = "",
     val stream: Boolean = true,
     val showRun: Boolean = false,
+    /** Attach the visible terminal screen when the assistant opens without a selection. */
+    val autoAttach: Boolean = true,
 )
 
 internal data class AiMessage(val role: String, val text: String)

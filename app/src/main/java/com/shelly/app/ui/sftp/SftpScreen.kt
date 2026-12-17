@@ -93,6 +93,7 @@ internal fun SftpScreen(
     // Host, folder, file name, and size: the file picker result arrives after a possible configuration change.
     var downloadTarget by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var newFolder by rememberSaveable(s.hostId, s.path) { mutableStateOf<String?>(null) }
+    var toolsOpen by remember(s.hostId, s.path) { mutableStateOf(false) }
     var filter by vm::filter
     var searching by vm::searching
     var order by vm::order
@@ -210,8 +211,24 @@ internal fun SftpScreen(
                 val searchFocus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { searchFocus.requestFocus() }
                 SearchField(filter, { filter = it }, "Search this folder", Modifier.focusRequester(searchFocus), compact = true)
-            } else {
+            } else if (s.hostId == null) {
                 Text("Files", Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                // The folder's tools replace the redundant "Files" title; the tab strip already names the workspace.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    FilledTonalButton({ toolsOpen = true }, enabled = location != null && !busy,
+                        contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        Icon(ShellIcons.Tune, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("File tools", maxLines = 1)
+                    }
+                    TextButton({ location?.let { shellHere(it) } }, enabled = location != null,
+                        contentPadding = PaddingValues(horizontal = 10.dp)) {
+                        Icon(ShellIcons.Terminal, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Shell here", maxLines = 1)
+                    }
+                }
             }
         },
         navigationIcon = {
@@ -226,9 +243,6 @@ internal fun SftpScreen(
                     IconButton({ searching = true }, enabled = location != null) { Icon(ShellIcons.Search, "Search this folder") }
                     FileViewOptions(order, { order = it }, showHidden, { showHidden = it }, window, { window = it },
                         enabled = !busy && location != null)
-                    IconButton({ newFolder = "" }, enabled = location != null && !busy) {
-                        Icon(ShellIcons.CreateNewFolder, "New folder")
-                    }
 
                 }
             }
@@ -272,7 +286,7 @@ internal fun SftpScreen(
                     }
                 }){Text("Upload shared file $name here")}
             }
-            if(location!=null && !busy)item{FileTools(vm,location,visibleFiles){shellHere(location)}}
+            if(location!=null && !busy)item{FileTools(vm,location,visibleFiles,toolsOpen,{toolsOpen=it}){newFolder=""}}
             if (hosts.isEmpty()) {
                 item {
                     EmptyState(ShellIcons.FolderOpen, "Connect to a host",

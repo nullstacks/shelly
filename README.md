@@ -4,9 +4,9 @@
 
 Shelly is an Android SSH client for managing servers from a phone or tablet. Keep multiple shells and files open, inspect Linux servers, and run reviewed commands across selected hosts.
 
-**[What changed in 0.21.0](CHANGELOG.md)** · Android 8.0+
+**[What changed in 0.21.1](CHANGELOG.md)** · Android 8.0+
 
-[Download Shelly 0.21.0](https://github.com/nullstacks/shelly/releases/download/v0.21.0/Shelly-0.21.0-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
+[Download Shelly 0.21.1](https://github.com/nullstacks/shelly/releases/download/v0.21.1/Shelly-0.21.1-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
 
 ## Local Linux on your phone
 
@@ -172,7 +172,7 @@ AI is off by default and uses your own provider account. To set it up, open **Se
 1. Enable the assistant and pick a provider: **OpenAI**, **Anthropic**, **OpenRouter**, **Groq**, **Ollama** or **Custom**. A preset fills in the base URL. Custom accepts any endpoint that supports OpenAI Chat Completions; Shelly preserves the path prefix and adds `/v1` if omitted. HTTP works only on the Android device’s own loopback address. Saved providers, per-host access and memory are under **Advanced**.
 2. Enter a bearer API key if your provider requires one. Tap **Fetch models** to search the result of `GET /v1/models`, or enter a chat model ID directly.
 3. Tap **Test connection** to send a short request to `POST /v1/chat/completions`. Provider charges may apply. If the server does not support streaming, turn off **Stream responses**. Add any custom instructions, then tap **Save**.
-4. Ask a question in **Library → AI Assistant**, or tap the sparkle icon in a terminal. If you select terminal text first, the assistant opens **Review output** with that selection, even when the keyboard closes. Review up to 12,000 characters, remove secrets and tap **Attach**. You can also use **+** to choose selected text or visible output. Only **Send** shares the reviewed text with the provider.
+4. Ask a question in **Library → AI Assistant**, or tap the sparkle icon in a terminal. In a terminal, the visible output is attached automatically; tap **Review attached output** to check it or ✕ to remove it, or turn off **Attach visible output** in settings. Tapping **Diagnose**, **Explain** or **Review** writes a starter question into the composer. If you select terminal text first, the assistant opens **Review output** with that selection, even when the keyboard closes. Review up to 12,000 characters, remove secrets and tap **Attach**. You can also use **+** to choose selected text or visible output. Only **Send** shares the reviewed text with the provider.
 5. Copy a code block or bookmark it as an encrypted snippet. In a connected terminal, **Insert** shows a confirmation for a single line. Check the active prompt first. Shelly pastes the text without pressing Enter. Multiline scripts are available to copy or save.
 6. To run a single line in one tap, enable **Settings → AI Assistant → Show Run button** and tap **Save**. This is off by default. **Run** sends the command and Enter immediately to the connected terminal, without confirmation. Check the full command, active host and prompt first. Any input already at the prompt may be submitted along with the command. If command history is enabled, these entries are labeled **AI**.
 

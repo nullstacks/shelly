@@ -102,6 +102,7 @@ internal fun allowed(k: String, passwords: Boolean, keys: Boolean, api: Boolean)
                     "ai.instructions",
                     "ai.stream",
                     "ai.showRun",
+                    "ai.autoAttach",
                 )
     }
 
@@ -164,7 +165,7 @@ internal fun LocalShellStore.prepareBackup(raw: ByteArray): Map<String, Any> {
                 }
                 k == "settings" ->
                     JSONObject(v as String).put("biometric", settings().biometric).toString()
-                k in setOf("ai.enabled", "ai.stream", "ai.showRun") -> v as Boolean
+                k in setOf("ai.enabled", "ai.stream", "ai.showRun", "ai.autoAttach") -> v as Boolean
                 else -> v as String
             }
     }

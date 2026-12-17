@@ -36,6 +36,9 @@ import com.shelly.app.ui.theme.ShellColors
 
 internal val TerminalTrayShape = RoundedCornerShape(14.dp)
 internal val TerminalKeyShape = RoundedCornerShape(8.dp)
+/** Halves of one box: the bottom connection bar above, the shortcut rail below. */
+internal val JoinedTopShape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+internal val JoinedBottomShape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
 
 /**
  * Keep each slot in a fixed composition group. Moving the connection bar only changes measured

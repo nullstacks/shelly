@@ -190,10 +190,11 @@ internal fun FileTools(
     vm: SftpViewModel,
     loc: SftpLocation,
     files: List<RemoteFile>,
-    terminal: () -> Unit,
+    open: Boolean,
+    setOpen: (Boolean) -> Unit,
+    newFolder: () -> Unit,
 ) {
     val resolver = LocalContext.current.contentResolver
-    var dialog by remember(loc) { mutableStateOf(false) }
     val picked = remember(loc) { mutableStateListOf<RemoteFile>() }
     val favorite = "favorites." + loc.hostId
     var paths by
@@ -222,27 +223,18 @@ internal fun FileTools(
                     }
                 }
         }
-    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    // File tools and Shell here live in the Files toolbar; only resumable documents stay here.
+    if (vm.documents.isNotEmpty()) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Actions {
-            FilledTonalButton({ dialog = true }) {
-                Icon(ShellIcons.Tune, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("File tools")
-            }
-            TextButton(terminal) {
-                Icon(ShellIcons.Terminal, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Shell here")
-            }
             for ((path, f) in vm.documents) OutlinedButton({ vm.resume(path) }) {
                 Text(f.file.name + if (f.position.draft != null) " •" else "")
             }
         }
     }
     QueueView()
-    if (dialog)
+    if (open)
         AlertDialog(
-            onDismissRequest = { dialog = false },
+            onDismissRequest = { setOpen(false) },
             title = { Text("File tools") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -283,7 +275,7 @@ internal fun FileTools(
                     }
                     for (i in 0 until paths.length()) TextButton({
                         vm.open(paths.getString(i))
-                        dialog = false
+                        setOpen(false)
                     }) {
                         Icon(ShellIcons.Star, "Favorite", Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -291,7 +283,7 @@ internal fun FileTools(
                     }
                     for (path in vm.recent) TextButton({
                         vm.open(path)
-                        dialog = false
+                        setOpen(false)
                     }) {
                         Text("Recent · $path")
                     }
@@ -301,12 +293,18 @@ internal fun FileTools(
                         label = { Text("Name, absolute folder or mode") },
                     )
                     Actions {
+                        TextButton({
+                            setOpen(false)
+                            newFolder()
+                        }) {
+                            Text("New folder")
+                        }
                         TextButton({ action = "Create" }, enabled = isRemoteEntryName(dest)) {
                             Text("New file")
                         }
                         TextButton({
                             upload.launch(null)
-                            dialog = false
+                            setOpen(false)
                         }) {
                             Text("Upload folder")
                         }
@@ -324,7 +322,7 @@ internal fun FileTools(
                         TextButton(
                             {
                                 download.launch(null)
-                                dialog = false
+                                setOpen(false)
                             },
                             enabled = picked.isNotEmpty(),
                         ) {
@@ -337,14 +335,14 @@ internal fun FileTools(
                     }
                 }
             },
-            confirmButton = { TextButton({ dialog = false }) { Text("Done") } },
+            confirmButton = { TextButton({ setOpen(false) }) { Text("Done") } },
         )
     if (action != "") {
         val op = action
         Ask("$op?", picked.joinToString { it.name } + " → " + dest, { action = "" }) {
             val batch = picked.toList()
             val target = dest
-            dialog = false
+            setOpen(false)
             Transfers.add(op + " · " + target) {
                 if (op == "Create")
                     device

@@ -72,7 +72,18 @@ internal fun Welcome(chat: Conversation, sample: () -> Unit) {
                     Modifier.fillMaxWidth()
                         .background(if (picked) color.copy(alpha = .09f) else Color.Transparent)
                         .semantics { selected = picked }
-                        .clickable { chat.mode = if (picked) AssistantMode.Ask else mode; chat.touched() }
+                        .clickable {
+                            // Picking a mode writes its starter question straight into the composer.
+                            val starters = AssistantMode.entries.map { it.starter }
+                            if (picked) {
+                                chat.mode = AssistantMode.Ask
+                                if (chat.draft == mode.starter) chat.draft = ""
+                            } else {
+                                chat.mode = mode
+                                if (chat.draft.isBlank() || chat.draft in starters) chat.draft = mode.starter
+                            }
+                            chat.touched()
+                        }
                         .padding(horizontal = 14.dp, vertical = 15.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -88,18 +99,8 @@ internal fun Welcome(chat: Conversation, sample: () -> Unit) {
             }
         }
 
-        if (active != AssistantMode.Ask && chat.draft.isBlank()) {
-            Surface(
-                onClick = { chat.draft = active.starter; chat.touched() },
-                shape = ControlShape, color = colors.AccentSurface, modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Use this question", color = colors.Accent, style = MaterialTheme.typography.labelLarge)
-                    Text(active.starter, style = MaterialTheme.typography.bodyMedium, color = colors.TextHi)
-                }
-            }
-        } else {
-            if (chat.draft.isBlank() && chat.attachment.isBlank()) {
+        run {
+            if (active == AssistantMode.Ask && chat.draft.isBlank() && chat.attachment.isBlank()) {
                 Surface(onClick = sample, color = colors.AccentSurface, shape = ControlShape,
                     modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
@@ -157,7 +158,14 @@ internal fun Composer(
                                 text = { Text(item.title) },
                                 leadingIcon = { Icon(item.icon, null, tint = item.tint()) },
                                 trailingIcon = { if (item == mode) Icon(ShellIcons.Check, null) },
-                                onClick = { menu = false; chat.mode = item; chat.touched() },
+                                onClick = {
+                                    menu = false
+                                    chat.mode = item
+                                    // Swap in the new mode's question unless the person wrote their own.
+                                    if (chat.draft.isBlank() || chat.draft in AssistantMode.entries.map { it.starter })
+                                        chat.draft = item.starter
+                                    chat.touched()
+                                },
                             )
                         }
                     }

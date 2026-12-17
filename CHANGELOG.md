@@ -1,3 +1,11 @@
+# Shelly 0.21.1 · Cleaner workspace
+
+- Removed the dark strips behind the bottom navigation, the Files connection bar and the terminal's top bar, so each bar sits on the page or terminal background.
+- **Files:** **File tools** and **Shell here** now share the toolbar with search and sort, replacing the "Files" title. **New folder** moved into File tools.
+- **AI Assistant:** opening it from a terminal attaches the visible output automatically. You can review or remove it before sending, or turn this off in **Settings → AI Assistant → Attach visible output**. Selected text still opens the review screen.
+- Tapping **Diagnose**, **Explain** or **Review**, or picking a mode in the composer, writes that mode's question into the composer directly. A question you typed yourself is never replaced.
+- With the connection bar at the **Bottom**, it now merges with the shortcut keys into one box. The expanded keys tray opens above it on the left.
+
 # Shelly 0.21.0 · Local Linux
 
 - **Local Linux:** an opt-in Alpine Linux 3.25 shell that runs on the device under PRoot, with no server and no root needed. Turn it on in **Settings → Local Linux**. The rootfs downloads only after you enable it, is checked against a pinned SHA-256, and **Remove** deletes it. Open it from **Home → This device**, install packages with `apk`, and close a tab to end its processes.
