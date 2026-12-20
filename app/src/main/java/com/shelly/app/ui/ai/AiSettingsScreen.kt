@@ -167,7 +167,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                         visualTransformation = PasswordVisualTransformation(),
                         trailingIcon = {
                             if (storedKey || !key.isNullOrEmpty()) IconButton({ key = ""; notice = null }, enabled = !busy) {
-                                Icon(ShellIcons.DeleteOutline, "Remove API key")
+                                ShellIcon(ShellIcons.DeleteOutline, "Remove API key")
                             }
                         },
                         supportingText = if (vm.hasKey && !storedKey && key.isNullOrEmpty()) "Saving will remove the previous key."
@@ -184,19 +184,19 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilledTonalButton({ probe(false) }, Modifier.weight(1f), enabled = address != null,
                                 contentPadding = PaddingValues(horizontal = 12.dp)) {
-                                Icon(ShellIcons.Search, null, Modifier.size(18.dp))
+                                ShellIcon(ShellIcons.Search, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Fetch models", maxLines = 1)
                             }
                             OutlinedButton({ probe(true) }, Modifier.weight(1f), enabled = valid,
                                 contentPadding = PaddingValues(horizontal = 12.dp)) {
-                                Icon(ShellIcons.Bolt, null, Modifier.size(18.dp))
+                                ShellIcon(ShellIcons.Bolt, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Test connection", maxLines = 1)
                             }
                         }
                     }
-                    notice?.let { StatusBanner(it, failed = false) }
+                    notice?.let { StatusBanner(it, failed = false, successPose = Pose.Assistant) }
                 }
             }
 
@@ -228,7 +228,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                     tint = ShellColors.Lilac) { sheet = "memory" }
             }
             Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(ShellIcons.Lock, null, Modifier.size(16.dp), tint = ShellColors.TextLo)
+                ShellIcon(ShellIcons.Lock, null, Modifier.size(16.dp), tint = ShellColors.TextLo)
                 Text("Chats live in memory only. Tap Context in a chat to see exactly what will be sent.",
                     style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
             }
@@ -261,7 +261,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                         ShellMenuItem(
                             text = { Text(model, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                             onClick = { draft = draft.copy(model = model); fetched = null; notice = null },
-                            trailingIcon = { if (model == draft.model) Icon(ShellIcons.Check, "Selected") },
+                            trailingIcon = { if (model == draft.model) ShellIcon(ShellIcons.Check, "Selected") },
                         )
                     }
                 }

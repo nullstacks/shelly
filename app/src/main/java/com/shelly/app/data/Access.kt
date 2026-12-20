@@ -412,7 +412,7 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
         if (section != "Import & keys") {
             if (h == null)
                 WorkspaceStart(
-                    ShellIcons.Dns,
+                    Pose.Access,
                     "Add your first host",
                     "Save a server to set up SSH access.",
                     "Add a host",
@@ -570,7 +570,7 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
                     },
                     Modifier.fillMaxWidth(),
                 ) {
-                    Icon(ShellIcons.Add, null)
+                    ShellIcon(ShellIcons.Add, null)
                     Spacer(Modifier.width(6.dp))
                     Text("New tunnel")
                 }
@@ -893,7 +893,7 @@ private fun TunnelCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(
+            ShellIcon(
                 if (state == "Active") ShellIcons.CheckCircle
                 else if (tone == ShellColors.Danger) ShellIcons.ErrorOutline
                 else ShellIcons.PauseCircle,
@@ -911,7 +911,7 @@ private fun TunnelCard(
             else {
                 if (owner != null) FilledTonalButton(start) { Text("Start") }
                 Box {
-                    IconButton({ menu = true }) { Icon(ShellIcons.MoreVert, "Manage ${t.name}") }
+                    IconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Manage ${t.name}") }
                     ShellMenu(menu, { menu = false }) {
                         if (owner != null) {
                             ShellMenuItem(
@@ -920,7 +920,7 @@ private fun TunnelCard(
                                     menu = false
                                     edit(false)
                                 },
-                                leadingIcon = { Icon(ShellIcons.Edit, null) },
+                                leadingIcon = { ShellIcon(ShellIcons.Edit, null) },
                             )
                             ShellMenuItem(
                                 { Text("Duplicate") },
@@ -928,7 +928,7 @@ private fun TunnelCard(
                                     menu = false
                                     edit(true)
                                 },
-                                leadingIcon = { Icon(ShellIcons.ContentCopy, null) },
+                                leadingIcon = { ShellIcon(ShellIcons.ContentCopy, null) },
                             )
                         }
                         ShellMenuItem(
@@ -937,7 +937,7 @@ private fun TunnelCard(
                                 menu = false
                                 remove()
                             },
-                            leadingIcon = { Icon(ShellIcons.DeleteOutline, null) },
+                            leadingIcon = { ShellIcon(ShellIcons.DeleteOutline, null) },
                         )
                     }
                 }

@@ -4,9 +4,17 @@
 
 Shelly is an Android SSH client for managing servers from a phone or tablet. Keep multiple shells and files open, inspect Linux servers, and run reviewed commands across selected hosts.
 
-**[What changed in 0.21.3](CHANGELOG.md)** · Android 8.0+
+**[What changed in 0.22.0](CHANGELOG.md)** · Android 8.0+
 
-[Download Shelly 0.21.3](https://github.com/nullstacks/shelly/releases/download/v0.21.3/Shelly-0.21.3-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
+[Download Shelly 0.22.0](https://github.com/nullstacks/shelly/releases/download/v0.22.0/Shelly-0.22.0-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
+
+## Appearance
+
+Choose **Pixel** (the default) or **Classic** in **Settings → Appearance → Icon style**. Changes apply immediately and stay in place when you restart Shelly or switch themes. The launcher icon and terminal font stay the same.
+
+| Pixel in dark mode | Icon style in Settings | Classic in light mode |
+| --- | --- | --- |
+| <img src="docs/workspace/appearance-pixel.png" width="240" alt="Home with pixel icons and the shell mascot"> | <img src="docs/workspace/appearance-settings.png" width="240" alt="Appearance settings with Classic selected"> | <img src="docs/workspace/appearance-classic.png" width="240" alt="Home with the original outline icons"> |
 
 ## Local Linux on your phone
 

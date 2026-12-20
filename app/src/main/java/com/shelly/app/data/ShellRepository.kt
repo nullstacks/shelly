@@ -4,6 +4,8 @@ import kotlinx.coroutines.flow.StateFlow
 import java.io.InputStream
 import java.io.OutputStream
 
+enum class IconStyle { Pixel, Classic }
+
 data class AppSettings(
     val biometric: Boolean = false,
     val strictHostKeys: Boolean = true,
@@ -21,6 +23,7 @@ data class AppSettings(
     val workspace: WorkspaceSettings = WorkspaceSettings(),
     val background: AppBackground = AppBackground.Default,
     val backgroundIntensity: Int = AppBackground.InitialIntensity,
+    val iconStyle: IconStyle = IconStyle.Pixel,
 )
 
 data class HostTrust(

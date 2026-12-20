@@ -12,8 +12,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -77,9 +75,9 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
         actions = {
             if (history.isNotEmpty()) {
                 IconButton({ searching = !searching; if (!searching) query = "" }) {
-                    Icon(if (searching) ShellIcons.Close else ShellIcons.Search, if (searching) "Close search" else "Search commands")
+                    ShellIcon(if (searching) ShellIcons.Close else ShellIcons.Search, if (searching) "Close search" else "Search commands")
                 }
-                IconButton({ confirmClear = true }) { Icon(ShellIcons.DeleteSweep, "Clear history") }
+                IconButton({ confirmClear = true }) { ShellIcon(ShellIcons.DeleteSweep, "Clear history") }
             }
         },
         snackbarHost = { SnackbarHost(snackbars) },
@@ -94,7 +92,7 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                         Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Icon(ShellIcons.PauseCircle, null, tint = ShellColors.Amber)
+                        ShellIcon(ShellIcons.PauseCircle, null, tint = ShellColors.Amber)
                         Text("Recording is off. New commands are not saved.", Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium)
                         TextButton(onSettings) { Text("Settings") }
@@ -109,17 +107,17 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                             selected = hostFilter != null,
                             onClick = { hostMenu = true },
                             label = { Text(filterLabel ?: "All hosts", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingIcon = { Icon(ShellIcons.Dns, null, Modifier.size(18.dp)) },
-                            trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(18.dp)) },
+                            leadingIcon = { ShellIcon(ShellIcons.Dns, null, Modifier.size(18.dp)) },
+                            trailingIcon = { ShellIcon(ShellIcons.ArrowDropDown, null, Modifier.size(18.dp)) },
                             shape = ControlShape,
                         )
                         ShellMenu(hostMenu, { hostMenu = false }) {
                             ShellMenuItem({ Text("All hosts") }, { hostFilter = null; hostMenu = false },
-                                trailingIcon = { if (hostFilter == null) Icon(ShellIcons.Check, "Selected") })
+                                trailingIcon = { if (hostFilter == null) ShellIcon(ShellIcons.Check, "Selected") })
                             historyHosts.forEach { (id, label) ->
                                 val name = hosts.firstOrNull { it.id == id }?.label ?: label
                                 ShellMenuItem({ Text(name) }, { hostFilter = id; hostMenu = false },
-                                    trailingIcon = { if (hostFilter == id) Icon(ShellIcons.Check, "Selected") })
+                                    trailingIcon = { if (hostFilter == id) ShellIcon(ShellIcons.Check, "Selected") })
                             }
                         }
                     }
@@ -129,7 +127,7 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
             }
             when {
                 history.isEmpty() -> item {
-                    WorkspaceEmpty(ShellIcons.History, "No commands yet",
+                    WorkspaceEmpty(Pose.Commands, "No commands yet",
                         "Commands you run in a terminal appear here. Start a command with a space to keep it out of history.",
                         Modifier.padding(top = 48.dp))
                 }
@@ -252,7 +250,7 @@ private val RoundedCornerShape6 = androidx.compose.foundation.shape.RoundedCorne
 private fun SheetRow(icon: ImageVector, label: String, tint: Color = ShellColors.TextHi, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(label, color = tint) },
-        leadingContent = { Icon(icon, null, tint = if (tint == ShellColors.TextHi) ShellColors.TextLo else tint) },
+        leadingContent = { ShellIcon(icon, null, tint = if (tint == ShellColors.TextHi) ShellColors.TextLo else tint) },
         colors = ListItemDefaults.colors(containerColor = ShellColors.Surface),
         modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 4.dp),
     )

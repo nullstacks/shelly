@@ -215,7 +215,7 @@ internal fun Sessions(
             }
         if (hosts.none { !it.local })
             WorkspaceStart(
-                ShellIcons.Terminal,
+                Pose.Sessions,
                 "Your first shell",
                 "Add a host to open a terminal. Return here to switch shells and resume file edits.",
                 "Add a host",
@@ -246,16 +246,16 @@ internal fun Sessions(
                     var menu by remember(t) { mutableStateOf(false) }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         FilledTonalButton({ open(t.id) }, Modifier.weight(1f)) {
-                            Icon(ShellIcons.Prompt, null, Modifier.size(20.dp))
+                            ShellIcon(ShellIcons.Prompt, null, Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(if (state.connected) "Resume" else "View shell")
                         }
                         IconButton({ showFile(t.hostId) }) {
-                            Icon(ShellIcons.FolderOpen, "Browse files", tint = ShellColors.Amber)
+                            ShellIcon(ShellIcons.FolderOpen, "Browse files", tint = ShellColors.Amber)
                         }
                         Box {
                             IconButton({ menu = true }) {
-                                Icon(ShellIcons.MoreVert, "Session options")
+                                ShellIcon(ShellIcons.MoreVert, "Session options")
                             }
                             ShellMenu(menu, { menu = false }) {
                                 ShellMenuItem(
@@ -329,7 +329,7 @@ internal fun Sessions(
                 { filter = it },
                 Modifier.fillMaxWidth(),
                 singleLine = true,
-                leadingIcon = { Icon(ShellIcons.Search, null) },
+                leadingIcon = { ShellIcon(ShellIcons.Search, null) },
                 placeholder = { Text("Find a host") },
             )
         for (h in
@@ -347,7 +347,7 @@ internal fun Sessions(
                         vm.create(h.id)
                         vm.active.value?.let(open)
                     }) {
-                        Icon(ShellIcons.Add, null, Modifier.size(18.dp))
+                        ShellIcon(ShellIcons.Add, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("New shell")
                     }

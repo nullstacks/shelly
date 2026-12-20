@@ -5,8 +5,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -82,7 +80,7 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
 
                 SectionLabel("Connection", topPadding = 12.dp, bottomPadding = 0.dp)
                 ShellTextField(
-                    h.label, { h = h.copy(label = it) }, "Label", leadingIcon = Icons.AutoMirrored.Rounded.Label,
+                    h.label, { h = h.copy(label = it) }, "Label", leadingIcon = ShellIcons.Label,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                 )
                 ShellTextField(
@@ -124,7 +122,7 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
                         leadingIcon = ShellIcons.Lock,
                         trailingIcon = {
                             IconButton({ showPassword = !showPassword }) {
-                                Icon(if (showPassword) ShellIcons.VisibilityOff else ShellIcons.Visibility,
+                                ShellIcon(if (showPassword) ShellIcons.VisibilityOff else ShellIcons.Visibility,
                                     if (showPassword) "Hide password" else "Show password")
                             }
                         },

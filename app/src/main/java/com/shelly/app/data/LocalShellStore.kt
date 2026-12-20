@@ -138,6 +138,7 @@ internal class LocalShellStore(
             recordHistory = json.optBoolean("recordHistory", true),
             accent = json.optString("accent", if (json.length() == 0) "Wallpaper" else "Violet"),
             appearance = json.optString("appearance", if (json.length() == 0) "System" else "Dark"),
+            iconStyle = IconStyle.entries.find { it.name == json.optString("iconStyle") } ?: IconStyle.Pixel,
             workspace = WorkspaceSettings.decode(json.optJSONObject("workspace")),
             background = AppBackground.from(json.optString("background")),
             backgroundIntensity = json.optInt("backgroundIntensity", AppBackground.InitialIntensity).coerceIn(10, 100),
@@ -150,7 +151,7 @@ internal class LocalShellStore(
         .put("fontSize", terminalFontSize(settings.fontSize).toDouble()).put("scheme", settings.scheme)
         .put("fontId", settings.fontId).put("backgroundSessions", settings.backgroundSessions)
         .put("recordHistory", settings.recordHistory).put("accent", settings.accent)
-        .put("appearance", settings.appearance)
+        .put("appearance", settings.appearance).put("iconStyle", settings.iconStyle.name)
         .put("background", settings.background.id)
         .put("backgroundIntensity", settings.backgroundIntensity)
         .put("workspace", settings.workspace.encode()).toString()))

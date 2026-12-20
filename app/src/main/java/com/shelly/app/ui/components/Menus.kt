@@ -116,7 +116,7 @@ internal fun HostChoices(
                 Modifier.weight(1f).semantics { heading() },
                 style = MaterialTheme.typography.headlineSmall,
             )
-            IconButton(dismiss) { Icon(ShellIcons.Close, "Close host picker") }
+            IconButton(dismiss) { ShellIcon(ShellIcons.Close, "Close host picker") }
         }
         SearchField(search, { search = it }, "Search hosts", compact = true)
         LazyColumn(
@@ -162,7 +162,7 @@ internal fun HostChoices(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 if (host.favorite)
-                                    Icon(
+                                    ShellIcon(
                                         ShellIcons.PushPin,
                                         "Pinned",
                                         Modifier.padding(start = 6.dp).size(16.dp),
@@ -177,7 +177,7 @@ internal fun HostChoices(
                         }
                         if (active)
                             Surface(shape = CircleShape, color = ShellColors.Accent) {
-                                Icon(
+                                ShellIcon(
                                     ShellIcons.Check,
                                     null,
                                     Modifier.padding(5.dp).size(16.dp),

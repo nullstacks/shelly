@@ -1,15 +1,15 @@
 package com.shelly.app.ui.terminal
 
+import com.shelly.app.ui.components.ShellIcon
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -74,16 +74,17 @@ internal fun WorkspaceDockTabs(
                     }
                     .padding(vertical = 6.dp).heightIn(min = 35.dp).clip(TerminalKeyShape)
                     .background(if (selected) ShellColors.AccentSurface else ShellColors.Raised)
+                    .border(1.dp, tint.copy(alpha = if (selected) .35f else .1f), TerminalKeyShape)
                     .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (item.type == WorkspaceTabType.Files)
-                        Icon(ShellIcons.FolderOpen, null, Modifier.size(16.dp), tint = ShellColors.Amber)
+                        ShellIcon(ShellIcons.FolderOpen, null, Modifier.size(16.dp), tint = ShellColors.Amber)
                     else Box(Modifier.size(8.dp).background(when {
                         item.connected -> ShellColors.Online
                         item.connecting -> ShellColors.Amber
                         else -> ShellColors.Offline
-                    }, CircleShape))
+                    }, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
                     val compact = item.compactTitle?.takeIf { title ->
                         entries.count { it.type == WorkspaceTabType.Files && it.compactTitle == title } == 1
                     }
@@ -91,7 +92,7 @@ internal fun WorkspaceDockTabs(
                         style = MaterialTheme.typography.labelLarge, color = tint)
                     if (selected && closeFits && onCloseActive != null) {
                         IconButton({ onCloseActive(item) }, Modifier.size(27.dp)) {
-                            Icon(ShellIcons.Close, if (item.type == WorkspaceTabType.Files) "Close active files tab" else "Close active session",
+                            ShellIcon(ShellIcons.Close, if (item.type == WorkspaceTabType.Files) "Close active files tab" else "Close active session",
                                 Modifier.size(15.dp), tint = tint)
                         }
                     }
@@ -110,11 +111,11 @@ internal fun NewConnectionButton(onChoice: (WorkspaceTabType) -> Unit, enabled: 
             ShellMenuItem({ Text("New terminal") }, {
                 expanded = false
                 onChoice(WorkspaceTabType.Terminal)
-            }, leadingIcon = { Icon(ShellIcons.Terminal, null) })
+            }, leadingIcon = { ShellIcon(ShellIcons.Terminal, null) })
             ShellMenuItem({ Text("New files tab") }, {
                 expanded = false
                 onChoice(WorkspaceTabType.Files)
-            }, leadingIcon = { Icon(ShellIcons.FolderOpen, null) })
+            }, leadingIcon = { ShellIcon(ShellIcons.FolderOpen, null) })
         }
     }
 }

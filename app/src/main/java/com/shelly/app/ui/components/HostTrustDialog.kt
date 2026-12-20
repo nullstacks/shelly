@@ -7,7 +7,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,7 +45,7 @@ fun HostTrustDialog(prompts: HostTrustPrompts) {
     AlertDialog(
         onDismissRequest = { request.decision.complete(false) },
         icon = {
-            Icon(
+            ShellIcon(
                 if (changed) ShellIcons.Warning else ShellIcons.GppGood, null,
                 tint = if (changed) ShellColors.Danger else ShellColors.Accent,
             )

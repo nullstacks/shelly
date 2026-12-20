@@ -1,5 +1,7 @@
 package com.shelly.app.ui.settings
 
+import com.shelly.app.ui.components.ShellIcon
+import com.shelly.app.ui.components.ShellSwitch
 import com.shelly.app.ui.components.ShellMenu
 import com.shelly.app.ui.components.ShellMenuItem
 import com.shelly.app.ui.components.ShellIcons
@@ -114,7 +116,7 @@ private fun SessionPreviewPreference(enabled: Boolean, onChange: (Boolean) -> Un
                 Text("Show the last visible terminal lines in Sessions. Previews stay on this device.",
                     color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
             }
-            Switch(enabled, onChange, modifier = Modifier.semantics {
+            ShellSwitch(enabled, onChange, modifier = Modifier.semantics {
                 contentDescription = "Session previews"
             })
         }
@@ -152,12 +154,12 @@ private fun FontSizeControl(size: Float, onSize: (Float) -> Unit) {
     Surface(shape = ControlShape, color = ShellColors.Surface, border = BorderStroke(1.dp, ShellColors.FieldOutline)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton({ onSize((size - 1).coerceAtLeast(MinTerminalFont)) }, enabled = size > MinTerminalFont) {
-                Icon(ShellIcons.Remove, "Decrease font size")
+                ShellIcon(ShellIcons.Remove, "Decrease font size")
             }
             Text("${size.toInt()} sp", style = MaterialTheme.typography.labelLarge,
                 fontFamily = FontFamily.Monospace)
             IconButton({ onSize((size + 1).coerceAtMost(MaxTerminalFont)) }, enabled = size < MaxTerminalFont) {
-                Icon(ShellIcons.Add, "Increase font size")
+                ShellIcon(ShellIcons.Add, "Increase font size")
             }
         }
     }
@@ -177,7 +179,7 @@ private fun FontPicker(selected: TerminalFont, family: FontFamily, modifier: Mod
         ) {
             Text(selected.label, Modifier.weight(1f), color = ShellColors.TextHi, fontFamily = family,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Icon(ShellIcons.ExpandMore, "Choose terminal font", tint = ShellColors.TextLo)
+            ShellIcon(ShellIcons.ExpandMore, "Choose terminal font", tint = ShellColors.TextLo)
         }
         ShellMenu(expanded, { expanded = false }) {
             TerminalFont.entries.forEach { font ->
@@ -185,7 +187,7 @@ private fun FontPicker(selected: TerminalFont, family: FontFamily, modifier: Mod
                     text = { Text(font.label, fontFamily = remember(font, assets) { font.previewFamily(assets) }) },
                     onClick = { expanded = false; onFont(font) },
                     trailingIcon = if (font == selected) {
-                        { Icon(ShellIcons.Check, "Selected", tint = ShellColors.Accent) }
+                        { ShellIcon(ShellIcons.Check, "Selected", tint = ShellColors.Accent) }
                     } else null,
                 )
             }
@@ -216,7 +218,7 @@ private fun PaletteOption(palette: TerminalPalette, selected: Boolean, family: F
             }
             Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(palette.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                if (selected) Icon(ShellIcons.Check, null, Modifier.size(16.dp), tint = ShellColors.Accent)
+                if (selected) ShellIcon(ShellIcons.Check, null, Modifier.size(16.dp), tint = ShellColors.Accent)
             }
         }
     }

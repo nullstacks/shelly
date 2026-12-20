@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -235,7 +234,7 @@ private fun FileSessionCard(host: Host, browser: SftpViewModel, resume: () -> Un
                     color = if (dirty) ShellColors.Amber else ShellColors.TextLo)
             }
             IconButton({ if (dirty) confirm = true else close() }, enabled = !busy) {
-                Icon(ShellIcons.Close, "Close files for " + host.label)
+                ShellIcon(ShellIcons.Close, "Close files for " + host.label)
             }
         }
     }
@@ -273,10 +272,10 @@ private fun ConnectionHeading(onNew: () -> Unit) {
                 style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
             // Secondary weight: the empty state and quick connect own the primary action.
             if (compact) {
-                FilledTonalIconButton(onNew) { Icon(ShellIcons.Add, "New host") }
+                FilledTonalIconButton(onNew) { ShellIcon(ShellIcons.Add, "New host") }
             } else {
-                FilledTonalButton(onNew, shape = CircleShape, contentPadding = ActionPadding) {
-                    Icon(ShellIcons.Add, null, Modifier.size(18.dp))
+                FilledTonalButton(onNew, shape = ControlShape, contentPadding = ActionPadding) {
+                    ShellIcon(ShellIcons.Add, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("New host")
                 }
@@ -321,16 +320,16 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
                     Text(it,style=MaterialTheme.typography.labelSmall,color=ShellColors.Online)
                 }
             }
-            IconButton(onFiles) { Icon(ShellIcons.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
+            IconButton(onFiles) { ShellIcon(ShellIcons.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
             Box {
-                IconButton({ menu = true }) { Icon(ShellIcons.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
+                IconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
                 ShellMenu(menu, { menu = false }) {
                     ShellMenuItem({ Text("Browse files") }, { menu = false; onFiles() },
-                        leadingIcon = { Icon(ShellIcons.FolderOpen, null) })
+                        leadingIcon = { ShellIcon(ShellIcons.FolderOpen, null) })
                     ShellMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onPin() },
-                        leadingIcon = { Icon(if (host.favorite) ShellIcons.Unpin else ShellIcons.PushPin, null) })
+                        leadingIcon = { ShellIcon(if (host.favorite) ShellIcons.Unpin else ShellIcons.PushPin, null) })
                     ShellMenuItem({ Text("Edit host") }, { menu = false; onEdit() },
-                        leadingIcon = { Icon(ShellIcons.Edit, null) })
+                        leadingIcon = { ShellIcon(ShellIcons.Edit, null) })
                 }
             }
         }
@@ -369,8 +368,8 @@ private fun SessionCard(host: Host, status: TerminalStatus, scheme: String, onOp
                     Text(state, color = tint, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
-            IconButton(onFiles) { Icon(ShellIcons.FolderOpen, "Browse files on ${host.label}", tint = ShellColors.TextLo) }
-            IconButton(onClose) { Icon(ShellIcons.Close, "Close session for ${host.label}", tint = ShellColors.TextLo) }
+            IconButton(onFiles) { ShellIcon(ShellIcons.FolderOpen, "Browse files on ${host.label}", tint = ShellColors.TextLo) }
+            IconButton(onClose) { ShellIcon(ShellIcons.Close, "Close session for ${host.label}", tint = ShellColors.TextLo) }
         }
     }
 }
@@ -387,14 +386,14 @@ private fun LocalLinuxCard(host: Host, onOpen: () -> Unit, onFiles: () -> Unit) 
                     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             TagChip("Local")
-            IconButton(onFiles) { Icon(ShellIcons.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
+            IconButton(onFiles) { ShellIcon(ShellIcons.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
         }
     }
 }
 
 @Composable
 private fun GetStarted(onNewHost: () -> Unit) {
-    WorkspaceStart(ShellIcons.Dns, "Add your first host",
+    WorkspaceStart(Pose.Home, "Add your first host",
         "Enter an SSH address above or save a server with a password or key.",
         "Add a host", onNewHost)
 }

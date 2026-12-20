@@ -1,5 +1,7 @@
 package com.shelly.app.ui.sftp
 
+import com.shelly.app.ui.components.ShellIcon
+import com.shelly.app.ui.components.ShellSwitch
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract as Docs
@@ -247,7 +249,7 @@ internal fun FileTools(
                             )
                         }
                     Actions {
-                        Switch(
+                        ShellSwitch(
                             follow,
                             {
                                 val enabled = it
@@ -277,7 +279,7 @@ internal fun FileTools(
                         vm.open(paths.getString(i))
                         setOpen(false)
                     }) {
-                        Icon(ShellIcons.Star, "Favorite", Modifier.size(18.dp))
+                        ShellIcon(ShellIcons.Star, "Favorite", Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(paths.getString(i))
                     }

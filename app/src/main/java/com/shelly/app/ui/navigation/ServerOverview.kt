@@ -51,7 +51,7 @@ internal fun HostSelector(hosts: List<Host>, active: Host?, select: (Host) -> Un
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(ShellIcons.ExpandMore, "Change host", tint = ShellColors.TextLo)
+            ShellIcon(ShellIcons.ExpandMore, "Change host", tint = ShellColors.TextLo)
         }
     }
     if (open)
@@ -113,7 +113,7 @@ internal fun Overview(output: String, samples: List<Float>) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(ShellIcons.Memory, null, Modifier.size(20.dp), ShellColors.Accent)
+                    ShellIcon(ShellIcons.Memory, null, Modifier.size(20.dp), ShellColors.Accent)
                     Text("CPU", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     if (samples.isNotEmpty())
                         Text(
@@ -182,7 +182,7 @@ private fun ResourceGauge(metric: Usage, modifier: Modifier = Modifier) {
                         drawArc(track, 130f, 280f, false, style = stroke)
                         drawArc(tint, 130f, 280f * progress, false, style = stroke)
                     }
-                    Icon(
+                    ShellIcon(
                         if (memory) ShellIcons.Ram else ShellIcons.Storage,
                         null,
                         Modifier.size(18.dp),

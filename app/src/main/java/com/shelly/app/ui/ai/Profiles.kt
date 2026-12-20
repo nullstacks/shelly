@@ -88,7 +88,7 @@ internal fun ProvidersSheet(vm: AssistantViewModel, load: (AiConfig, String) -> 
                         storage.note("profiles", profileList(saved))
                         storage.note("token." + p.name, "")
                         vm.clearAll()
-                    }) { Icon(ShellIcons.DeleteOutline, "Delete ${p.name}", tint = ShellColors.TextLo) }
+                    }) { ShellIcon(ShellIcons.DeleteOutline, "Delete ${p.name}", tint = ShellColors.TextLo) }
                 }
             }
         }

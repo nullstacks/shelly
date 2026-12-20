@@ -21,10 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -218,13 +214,13 @@ internal fun SftpScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     FilledTonalButton({ toolsOpen = true }, enabled = location != null && !busy,
                         contentPadding = PaddingValues(horizontal = 12.dp)) {
-                        Icon(ShellIcons.Tune, null, Modifier.size(18.dp))
+                        ShellIcon(ShellIcons.Tune, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("File tools", maxLines = 1)
                     }
                     TextButton({ location?.let { shellHere(it) } }, enabled = location != null,
                         contentPadding = PaddingValues(horizontal = 10.dp)) {
-                        Icon(ShellIcons.Terminal, null, Modifier.size(18.dp))
+                        ShellIcon(ShellIcons.Terminal, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Shell here", maxLines = 1)
                     }
@@ -232,7 +228,7 @@ internal fun SftpScreen(
             }
         },
         navigationIcon = {
-            if (searching) IconButton({ closeSearch() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close search") }
+            if (searching) IconButton({ closeSearch() }) { ShellIcon(ShellIcons.ArrowBack, "Close search") { ClassicIcons.navigateBack } }
             else if (!embeddedDock) WorkspaceBack(onBack)
         },
         actions = {
@@ -240,7 +236,7 @@ internal fun SftpScreen(
                 if (searching) {
                     FileViewOptions(order, { order = it }, showHidden, { showHidden = it }, window, { window = it }, enabled = !busy)
                 } else {
-                    IconButton({ searching = true }, enabled = location != null) { Icon(ShellIcons.Search, "Search this folder") }
+                    IconButton({ searching = true }, enabled = location != null) { ShellIcon(ShellIcons.Search, "Search this folder") }
                     FileViewOptions(order, { order = it }, showHidden, { showHidden = it }, window, { window = it },
                         enabled = !busy && location != null)
 
@@ -318,9 +314,9 @@ internal fun SftpScreen(
                                         Text(selectedHost.endpoint, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                             color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
                                     } else Spacer(Modifier.weight(1f))
-                                    Icon(ShellIcons.ExpandMore, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
+                                    ShellIcon(ShellIcons.ExpandMore, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
                                     if (selectedHost != null) IconButton(vm::refresh, enabled = !busy) {
-                                        Icon(ShellIcons.Refresh, "Refresh", Modifier.size(20.dp), tint = ShellColors.TextLo)
+                                        ShellIcon(ShellIcons.Refresh, "Refresh", Modifier.size(20.dp), tint = ShellColors.TextLo)
                                     }
                                 }
                                 if (hostMenu) HostPicker(hosts, s.hostId, { hostMenu = false }) { host ->
@@ -340,7 +336,7 @@ internal fun SftpScreen(
                                     item {
                                         TextButton({ focus.clearFocus(); vm.open("/") }, enabled = !busy, contentPadding = crumbPadding,
                                             modifier = Modifier.heightIn(min = 36.dp)) {
-                                            Icon(ShellIcons.Folder, "Root folder", Modifier.size(18.dp), tint = ShellColors.Amber)
+                                            ShellIcon(ShellIcons.Folder, "Root folder", Modifier.size(18.dp), tint = ShellColors.Amber)
                                             if (segments.isEmpty()) {
                                                 Spacer(Modifier.width(6.dp))
                                                 Text("/", color = ShellColors.TextHi, style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono))
@@ -350,7 +346,7 @@ internal fun SftpScreen(
                                     items(segments.size) { index ->
                                         val target = "/" + segments.take(index + 1).joinToString("/")
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(16.dp), tint = ShellColors.TextLo)
+                                            ShellIcon(ShellIcons.KeyboardArrowRight, null, Modifier.size(16.dp), tint = ShellColors.TextLo)
                                             TextButton({ focus.clearFocus(); vm.open(target) }, enabled = !busy,
                                                 contentPadding = crumbPadding, modifier = Modifier.heightIn(min = 36.dp)) {
                                                 Text(segments[index], Modifier.widthIn(max = 180.dp),
@@ -377,8 +373,8 @@ internal fun SftpScreen(
                 s.message?.let { message ->
                     item {
                         Row(Modifier.padding(horizontal = PageGutter, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            StatusBanner(message, s.failed, Modifier.weight(1f))
-                            IconButton(vm::dismissMessage) { Icon(ShellIcons.Close, "Dismiss message", tint = ShellColors.TextLo) }
+                            StatusBanner(message, s.failed, Modifier.weight(1f), successPose = Pose.Files)
+                            IconButton(vm::dismissMessage) { ShellIcon(ShellIcons.Close, "Dismiss message", tint = ShellColors.TextLo) }
                         }
                     }
                 }
@@ -389,8 +385,8 @@ internal fun SftpScreen(
                                 InputChip(
                                     selected = true, onClick = { window = ModifiedWindow.Any },
                                     label = { Text(window.chip) },
-                                    leadingIcon = { Icon(ShellIcons.Schedule, null, Modifier.size(18.dp)) },
-                                    trailingIcon = { Icon(ShellIcons.Close, "Clear time filter", Modifier.size(18.dp)) },
+                                    leadingIcon = { ShellIcon(ShellIcons.Schedule, null, Modifier.size(18.dp)) },
+                                    trailingIcon = { ShellIcon(ShellIcons.Close, "Clear time filter", Modifier.size(18.dp)) },
                                     shape = ControlShape,
                                 )
                             }
@@ -495,7 +491,7 @@ internal fun SftpScreen(
     deleting?.let { file ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            icon = { Icon(ShellIcons.DeleteForever, null, tint = ShellColors.Danger) },
+            icon = { ShellIcon(ShellIcons.DeleteForever, null, tint = ShellColors.Danger) },
             title = { Text("Delete ${file.name}?") },
             text = {
                 Text(if (file.isDir) "This permanently deletes the folder and everything inside it on the server."
@@ -617,7 +613,7 @@ private fun FileActionsSheet(
 private fun SheetAction(icon: ImageVector, label: String, tint: Color = ShellColors.TextHi, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(label, color = tint) },
-        leadingContent = { Icon(icon, null, tint = if (tint == ShellColors.TextHi) ShellColors.TextLo else tint) },
+        leadingContent = { ShellIcon(icon, null, tint = if (tint == ShellColors.TextHi) ShellColors.TextLo else tint) },
         colors = ListItemDefaults.colors(containerColor = ShellColors.Surface),
         modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 4.dp),
     )
@@ -637,8 +633,8 @@ private fun FileViewOptions(
     Box {
             IconButton(onClick = { menu = true }, enabled = enabled) {
                 BadgedBox(badge = { if (window != ModifiedWindow.Any) Badge(containerColor = ShellColors.Accent) }) {
-                    Icon(Icons.AutoMirrored.Rounded.Sort, "View options: ${order.title}" +
-                        if (window != ModifiedWindow.Any) ", ${window.title.lowercase()}" else "")
+                    ShellIcon(ShellIcons.Sort, "View options: ${order.title}" +
+                        if (window != ModifiedWindow.Any) ", ${window.title.lowercase()}" else "") { ClassicIcons.menuSort }
                 }
             }
             ShellMenu(menu, { menu = false }) {
@@ -648,7 +644,7 @@ private fun FileViewOptions(
                     ShellMenuItem(
                         text = { Text(option.title) },
                         onClick = { onOrder(option); menu = false },
-                        trailingIcon = { if (option == order) Icon(ShellIcons.Check, "Selected") },
+                        trailingIcon = { if (option == order) ShellIcon(ShellIcons.Check, "Selected") },
                     )
                 }
                 HorizontalDivider(color = CardBorder)
@@ -658,14 +654,14 @@ private fun FileViewOptions(
                     ShellMenuItem(
                         text = { Text(option.title) },
                         onClick = { onWindow(option); menu = false },
-                        trailingIcon = { if (option == window) Icon(ShellIcons.Check, "Selected") },
+                        trailingIcon = { if (option == window) ShellIcon(ShellIcons.Check, "Selected") },
                     )
                 }
                 HorizontalDivider(color = CardBorder)
                 ShellMenuItem(
                     text = { Text("Show hidden files") },
                     onClick = { onShowHidden(!showHidden); menu = false },
-                    leadingIcon = { Icon(if (showHidden) ShellIcons.Visibility else ShellIcons.VisibilityOff, null) },
+                    leadingIcon = { ShellIcon(if (showHidden) ShellIcons.Visibility else ShellIcons.VisibilityOff, null) },
                     trailingIcon = { Checkbox(showHidden, onCheckedChange = null) },
                 )
             }
@@ -731,9 +727,9 @@ private fun FileRow(
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (onMore != null) {
-                IconButton(onMore, enabled = enabled) { Icon(ShellIcons.MoreVert, "More actions for $name", tint = ShellColors.TextLo) }
+                IconButton(onMore, enabled = enabled) { ShellIcon(ShellIcons.MoreVert, "More actions for $name", tint = ShellColors.TextLo) }
             } else {
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
+                ShellIcon(ShellIcons.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
             }
         }
         HorizontalDivider(Modifier.padding(start = 58.dp), color = CardBorder)

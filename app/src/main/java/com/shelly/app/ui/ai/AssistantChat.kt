@@ -31,7 +31,7 @@ internal fun LibraryAssistant(vm: AssistantViewModel, onSettings: () -> Unit, on
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
             WorkspaceBack(onBack)
             AssistantHeading(vm.forHost(vm.monitorHost).let { it.model + " · " + it.endpoint.substringAfter("://").substringBefore("/") })
-            IconButton(onSettings) { Icon(ShellIcons.Tune, "Assistant settings") }
+            IconButton(onSettings) { ShellIcon(ShellIcons.Tune, "Assistant settings") }
         }
         HorizontalDivider(color = CardBorder)
         ConstrainedContent {
@@ -66,14 +66,14 @@ internal fun TerminalAssistant(
                 .size(36.dp, 4.dp).background(ShellColors.Outline, CircleShape))
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).heightIn(min = 60.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(ShellIcons.AutoAwesome, null, tint = ShellColors.Accent)
+                ShellIcon(ShellIcons.AutoAwesome, null, tint = ShellColors.Accent)
                 Spacer(Modifier.width(12.dp))
                 AssistantHeading("$host · $model")
                 IconButton({ expanded = !expanded }) {
-                    Icon(if (expanded) ShellIcons.FullscreenExit else ShellIcons.Fullscreen,
+                    ShellIcon(if (expanded) ShellIcons.FullscreenExit else ShellIcons.Fullscreen,
                         if (expanded) "Collapse assistant" else "Expand assistant")
                 }
-                IconButton(onClose) { Icon(ShellIcons.Close, "Close assistant") }
+                IconButton(onClose) { ShellIcon(ShellIcons.Close, "Close assistant") }
             }
             HorizontalDivider(color = CardBorder)
             Chat(chat, host, readOutput, insert, onRun, outputReview)
@@ -160,7 +160,7 @@ internal fun Chat(
                         if (turn.complete) FollowUps(chat, turn.mode)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             TextButton({ focus.clearFocus(); inspect = true }) {
-                                Icon(ShellIcons.Refresh, null, Modifier.size(18.dp))
+                                ShellIcon(ShellIcons.Refresh, null, Modifier.size(18.dp))
                                 Text(if (turn.complete) " Regenerate" else " Retry")
                             }
                             TextButton({ clear = true }) { Text("Clear chat") }
@@ -194,7 +194,7 @@ internal fun Chat(
                 for (selected in listOf(true, false)) {
                     ShellMenuItem(
                         text = { Text(if (selected) "Selected text" else "Visible output") },
-                        leadingIcon = { Icon(if (selected) ShellIcons.TextFields else ShellIcons.Terminal, null) },
+                        leadingIcon = { ShellIcon(if (selected) ShellIcons.TextFields else ShellIcons.Terminal, null) },
                         onClick = {
                             showAttach = false
                             readOutput(selected) { text ->

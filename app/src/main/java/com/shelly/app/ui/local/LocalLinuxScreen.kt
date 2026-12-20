@@ -134,7 +134,7 @@ private fun Status(state: LocalLinuxState, enabled: Boolean, install: () -> Unit
                 LocalLinuxState.Missing -> {
                     StatusLine("Not installed", "About a 4 MB download and 10 MB on disk.", ShellColors.TextLo)
                     Button(install, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = CircleShape) {
-                        Icon(ShellIcons.FileDownload, null, Modifier.size(18.dp))
+                        ShellIcon(ShellIcons.FileDownload, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Download and install")
                     }
@@ -157,7 +157,7 @@ private fun Status(state: LocalLinuxState, enabled: Boolean, install: () -> Unit
                         ShellColors.Online)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(open, Modifier.weight(1f).heightIn(min = 48.dp), enabled = enabled, shape = CircleShape) {
-                            Icon(ShellIcons.Prompt, null, Modifier.size(18.dp))
+                            ShellIcon(ShellIcons.Prompt, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("Open terminal")
                         }

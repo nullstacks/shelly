@@ -27,8 +27,8 @@ android {
     defaultConfig {
         applicationId = "com.shelly.app"
         minSdk = 26; targetSdk = 35
-        versionCode = 35
-        versionName = "0.21.3"
+        versionCode = 36
+        versionName = "0.22.0"
         manifestPlaceholders["shellyLabel"] = "Shelly"
     }
     signingConfigs {

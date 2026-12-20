@@ -1,5 +1,6 @@
 package com.shelly.app
 
+import com.shelly.app.ui.components.ShellIcon
 import com.shelly.app.ui.components.ShellIcons
 import android.os.Build
 import android.os.Bundle
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -122,7 +122,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             val settings by ServiceLocator.repo.settings.collectAsStateWithLifecycle()
             SideEffect { applyCapturePolicy(settings.biometric, sessionPreviewProtected) }
-            ShellyTheme(settings.accent, settings.appearance) {
+            ShellyTheme(settings.accent, settings.appearance, settings.iconStyle) {
                 val light = !ShellColors.dark
                 SideEffect {
                     val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
@@ -199,7 +199,7 @@ class MainActivity : FragmentActivity() {
                     }
                 }, enabled = !prompting, shape = ControlShape, contentPadding = ActionPadding,
                     modifier = Modifier.widthIn(min = 200.dp)) {
-                    Icon(ShellIcons.Fingerprint, null, Modifier.size(18.dp))
+                    ShellIcon(ShellIcons.Fingerprint, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Unlock")
                 }

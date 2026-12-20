@@ -1,10 +1,14 @@
 package com.shelly.app.ui.terminal
 
+import com.shelly.app.ui.components.ShellIcon
+import androidx.compose.ui.platform.testTag
 import com.shelly.app.ui.components.ShellIcons
 import android.content.ClipboardManager
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import com.shelly.app.ui.components.ShellBuddy
+import com.shelly.app.ui.components.Pose
 import androidx.compose.foundation.layout.*
 import androidx.activity.compose.BackHandler
 import com.shelly.app.ui.ai.AssistantViewModel
@@ -238,25 +242,25 @@ internal fun TerminalScreen(
                             }
                         } else if (activeBridge != null && activeBridge.hasSelection) {
                             BackHandler { activeBridge.clearSelection() }
-                            IconButton(activeBridge::clearSelection) { Icon(ShellIcons.Close, "Clear selection") }
+                            IconButton(activeBridge::clearSelection) { ShellIcon(ShellIcons.Close, "Clear selection") }
                             val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 ||
                                 androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
                             if (compact) IconButton(activeBridge::copySelection) {
-                                Icon(ShellIcons.ContentCopy, "Copy", tint = ShellColors.Accent)
+                                ShellIcon(ShellIcons.ContentCopy, "Copy", tint = ShellColors.Accent)
                             } else TextButton(activeBridge::copySelection) {
-                                Icon(ShellIcons.ContentCopy, null, Modifier.size(18.dp))
+                                ShellIcon(ShellIcons.ContentCopy, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Copy")
                             }
                             Spacer(Modifier.weight(1f))
-                            IconButton({activeBridge.readOutput(true){query=it.lineSequence().first().take(512)}}){Icon(ShellIcons.Search,"Find selection")}
-                            IconButton(activeBridge::selectVisible) { Icon(ShellIcons.SelectAll, "Select visible text") }
+                            IconButton({activeBridge.readOutput(true){query=it.lineSequence().first().take(512)}}){ShellIcon(ShellIcons.Search,"Find selection")}
+                            IconButton(activeBridge::selectVisible) { ShellIcon(ShellIcons.SelectAll, "Select visible text") }
                             IconButton({ activeBridge.clearSelection(); readClipboard() }, enabled = connected) {
-                                Icon(ShellIcons.ContentPaste, "Paste from clipboard")
+                                ShellIcon(ShellIcons.ContentPaste, "Paste from clipboard")
                             }
                             if (provider.enabled && provider.model.isNotBlank()) {
                                 IconButton(::askAssistant) {
-                                    Icon(ShellIcons.AutoAwesome, "AI Assistant", tint = ShellColors.Accent)
+                                    ShellIcon(ShellIcons.AutoAwesome, "AI Assistant", tint = ShellColors.Accent)
                                 }
                             }
                         } else {
@@ -310,7 +314,7 @@ internal fun TerminalScreen(
                         .background(ShellColors.Danger.copy(alpha=.13f), TerminalKeyShape)
                         .padding(horizontal=12.dp,vertical=4.dp), color = ShellColors.Danger)
                 }
-                if (selectedStatus != null && !selectedStatus.connected) {
+                if (selectedStatus != null) {
                     ConnectionBanner(selectedStatus) { if (selectedStatus.connecting) activeTab?.let(vm::cancel) else active?.let(vm::reconnect) }
                 }
             }
@@ -337,7 +341,7 @@ internal fun TerminalScreen(
                         activeBridge::latestOutput,
                         Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp),
                     ) {
-                        Icon(ShellIcons.VerticalAlignBottom, "Jump to latest output")
+                        ShellIcon(ShellIcons.VerticalAlignBottom, "Jump to latest output")
                     }
                 }
             }
@@ -462,28 +466,17 @@ internal fun TerminalScreen(
     }
 }
 
-/** Spinner while connecting, otherwise the presence dot. Fixed size so tabs do not jump when state changes. */
 @Composable
-private fun SessionIndicator(status: TerminalStatus) {
-    Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
-        if (status.connecting) CircularProgressIndicator(Modifier.size(12.dp), color = ShellColors.TextLo, strokeWidth = 2.dp)
-        else StatusDot(status.connected)
-    }
-}
-
-@Composable
-private fun ConnectionBanner(status: TerminalStatus, onReconnect: () -> Unit) {
-    val tint = when {
-        status.connected -> ShellColors.Online
-        status.connecting -> ShellColors.TextLo
-        else -> ShellColors.Danger
-    }
+internal fun ConnectionBanner(status: TerminalStatus, onReconnect: () -> Unit) {
+    if (status.connected) return
+    val tint = if (status.connecting) ShellColors.TextLo else ShellColors.Danger
     Row(
         Modifier.fillMaxWidth().background(tint.copy(alpha = .10f)).heightIn(min = 40.dp)
             .padding(start = 16.dp, end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        SessionIndicator(status)
+        if (status.connecting) ShellBuddy(Modifier.size(30.dp).testTag("connecting-shell"), Pose.Connecting)
+        else StatusDot(status.connected)
         Text(status.message, Modifier.weight(1f).padding(vertical = 8.dp), color = tint, maxLines = 3, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
         TextButton(onReconnect) { Text(if(status.connecting)"Cancel" else "Reconnect") }

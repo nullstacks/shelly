@@ -1,5 +1,8 @@
 package com.shelly.app.ui.library
 
+import com.shelly.app.ui.components.ShellIcon
+import com.shelly.app.ui.components.Pose
+import com.shelly.app.ui.components.ShellSwitch
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -242,7 +245,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                         if (showAll) "Show fewer"
                         else "All commands · ${starters.size+snippets.size}"
                     )
-                    Icon(if (showAll) ShellIcons.ExpandLess else ShellIcons.ExpandMore, null)
+                    ShellIcon(if (showAll) ShellIcons.ExpandLess else ShellIcons.ExpandMore, null)
                 }
                 if (showAll)
                     for (s in snippets) {
@@ -322,7 +325,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                         }
                     }
                 TextButton({ details = !details }) {
-                    Icon(if (details) ShellIcons.ExpandLess else ShellIcons.ExpandMore, null)
+                    ShellIcon(if (details) ShellIcons.ExpandLess else ShellIcons.ExpandMore, null)
                     Text("Notes & saving")
                 }
                 if (details) {
@@ -400,7 +403,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
         } else if (section == "Targets") {
             if (hosts.isEmpty())
                 WorkspaceStart(
-                    ShellIcons.Dns,
+                    Pose.Targets,
                     "Add your first host",
                     "Save a server before choosing targets.",
                     "Add a host",
@@ -502,7 +505,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                 }
                 Panel("Execution", symbol = ShellIcons.Tune) {
                     TextButton({ options = !options }) {
-                        Icon(ShellIcons.Tune, null)
+                        ShellIcon(ShellIcons.Tune, null)
                         Spacer(Modifier.width(8.dp))
                         Text(
                             (if (parallel) "Parallel" else "Sequential") + " · ${seconds}s timeout"
@@ -510,11 +513,11 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                     }
                     if (options) {
                         Actions {
-                            Switch(parallel, { parallel = it })
+                            ShellSwitch(parallel, { parallel = it })
                             Text(if (parallel) "Parallel · up to 3" else "Sequential")
                         }
                         Actions {
-                            Switch(stop, { stop = it })
+                            ShellSwitch(stop, { stop = it })
                             Text("Stop scheduling on error")
                         }
                         OutlinedTextField(
@@ -539,7 +542,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
             }
         } else if (total == 0) {
             WorkspaceStart(
-                ShellIcons.PlayCircle,
+                Pose.Runs,
                 "No runs yet",
                 "Build a command, then review the selected hosts before running it.",
                 "Open Build",

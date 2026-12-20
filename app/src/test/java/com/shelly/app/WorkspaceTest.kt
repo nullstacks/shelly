@@ -33,6 +33,12 @@ import com.shelly.app.ui.terminal.TerminalStatus
 import com.shelly.app.ui.terminal.AssistantSheet
 import com.shelly.app.ui.terminal.TerminalTab
 import com.shelly.app.ui.theme.ShellyTheme
+import com.shelly.app.ui.components.Pose
+import com.shelly.app.ui.components.ShellBuddy
+import com.shelly.app.ui.theme.ShellColors
+import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import org.junit.Assert.assertEquals
 import org.junit.After
 import org.junit.Rule
@@ -57,8 +63,101 @@ class WorkspaceTest {
         ServiceLocator.initialize(compose.activity)
         compose.setContent {
             val settings by ServiceLocator.repo.settings.collectAsState()
-            ShellyTheme(settings.accent, settings.appearance) { AppNav(onSessionPreview) {} }
+            ShellyTheme(settings.accent, settings.appearance, settings.iconStyle) { AppNav(onSessionPreview) {} }
         }
+    }
+
+    @Test fun mascotVariantsFitTheirSlots() {
+        var appearance by mutableStateOf("Dark")
+        compose.setContent {
+            ShellyTheme(appearance = appearance) {
+                Column(Modifier.fillMaxSize().background(ShellColors.Ink).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
+                    for (group in Pose.entries.chunked(3)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (pose in group) {
+                                Column(
+                                    Modifier.weight(1f).background(ShellColors.Surface,
+                                        androidx.compose.material3.MaterialTheme.shapes.medium).padding(vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box(Modifier.height(88.dp), contentAlignment = Alignment.Center) {
+                                        val slot = when {
+                                            pose == Pose.Connecting -> Modifier.size(30.dp)
+                                            pose.compact -> Modifier.size(28.dp)
+                                            pose in listOf(Pose.Snippets, Pose.Commands, Pose.Recent, Pose.Paused) ->
+                                                Modifier.size(84.dp, 76.dp)
+                                            else -> Modifier.size(96.dp, 88.dp)
+                                        }
+                                        ShellBuddy(slot.testTag(pose.name), pose)
+                                    }
+                                    androidx.compose.material3.Text(pose.name, color = ShellColors.TextHi,
+                                        style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (theme in listOf("Dark", "Light")) {
+            compose.runOnIdle { appearance = theme }
+            for (pose in Pose.entries) {
+                compose.onNodeWithTag(pose.name).assertIsDisplayed()
+                assertTrue(pose.prop.rows.all { it.length + pose.prop.x <= if (pose.compact) 17 else 33 })
+                assertTrue(pose.prop.rows.size + pose.prop.y <= if (pose.compact) 16 else 32)
+            }
+            capture("mascots-" + theme.lowercase())
+        }
+    }
+
+    @Test fun mascotFollowsConnectionStateWithoutBlockingActions() {
+        var current by mutableStateOf(TerminalStatus())
+        var actions = 0
+        compose.setContent {
+            ShellyTheme {
+                com.shelly.app.ui.terminal.ConnectionBanner(current) { actions++ }
+            }
+        }
+        compose.onNodeWithTag("connecting-shell").assertIsDisplayed()
+        capture("connecting-shell")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { current = TerminalStatus(connecting = false, message = "Disconnected") }
+        compose.onNodeWithTag("connecting-shell").assertDoesNotExist()
+        compose.onNodeWithText("Reconnect").performClick()
+        compose.runOnIdle {
+            assertEquals(2, actions)
+            current = TerminalStatus()
+        }
+        compose.onNodeWithTag("connecting-shell").assertIsDisplayed()
+        compose.runOnIdle { current = TerminalStatus(connected = true, connecting = false) }
+        compose.onNodeWithTag("connecting-shell").assertDoesNotExist()
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        compose.onNodeWithText("Reconnect").assertDoesNotExist()
+    }
+
+    @Test fun homeKeepsItsActionsWithHiddenShortcutsAndRtl() {
+        val hidden = setOf(Feature.HomeHosts, Feature.HomeFiles, Feature.HomeSnippets, Feature.HomeHistory)
+        LocalShellStore(compose.activity).saveSettings(AppSettings(workspace = WorkspaceSettings(hidden = hidden)))
+        ServiceLocator.initialize(compose.activity)
+        var accent by mutableStateOf("Mint")
+        compose.setContent {
+            CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+            ) {
+                ShellyTheme(accent, "Light") { AppNav {} }
+            }
+        }
+        for (choice in com.shelly.app.ui.theme.AppAccent.entries) {
+            compose.runOnIdle { accent = choice.name }
+            compose.onNodeWithText("Quick connect").assertIsDisplayed()
+            compose.onNodeWithText("Snippets").assertDoesNotExist()
+            compose.onNodeWithText("Add a host").assertIsDisplayed()
+            capture("home-rtl-" + choice.name)
+        }
+        compose.onNodeWithText("Add a host").performClick()
+        compose.onNodeWithContentDescription("Back").assertIsDisplayed()
+        capture("host-rtl")
     }
 
     @Test fun appearanceFollowsUserAndPreservesTerminalColors() {
@@ -513,6 +612,27 @@ class WorkspaceTest {
         capture("large-type")
     }
 
+    @Test fun iconSelectionPersistsWithoutChangingAppearance() {
+        val store = LocalShellStore(compose.activity)
+        val original = store.settings()
+        assertEquals(IconStyle.Pixel, original.iconStyle)
+        launchApp()
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Pixel").assertIsSelected()
+        compose.onNodeWithText("Classic").performClick().assertIsSelected()
+        assertEquals(original.copy(iconStyle = IconStyle.Classic), LocalShellStore(compose.activity).settings())
+        capture("classic-settings")
+        compose.onNodeWithText("Home").performClick()
+        capture("classic-home")
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Classic").assertIsSelected()
+        compose.onNodeWithText("Pixel").performClick().assertIsSelected()
+        assertEquals(original, store.settings())
+        for (tab in Tab.entries) for (selected in listOf(true, false)) {
+            assertTrue(tab.artwork(IconStyle.Pixel, selected) != tab.artwork(IconStyle.Classic, selected))
+        }
+    }
+
     @Test fun allWorkspaceSymbolsLoad() {
         val symbols = com.shelly.app.ui.components.ShellIcons
         val getters = symbols.javaClass.declaredMethods.filter {
@@ -522,6 +642,8 @@ class WorkspaceTest {
         for (getter in getters) {
             val icon = getter.invoke(symbols) as androidx.compose.ui.graphics.vector.ImageVector
             assertTrue(icon.name, icon.root.size > 0)
+            val classic = com.shelly.app.ui.components.ClassicIcons.resolve(icon)
+            assertTrue(icon.name, classic !== icon && classic.root.size > 0)
         }
     }
 

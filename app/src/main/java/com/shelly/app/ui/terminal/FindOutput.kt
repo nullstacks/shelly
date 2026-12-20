@@ -1,5 +1,6 @@
 package com.shelly.app.ui.terminal
 
+import com.shelly.app.ui.components.ShellIcon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -75,7 +76,7 @@ internal fun FindOutput(
                         !available ||
                             androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
                     )
-                        Icon(ShellIcons.Search, null, Modifier.size(18.dp), ShellColors.Accent)
+                        ShellIcon(ShellIcons.Search, null, Modifier.size(18.dp), ShellColors.Accent)
                     Box(Modifier.weight(1f)) {
                         if (!available)
                             Text(
@@ -110,19 +111,19 @@ internal fun FindOutput(
             },
         )
         IconButton({ search(-1) }, enabled = available) {
-            Icon(
+            ShellIcon(
                 ShellIcons.ExpandLess,
                 "Previous match",
                 tint = if (available) ShellColors.Accent else ShellColors.Offline,
             )
         }
         IconButton({ search(1) }, enabled = available) {
-            Icon(
+            ShellIcon(
                 ShellIcons.ExpandMore,
                 "Next match",
                 tint = if (available) ShellColors.Accent else ShellColors.Offline,
             )
         }
-        IconButton(close) { Icon(ShellIcons.Close, "Close search") }
+        IconButton(close) { ShellIcon(ShellIcons.Close, "Close search") }
     }
 }

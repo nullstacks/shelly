@@ -14,10 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.FileOpen
-import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -95,11 +91,11 @@ fun KeysScreen(onBack: () -> Unit) {
         navigationIcon = { WorkspaceBack(onBack) },
         actions = {
             IconButton({ searching = !searching; if (!searching) query = "" }) {
-                Icon(if (searching) ShellIcons.Close else ShellIcons.Search,
+                ShellIcon(if (searching) ShellIcons.Close else ShellIcons.Search,
                     if (searching) "Close search" else "Search keys")
             }
             Box {
-                IconButton({ sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort keys") }
+                IconButton({ sortMenu = true }) { ShellIcon(ShellIcons.Sort, "Sort keys") { ClassicIcons.menuSort } }
                 ShellMenu(sortMenu, { sortMenu = false }) {
                     ShellMenuItem({ Text("Name") }, { byName = true; sortMenu = false })
                     ShellMenuItem({ Text("Newest first") }, { byName = false; sortMenu = false })
@@ -171,13 +167,13 @@ fun KeysScreen(onBack: () -> Unit) {
                             selectedId = null
                             scope.launch { snackbar.showSnackbar("Public key copied.") }
                         }, Modifier.weight(1f), shape = ControlShape, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            Icon(ShellIcons.ContentCopy, null, Modifier.size(18.dp))
+                            ShellIcon(ShellIcons.ContentCopy, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Copy", maxLines = 1)
                         }
                         OutlinedButton({ selectedId = null; installing = key }, Modifier.weight(1f), shape = ControlShape,
                             enabled = hosts.isNotEmpty() && installBusy == null, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            Icon(ShellIcons.CloudUpload, null, Modifier.size(18.dp))
+                            ShellIcon(ShellIcons.CloudUpload, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Install", maxLines = 1)
                         }

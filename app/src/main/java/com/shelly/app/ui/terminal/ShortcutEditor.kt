@@ -118,7 +118,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                     style = MaterialTheme.typography.titleLarge,
                 )
                 IconButton({ confirmReset = true }) {
-                    Icon(ShellIcons.Restart, "Reset shortcut keys")
+                    ShellIcon(ShellIcons.Restart, "Reset shortcut keys")
                 }
                 Button({
                     runCatching { storage.note(ShortcutNote, draft.encode()) }
@@ -242,7 +242,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                 { creating = true },
                 Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 10.dp),
             ) {
-                Icon(ShellIcons.Add, null)
+                ShellIcon(ShellIcons.Add, null)
                 Spacer(Modifier.width(8.dp))
                 Text("New shortcut")
             }
@@ -350,7 +350,7 @@ private fun ShortcutRow(
             color = ShellColors.TextLo,
         )
         Box {
-            IconButton({ menu = true }) { Icon(ShellIcons.MoreVert, "Manage ${k.label}") }
+            IconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Manage ${k.label}") }
             ShellMenu(menu, { menu = false }) {
                 options.forEach { (label, action) ->
                     ShellMenuItem(
@@ -414,7 +414,7 @@ private fun ShortcutForm(
                     {
                         val image = s.image()
                         if (image == null) Text("No icon")
-                        else Icon(image, s.name, Modifier.size(20.dp))
+                        else ShellIcon(image, s.name, Modifier.size(20.dp))
                     },
                 )
             }

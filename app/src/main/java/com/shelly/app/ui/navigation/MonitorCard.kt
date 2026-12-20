@@ -136,7 +136,7 @@ internal fun MonitorCard(
                 if (!LocalWorkspace.current.readOnlyMonitor) Box {
                     var open by remember(row.id, row.name) { mutableStateOf(false) }
                     IconButton({ open = true }, enabled = !waiting) {
-                        Icon(
+                        ShellIcon(
                             ShellIcons.MoreVert,
                             "Actions for ${row.name}",
                             tint = ShellColors.TextLo,
@@ -164,7 +164,7 @@ internal fun MonitorCard(
                                     open = false
                                     request(row.command(verb))
                                 },
-                                leadingIcon = { Icon(symbol, null, tint = tint) },
+                                leadingIcon = { ShellIcon(symbol, null, tint = tint) },
                                 enabled = !waiting,
                             )
                         }
@@ -214,7 +214,7 @@ internal fun MonitorCard(
                         )
                     }
                     TextButton(logs) {
-                        Icon(ShellIcons.Logs, null, Modifier.size(16.dp))
+                        ShellIcon(ShellIcons.Logs, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Logs")
                     }
@@ -244,7 +244,7 @@ private fun Elapsed(time: String, label: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(
+        ShellIcon(
             ShellIcons.Schedule,
             if (label) null else "Elapsed time",
             Modifier.size(14.dp),

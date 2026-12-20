@@ -13,8 +13,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,7 +49,7 @@ internal fun BackgroundLink(settings: AppSettings, open: () -> Unit) {
             Text("App background", style = MaterialTheme.typography.titleMedium)
             Text(settings.background.label, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
         }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ShellColors.TextLo)
+        ShellIcon(ShellIcons.KeyboardArrowRight, null, tint = ShellColors.TextLo)
     }
 }
 
@@ -74,7 +72,7 @@ internal fun BackgroundScreen(
     if (preview) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
             FilledTonalButton({ preview = false }) {
-                Icon(ShellIcons.FullscreenExit, null, Modifier.size(20.dp))
+                ShellIcon(ShellIcons.FullscreenExit, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Close preview")
             }
@@ -89,7 +87,7 @@ internal fun BackgroundScreen(
             ) {
                 WorkspaceBack(back)
                 Text("App background", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                IconButton({ preview = true }) { Icon(ShellIcons.Fullscreen, "Preview background") }
+                IconButton({ preview = true }) { ShellIcon(ShellIcons.Fullscreen, "Preview background") }
             }
             Column(
                 Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding()
@@ -163,7 +161,7 @@ private fun BackgroundTile(style: AppBackground, selected: Boolean, modifier: Mo
                         .background(ShellColors.Accent, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(ShellIcons.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                    ShellIcon(ShellIcons.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
                 }
             }
             Text(style.label, Modifier.padding(horizontal = 12.dp, vertical = 12.dp),

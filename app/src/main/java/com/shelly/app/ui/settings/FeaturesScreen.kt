@@ -45,7 +45,7 @@ internal fun FeaturesScreen(onKeys:()->Unit,back: () -> Unit) {
                 WorkspaceBack(back)
                 Text("Features & navigation", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 IconButton({ reset = true }, enabled = prefs != WorkspaceSettings()) {
-                    Icon(ShellIcons.Restart, "Reset feature settings")
+                    ShellIcon(ShellIcons.Restart, "Reset feature settings")
                 }
             }
             Column(Modifier.padding(horizontal = PageGutter)) {

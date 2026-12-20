@@ -68,6 +68,8 @@ import com.shelly.app.ui.components.LocalWorkspace
 import com.shelly.app.ui.settings.FeaturesScreen
 import com.shelly.app.ui.settings.BackgroundScreen
 import com.shelly.app.ui.theme.BackgroundArt
+import com.shelly.app.data.IconStyle
+import com.shelly.app.ui.theme.LocalIconStyle
 import com.shelly.app.data.AppBackground
 import com.shelly.app.data.SshTarget
 import com.shelly.app.di.ServiceLocator
@@ -102,12 +104,26 @@ private const val WideBreakpointDp = 600
 private const val FilesRoute = "sftp"
 private const val HistoryRoute = "history?host={host}"
 
-internal enum class Tab(val route: String, val label: String, val icon: Int, val activeIcon: Int) {
-    Connections("connections","Home",R.drawable.ic_nav_connections, R.drawable.ic_nav_connections_active),
-    Sessions("sessions","Sessions",R.drawable.ic_nav_sessions, R.drawable.ic_nav_sessions_active),
-    MonitorTab("monitor","Monitor",R.drawable.ic_nav_monitor, R.drawable.ic_nav_monitor_active),
-    Library("library","Library",R.drawable.ic_nav_library, R.drawable.ic_nav_library_active),
-    Settings("settings", "Settings", R.drawable.ic_nav_settings, R.drawable.ic_nav_settings_active),
+internal enum class Tab(
+    val route: String, val label: String,
+    private val icon: Int, private val activeIcon: Int,
+    private val classic: Int, private val activeClassic: Int,
+) {
+    Connections("connections","Home",R.drawable.ic_nav_connections, R.drawable.ic_nav_connections_active,
+        R.drawable.ic_classic_nav_connections, R.drawable.ic_classic_nav_connections_active),
+    Sessions("sessions","Sessions",R.drawable.ic_nav_sessions, R.drawable.ic_nav_sessions_active,
+        R.drawable.ic_classic_nav_sessions, R.drawable.ic_classic_nav_sessions_active),
+    MonitorTab("monitor","Monitor",R.drawable.ic_nav_monitor, R.drawable.ic_nav_monitor_active,
+        R.drawable.ic_classic_nav_monitor, R.drawable.ic_classic_nav_monitor_active),
+    Library("library","Library",R.drawable.ic_nav_library, R.drawable.ic_nav_library_active,
+        R.drawable.ic_classic_nav_library, R.drawable.ic_classic_nav_library_active),
+    Settings("settings", "Settings", R.drawable.ic_nav_settings, R.drawable.ic_nav_settings_active,
+        R.drawable.ic_classic_nav_settings, R.drawable.ic_classic_nav_settings_active);
+
+    fun artwork(style: IconStyle, selected: Boolean): Int = when (style) {
+        IconStyle.Pixel -> if (selected) activeIcon else icon
+        IconStyle.Classic -> if (selected) activeClassic else classic
+    }
 }
 
 private fun WorkspaceSettings.visible(tab: Tab): Boolean = when (tab) {
@@ -630,8 +646,8 @@ private fun DockItem(tab: Tab, current: Tab, sessions: Int, modifier: Modifier, 
                     containerColor = ShellColors.Accent, contentColor = ShellColors.Ink) { Text(sessions.toString()) }
             }
         }) {
-            Box(Modifier.size(52.dp, 30.dp).background(background, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(painterResource(if (selected) tab.activeIcon else tab.icon), null, Modifier.size(23.dp), tint = tint)
+            Box(Modifier.size(48.dp, 32.dp).background(background, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                Icon(painterResource(tab.artwork(LocalIconStyle.current, selected)), null, Modifier.size(24.dp), tint = tint)
             }
         }
         Text(tab.label, color = tint, style = MaterialTheme.typography.labelSmall,

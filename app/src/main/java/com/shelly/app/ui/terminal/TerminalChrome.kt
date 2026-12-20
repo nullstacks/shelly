@@ -1,5 +1,6 @@
 package com.shelly.app.ui.terminal
 
+import com.shelly.app.ui.components.ShellIcon
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -7,7 +8,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,11 +34,11 @@ import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.components.ShellIcons
 import com.shelly.app.ui.theme.ShellColors
 
-internal val TerminalTrayShape = RoundedCornerShape(14.dp)
-internal val TerminalKeyShape = RoundedCornerShape(8.dp)
+internal val TerminalTrayShape = RoundedCornerShape(16.dp)
+internal val TerminalKeyShape = RoundedCornerShape(10.dp)
 /** Halves of one box: the bottom connection bar above, the shortcut rail below. */
-internal val JoinedTopShape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
-internal val JoinedBottomShape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
+internal val JoinedTopShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+internal val JoinedBottomShape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
 
 /**
  * Keep each slot in a fixed composition group. Moving the connection bar only changes measured
@@ -109,7 +109,7 @@ internal fun DockIcon(
                 .background(if (highlighted) ShellColors.AccentSurface else ShellColors.Raised),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, label, Modifier.size(18.dp), tint = if (enabled) tint else tint.copy(alpha = .45f))
+            ShellIcon(icon, label, Modifier.size(18.dp), tint = if (enabled) tint else tint.copy(alpha = .45f))
         }
     }
 }
@@ -139,7 +139,7 @@ internal fun ConnectionBarPositionPicker(
                         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     ) {
                         val tint = if (active) ShellColors.Accent else ShellColors.TextLo
-                        Icon(if (option == ConnectionBarPosition.Top) ShellIcons.VerticalAlignTop
+                        ShellIcon(if (option == ConnectionBarPosition.Top) ShellIcons.VerticalAlignTop
                             else ShellIcons.VerticalAlignBottom, null, Modifier.size(17.dp), tint = tint)
                         Text(option.name, style = MaterialTheme.typography.labelLarge, color = tint)
                     }
@@ -182,7 +182,7 @@ internal fun SessionStateTile(status: TerminalStatus, scheme: String, modifier: 
             Row(Modifier.fillMaxWidth().heightIn(min = if (preview.isEmpty()) 50.dp else 34.dp)
                 .padding(horizontal = 11.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(ShellIcons.Terminal, null, Modifier.size(17.dp),
+                ShellIcon(ShellIcons.Terminal, null, Modifier.size(17.dp),
                     tint = if (status.connected) theme.green else theme.foreground)
                 Text("SSH", color = theme.foreground, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 Spacer(Modifier.weight(1f))

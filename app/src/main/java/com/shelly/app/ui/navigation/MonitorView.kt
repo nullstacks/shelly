@@ -1,5 +1,6 @@
 package com.shelly.app.ui.navigation
 
+import com.shelly.app.ui.components.PixelLoader
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
@@ -115,13 +116,13 @@ internal fun MonitorView(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(ShellIcons.Logs, null, Modifier.size(20.dp), ShellColors.Accent)
+                            ShellIcon(ShellIcons.Logs, null, Modifier.size(20.dp), ShellColors.Accent)
                             Text(
                                 target,
                                 Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleSmall,
                             )
-                            Icon(ShellIcons.Close, "Back to $source", tint = ShellColors.Accent)
+                            ShellIcon(ShellIcons.Close, "Back to $source", tint = ShellColors.Accent)
                         }
                     }
                 }
@@ -134,7 +135,7 @@ internal fun MonitorView(
                     }
                 }
             if (waiting) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            if (result.isNotEmpty()) item { StatusBanner(result, failed) }
+            if (result.isNotEmpty()) item { StatusBanner(result, failed, successPose = Pose.Health) }
             if (mode != "Health")
                 item {
                     Row(
@@ -172,7 +173,7 @@ internal fun MonitorView(
                 item {
                     if (reading.paused && !reading.refreshing)
                         WorkspaceEmpty(
-                            ShellIcons.PauseCircle,
+                            Pose.Paused,
                             "Monitoring paused",
                             "Tap refresh for one reading or resume live updates.",
                         )
@@ -183,7 +184,7 @@ internal fun MonitorView(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                PixelLoader(Modifier.size(20.dp))
                                 Text(
                                     "Fetching ${mode.lowercase()}…",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -209,7 +210,7 @@ internal fun MonitorView(
                                 { review(shown) },
                                 if (isList) Modifier else Modifier.fillMaxWidth(),
                             ) {
-                                Icon(ShellIcons.AutoAwesome, null, Modifier.size(18.dp))
+                                ShellIcon(ShellIcons.AutoAwesome, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text("Review with AI")
                             }
@@ -284,7 +285,7 @@ private fun SectionPicker(active: String, choose: (String) -> Unit) {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
-                                    Icon(icon, null, Modifier.size(17.dp), tint)
+                                    ShellIcon(icon, null, Modifier.size(17.dp), tint)
                                     Text(
                                         name,
                                         style = MaterialTheme.typography.labelMedium,
@@ -296,7 +297,7 @@ private fun SectionPicker(active: String, choose: (String) -> Unit) {
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    Icon(icon, null, Modifier.size(18.dp), tint)
+                                    ShellIcon(icon, null, Modifier.size(18.dp), tint)
                                     Text(
                                         name,
                                         style = MaterialTheme.typography.labelMedium,
@@ -355,14 +356,14 @@ private fun RefreshControls(
             interval(it.removeSuffix("s").toInt())
         }
         FilledTonalIconButton(pause) {
-            Icon(
+            ShellIcon(
                 if (reading.paused) ShellIcons.PlayArrow else ShellIcons.Pause,
                 if (reading.paused) "Resume" else "Pause",
                 Modifier.size(18.dp),
             )
         }
         FilledIconButton(refresh, enabled = !reading.refreshing) {
-            Icon(ShellIcons.Refresh, "Refresh", Modifier.size(18.dp))
+            ShellIcon(ShellIcons.Refresh, "Refresh", Modifier.size(18.dp))
         }
     }
 }
@@ -388,9 +389,9 @@ internal fun ChoiceMenu(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(icon, label, Modifier.size(18.dp), ShellColors.Accent)
+                ShellIcon(icon, label, Modifier.size(18.dp), ShellColors.Accent)
                 Text(choice, style = MaterialTheme.typography.labelLarge)
-                Icon(ShellIcons.ExpandMore, null, Modifier.size(16.dp))
+                ShellIcon(ShellIcons.ExpandMore, null, Modifier.size(16.dp))
             }
         }
         ShellMenu(expanded, { expanded = false }) {
@@ -406,7 +407,7 @@ internal fun ChoiceMenu(
                     expanded = false
                     select(option)
                 },
-                trailingIcon = { if (option == choice) Icon(ShellIcons.Check, "Selected") },
+                trailingIcon = { if (option == choice) ShellIcon(ShellIcons.Check, "Selected") },
             )
         }
     }
@@ -424,13 +425,13 @@ private fun Readings(mode: String, target: String, shown: String) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(ShellIcons.Logs, null, Modifier.size(20.dp), ShellColors.Accent)
+            ShellIcon(ShellIcons.Logs, null, Modifier.size(20.dp), ShellColors.Accent)
             Text(
                 if (mode == "Health") "System details" else mode,
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
             )
-            Icon(
+            ShellIcon(
                 if (expanded) ShellIcons.ExpandLess else ShellIcons.ExpandMore,
                 if (expanded) "Hide details" else "Show readings",
             )

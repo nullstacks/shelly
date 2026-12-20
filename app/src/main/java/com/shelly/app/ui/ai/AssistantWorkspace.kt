@@ -93,7 +93,7 @@ internal fun Welcome(chat: Conversation, sample: () -> Unit) {
                         Text(mode.title, style = MaterialTheme.typography.titleMedium, color = colors.TextHi)
                         Text(mode.hint, style = MaterialTheme.typography.bodySmall, color = colors.TextLo)
                     }
-                    Icon(if (picked) ShellIcons.CheckCircle else ShellIcons.Add, null, Modifier.size(19.dp),
+                    ShellIcon(if (picked) ShellIcons.CheckCircle else ShellIcons.Add, null, Modifier.size(19.dp),
                         tint = if (picked) color else colors.TextLo)
                 }
             }
@@ -105,18 +105,18 @@ internal fun Welcome(chat: Conversation, sample: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(ShellIcons.Logs, null, Modifier.size(21.dp), tint = colors.Accent)
+                        ShellIcon(ShellIcons.Logs, null, Modifier.size(21.dp), tint = colors.Accent)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text("Try a sample log", style = MaterialTheme.typography.titleSmall, color = colors.Accent)
                             Text("Explore a backup error on this device.", color = colors.TextLo,
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                        Icon(ShellIcons.FileOpen, null, Modifier.size(18.dp), tint = colors.Accent)
+                        ShellIcon(ShellIcons.FileOpen, null, Modifier.size(18.dp), tint = colors.Accent)
                     }
                 }
             }
             Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Icon(ShellIcons.Lock, null, Modifier.size(16.dp), tint = colors.TextLo)
+                ShellIcon(ShellIcons.Lock, null, Modifier.size(16.dp), tint = colors.TextLo)
                 Text("Only the text in Context goes to your model. No commands run automatically.",
                     style = MaterialTheme.typography.bodySmall, color = colors.TextLo)
             }
@@ -147,17 +147,17 @@ internal fun Composer(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Box(Modifier.weight(1f, fill = false)) {
                     TextButton({ menu = true }, contentPadding = PaddingValues(horizontal = 10.dp)) {
-                        Icon(mode.icon, null, Modifier.size(18.dp), tint = color)
+                        ShellIcon(mode.icon, null, Modifier.size(18.dp), tint = color)
                         Spacer(Modifier.width(7.dp))
                         Text(mode.title, maxLines = 1, color = color, overflow = TextOverflow.Ellipsis)
-                        Icon(ShellIcons.ExpandMore, null, Modifier.size(16.dp), tint = color)
+                        ShellIcon(ShellIcons.ExpandMore, null, Modifier.size(16.dp), tint = color)
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         for (item in AssistantMode.entries) {
                             DropdownMenuItem(
                                 text = { Text(item.title) },
-                                leadingIcon = { Icon(item.icon, null, tint = item.tint()) },
-                                trailingIcon = { if (item == mode) Icon(ShellIcons.Check, null) },
+                                leadingIcon = { ShellIcon(item.icon, null, tint = item.tint()) },
+                                trailingIcon = { if (item == mode) ShellIcon(ShellIcons.Check, null) },
                                 onClick = {
                                     menu = false
                                     chat.mode = item
@@ -172,7 +172,7 @@ internal fun Composer(
                 }
                 TextButton(inspect, enabled = !chat.busy,
                     contentPadding = PaddingValues(horizontal = 10.dp)) {
-                    Icon(if (privateDraft) ShellIcons.GppGood else ShellIcons.Layers, null,
+                    ShellIcon(if (privateDraft) ShellIcons.GppGood else ShellIcons.Layers, null,
                         Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Context",
@@ -185,11 +185,11 @@ internal fun Composer(
                     Row(Modifier.weight(1f).clickable(onClick = reviewAttachment).padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(ShellIcons.AttachFile, null, Modifier.size(17.dp), tint = ShellColors.Accent)
+                        ShellIcon(ShellIcons.AttachFile, null, Modifier.size(17.dp), tint = ShellColors.Accent)
                         Text("Review attached output", color = ShellColors.Accent,
                             style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    IconButton({ chat.attachment = "" }) { Icon(ShellIcons.Close, "Remove attachment", Modifier.size(19.dp)) }
+                    IconButton({ chat.attachment = "" }) { ShellIcon(ShellIcons.Close, "Remove attachment", Modifier.size(19.dp)) }
                 }
             }
             if (likelySecret) Text("Possible secrets hidden. Review before sending.",
@@ -204,13 +204,13 @@ internal fun Composer(
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                 ),
                 leadingIcon = if (attach == null) null else ({
-                    IconButton(attach) { Icon(ShellIcons.Add, "Attach terminal output") }
+                    IconButton(attach) { ShellIcon(ShellIcons.Add, "Attach terminal output") }
                 }),
                 trailingIcon = {
                     if (chat.busy) FilledTonalIconButton(chat::stop) {
-                        Icon(ShellIcons.Stop, "Stop response")
+                        ShellIcon(ShellIcons.Stop, "Stop response")
                     } else FilledIconButton(send, enabled = chat.draft.isNotBlank()) {
-                        Icon(ShellIcons.ArrowUpward, "Send question")
+                        ShellIcon(ShellIcons.ArrowUpward, "Send question")
                     }
                 },
             )
@@ -242,7 +242,7 @@ internal fun OutputReview(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Review output", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             if (existing) IconButton(onRemove) {
-                Icon(ShellIcons.DeleteOutline, "Remove attachment", tint = ShellColors.Danger)
+                ShellIcon(ShellIcons.DeleteOutline, "Remove attachment", tint = ShellColors.Danger)
             }
         }
         Text(
@@ -298,7 +298,7 @@ internal fun ContextInspector(chat: Conversation, retry: Boolean, close: () -> U
     val maximum = if (retry) minOf(chat.maxHistory, chat.turns.lastOrNull()?.historyCount ?: 0) else chat.maxHistory
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(close) { Icon(ShellIcons.Close, "Close context") }
+            IconButton(close) { ShellIcon(ShellIcons.Close, "Close context") }
             Text("Request preview", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Text("${data.characters} chars", style = MaterialTheme.typography.labelMedium, color = ShellColors.TextLo)
         }
@@ -309,7 +309,7 @@ internal fun ContextInspector(chat: Conversation, retry: Boolean, close: () -> U
                 SurfaceCard {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(ShellIcons.Route, null, Modifier.size(19.dp), tint = ShellColors.Accent)
+                            ShellIcon(ShellIcons.Route, null, Modifier.size(19.dp), tint = ShellColors.Accent)
                             Text(data.model.ifBlank { "No model selected" }, color = ShellColors.TextHi,
                                 style = MaterialTheme.typography.titleMedium)
                         }
@@ -362,7 +362,7 @@ internal fun ContextInspector(chat: Conversation, retry: Boolean, close: () -> U
                         Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(label, Modifier.weight(1f), color = ShellColors.Accent, style = MaterialTheme.typography.labelLarge)
-                            Icon(if (expanded) ShellIcons.ExpandLess else ShellIcons.ExpandMore, null, tint = ShellColors.Accent)
+                            ShellIcon(if (expanded) ShellIcons.ExpandLess else ShellIcons.ExpandMore, null, tint = ShellColors.Accent)
                         }
                     } else Text(label, style = MaterialTheme.typography.labelLarge, color = ShellColors.Accent)
                     if (!system || expanded) SelectionContainer {
@@ -389,13 +389,13 @@ internal fun ReplyHeading(turn: Exchange, notify: (String) -> Unit) {
     val mode = turn.mode
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(mode.icon, null, Modifier.size(19.dp), tint = mode.tint())
+        ShellIcon(mode.icon, null, Modifier.size(19.dp), tint = mode.tint())
         Text(if (mode == AssistantMode.Ask) "Shelly" else "Shelly  ·  ${mode.title}",
             Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = mode.tint())
         if (turn.complete) IconButton({
             clipboard.setText(AnnotatedString(turn.answer))
             notify("Reply copied")
-        }) { Icon(ShellIcons.ContentCopy, "Copy reply", Modifier.size(18.dp), tint = ShellColors.TextLo) }
+        }) { ShellIcon(ShellIcons.ContentCopy, "Copy reply", Modifier.size(18.dp), tint = ShellColors.TextLo) }
     }
 }
 

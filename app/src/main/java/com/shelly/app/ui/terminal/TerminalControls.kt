@@ -1,8 +1,10 @@
 package com.shelly.app.ui.terminal
 
+import com.shelly.app.ui.components.ShellIcon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -72,7 +74,7 @@ internal fun TerminalActions(
                 Modifier.padding(start = 12.dp, end = 4.dp).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(ShellIcons.FormatSize, null, tint = ShellColors.TextLo)
+                ShellIcon(ShellIcons.FormatSize, null, tint = ShellColors.TextLo)
                 Text(
                     "Text size",
                     Modifier.padding(start = 12.dp).weight(1f, fill = false).widthIn(min = 80.dp),
@@ -82,7 +84,7 @@ internal fun TerminalActions(
                     { onFontSize((fontSize - 1).coerceAtLeast(MinTerminalFont)) },
                     enabled = fontSize > MinTerminalFont,
                 ) {
-                    Icon(ShellIcons.Remove, "Smaller text")
+                    ShellIcon(ShellIcons.Remove, "Smaller text")
                 }
                 Text(
                     fontSize.toInt().toString(),
@@ -94,7 +96,7 @@ internal fun TerminalActions(
                     { onFontSize((fontSize + 1).coerceAtMost(MaxTerminalFont)) },
                     enabled = fontSize < MaxTerminalFont,
                 ) {
-                    Icon(ShellIcons.Add, "Larger text")
+                    ShellIcon(ShellIcons.Add, "Larger text")
                 }
             }
             HorizontalDivider(color = CardBorder)
@@ -104,7 +106,7 @@ internal fun TerminalActions(
                     expanded = false
                     onFind()
                 },
-                leadingIcon = { Icon(ShellIcons.Search, null) },
+                leadingIcon = { ShellIcon(ShellIcons.Search, null) },
             )
             ShellMenuItem(
                 { Text("Select last output") },
@@ -112,11 +114,11 @@ internal fun TerminalActions(
                     expanded = false
                     onLast()
                 },
-                leadingIcon = { Icon(ShellIcons.Terminal, null) },
+                leadingIcon = { ShellIcon(ShellIcons.Terminal, null) },
             )
             ShellMenuItem(
                 text = { Text("Select visible text") },
-                leadingIcon = { Icon(ShellIcons.SelectAll, null) },
+                leadingIcon = { ShellIcon(ShellIcons.SelectAll, null) },
                 onClick = {
                     expanded = false
                     onSelect()
@@ -124,7 +126,7 @@ internal fun TerminalActions(
             )
             ShellMenuItem(
                 text = { Text("Paste from clipboard") },
-                leadingIcon = { Icon(ShellIcons.ContentPaste, null) },
+                leadingIcon = { ShellIcon(ShellIcons.ContentPaste, null) },
                 enabled = connected,
                 onClick = {
                     expanded = false
@@ -134,7 +136,7 @@ internal fun TerminalActions(
             if (hasSnippets) {
                 ShellMenuItem(
                     text = { Text("Run a snippet") },
-                    leadingIcon = { Icon(ShellIcons.DataObject, null) },
+                    leadingIcon = { ShellIcon(ShellIcons.DataObject, null) },
                     enabled = connected,
                     onClick = {
                         expanded = false
@@ -145,7 +147,7 @@ internal fun TerminalActions(
             if (hasHistory) {
                 ShellMenuItem(
                     text = { Text("Run from history") },
-                    leadingIcon = { Icon(ShellIcons.History, null) },
+                    leadingIcon = { ShellIcon(ShellIcons.History, null) },
                     enabled = connected,
                     onClick = {
                         expanded = false
@@ -157,7 +159,7 @@ internal fun TerminalActions(
                 text = {
                     Text(if (shortcutsVisible) "Hide shortcut keys" else "Show shortcut keys")
                 },
-                leadingIcon = { Icon(ShellIcons.MoreHoriz, null) },
+                leadingIcon = { ShellIcon(ShellIcons.MoreHoriz, null) },
                 onClick = {
                     expanded = false
                     onToggleShortcuts()
@@ -166,7 +168,7 @@ internal fun TerminalActions(
             if (!shortcutsVisible) {
                 ShellMenuItem(
                     text = { Text(keyboardLabel(imeVisible)) },
-                    leadingIcon = { Icon(keyboardIcon(imeVisible), null) },
+                    leadingIcon = { ShellIcon(keyboardIcon(imeVisible), null) },
                     onClick = {
                         expanded = false
                         onToggleKeyboard()
@@ -176,7 +178,7 @@ internal fun TerminalActions(
             HorizontalDivider(color = CardBorder)
             ShellMenuItem(
                 text = { Text("Close session", color = ShellColors.Danger) },
-                leadingIcon = { Icon(ShellIcons.Close, null, tint = ShellColors.Danger) },
+                leadingIcon = { ShellIcon(ShellIcons.Close, null, tint = ShellColors.Danger) },
                 onClick = {
                     expanded = false
                     onClose()
@@ -272,7 +274,7 @@ internal fun TerminalKeyBar(
                                 ShellMenuItem({ Text("Customize shortcut keys") }, {
                                     expanded = false
                                     customize()
-                                }, leadingIcon = { Icon(ShellIcons.Tune, null) })
+                                }, leadingIcon = { ShellIcon(ShellIcons.Tune, null) })
                                 for (row in shortcutRows(extra, 4)) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                                         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -332,7 +334,7 @@ private fun MoreKeysTray(
                     .clickable(role = Role.Button, onClick = customize).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(ShellIcons.Tune, null, Modifier.size(17.dp), tint = ShellColors.Accent)
+                    ShellIcon(ShellIcons.Tune, null, Modifier.size(17.dp), tint = ShellColors.Accent)
                     Text("Customize shortcut keys", Modifier.weight(1f),
                         style = MaterialTheme.typography.labelLarge, color = ShellColors.TextHi)
                 }
@@ -441,12 +443,12 @@ internal fun ShortcutPreview(layout: ShortcutLayout, modifier: Modifier = Modifi
             layout.inArea(KeyArea.Bar),
             first = {
                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    Icon(ShellIcons.MoreHoriz, "More keys preview", Modifier.size(18.dp), tint = ShellColors.TextLo)
+                    ShellIcon(ShellIcons.MoreHoriz, "More keys preview", Modifier.size(18.dp), tint = ShellColors.TextLo)
                 }
             },
             last = {
                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    Icon(ShellIcons.Keyboard, null, Modifier.size(18.dp), tint = ShellColors.Accent)
+                    ShellIcon(ShellIcons.Keyboard, null, Modifier.size(18.dp), tint = ShellColors.Accent)
                 }
             },
         ) { key ->
@@ -495,6 +497,7 @@ internal fun KeyFace(k: Shortcut, modifier: Modifier = Modifier, selected: Boole
         modifier.widthIn(min = 34.dp, max = 168.dp).heightIn(min = 32.dp)
             .clip(TerminalKeyShape)
             .background(fill)
+            .border(1.dp, tint.copy(alpha = .13f), TerminalKeyShape)
             .padding(horizontal = if (custom) 5.dp else 3.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
@@ -510,9 +513,9 @@ internal fun KeyFace(k: Shortcut, modifier: Modifier = Modifier, selected: Boole
                     else -> null
                 }
         if (rotation != null)
-            Icon(ShellIcons.ArrowUpward, null, Modifier.size(17.dp).rotate(rotation), tint)
+            ShellIcon(ShellIcons.ArrowUpward, null, Modifier.size(17.dp).rotate(rotation), tint)
         else {
-            k.symbol.image()?.let { Icon(it, null, Modifier.size(16.dp), tint) }
+            k.symbol.image()?.let { ShellIcon(it, null, Modifier.size(16.dp), tint) }
             Text(
                 k.label,
                 color = tint,
@@ -611,7 +614,7 @@ internal fun <T> TerminalPicker(
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.titleLarge,
                         )
-                        IconButton(onDismiss) { Icon(ShellIcons.Close, "Close picker") }
+                        IconButton(onDismiss) { ShellIcon(ShellIcons.Close, "Close picker") }
                     }
                     SearchField(query, { query = it }, searchLabel)
                     if (results.isEmpty()) {

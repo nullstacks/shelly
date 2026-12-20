@@ -7,8 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,11 +69,11 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
         actions = {
             if (snippets.isNotEmpty()) {
                 IconButton({ searching = !searching; if (!searching) query = "" }) {
-                    Icon(if (searching) ShellIcons.Close else ShellIcons.Search,
+                    ShellIcon(if (searching) ShellIcons.Close else ShellIcons.Search,
                         if (searching) "Close search" else "Search snippets")
                 }
                 Box {
-                    IconButton({ sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort snippets") }
+                    IconButton({ sortMenu = true }) { ShellIcon(ShellIcons.Sort, "Sort snippets") { ClassicIcons.menuSort } }
                     ShellMenu(sortMenu, { sortMenu = false }) {
                         ShellMenuItem({ Text("Name") }, { newestFirst = false; sortMenu = false })
                         ShellMenuItem({ Text("Recently saved") }, { newestFirst = true; sortMenu = false })
@@ -87,7 +85,7 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbars) },
     ) {
         if (snippets.isEmpty()) {
-            WorkspaceEmpty(ShellIcons.DataObject, "Save your first snippet",
+            WorkspaceEmpty(Pose.Snippets, "Save your first snippet",
                 "Keep a command handy so you can copy it or run it from a terminal session.",
                 Modifier.align(Alignment.Center).padding(bottom = 64.dp))
         } else {
@@ -113,7 +111,7 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                                 Text(snippet.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (snippet.favorite || snippet.tags.isNotBlank() || snippet.folder.isNotBlank()) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        if (snippet.favorite) Icon(ShellIcons.Star, "Favorite", Modifier.size(16.dp), tint = ShellColors.Amber)
+                                        if (snippet.favorite) ShellIcon(ShellIcons.Star, "Favorite", Modifier.size(16.dp), tint = ShellColors.Amber)
                                         Text((snippet.folder + " " + snippet.tags).trim(), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
@@ -123,10 +121,10 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                             IconButton({
                                 clipboard.setPrimaryClip(ClipData.newPlainText(snippet.title, snippet.command))
                                 scope.launch { snackbars.showSnackbar("Command copied.") }
-                            }) { Icon(ShellIcons.ContentCopy, "Copy ${snippet.title}") }
+                            }) { ShellIcon(ShellIcons.ContentCopy, "Copy ${snippet.title}") }
                             var menu by remember { mutableStateOf(false) }
                             Box {
-                                IconButton({ menu = true }) { Icon(ShellIcons.MoreVert, "Options for ${snippet.title}") }
+                                IconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Options for ${snippet.title}") }
                                 ShellMenu(menu, { menu = false }) {
                                     ShellMenuItem({ Text("Edit") }, { menu = false; edit(snippet) })
                                     ShellMenuItem({ Text("Delete", color = ShellColors.Danger) }, { menu = false; deleting = snippet })
@@ -220,7 +218,7 @@ fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
                                 }
                             }
-                            IconButton({ forgetting = host }) { Icon(ShellIcons.DeleteOutline, "Forget ${host.endpoint}") }
+                            IconButton({ forgetting = host }) { ShellIcon(ShellIcons.DeleteOutline, "Forget ${host.endpoint}") }
                         }
                     }
                 }
@@ -253,7 +251,7 @@ fun RecentActivityScreen(hosts: List<Host>, onConnect: (String) -> Unit, onBack:
     }
     ScreenScaffold("Recent activity", compact = true, navigationIcon = { WorkspaceBack(onBack) }) {
         if (recent.isEmpty()) {
-            WorkspaceEmpty(ShellIcons.History, "No connections yet",
+            WorkspaceEmpty(Pose.Recent, "No connections yet",
                 "Your saved hosts will appear here after you connect.", Modifier.align(Alignment.Center))
         } else {
             LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = LocalDockInset.current + 20.dp),

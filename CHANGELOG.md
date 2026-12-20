@@ -1,3 +1,9 @@
+# Shelly 0.22.0 · Pixel and Classic icons
+
+- Choose the new **Pixel** icons or the original **Classic** set in **Settings → Appearance → Icon style**. Shelly saves your choice independently of your theme.
+- Space Grotesk headings, monospace labels and refreshed controls give Shelly a new look while keeping navigation and terminal text familiar.
+- A little pixel shell greets you with different poses across screens. In the terminal it appears only while connecting.
+
 # Shelly 0.21.3 · Keyboard lock
 
 - **Keyboard lock:** a padlock button in the terminal shortcut bar stops the on-screen keyboard from opening when you tap the terminal, so you can scroll, select and read without it popping up. Shortcut keys and hardware keyboards keep working. Tap the padlock again, or the keyboard button, to unlock.

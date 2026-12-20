@@ -1,17 +1,8 @@
 package com.shelly.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -89,18 +80,26 @@ private fun WorkspaceRowContent(title: String, detail: String?, icon: ImageVecto
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelLarge, color = ShellColors.TextLo, maxLines = 1)
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo.copy(alpha = .7f))
+        ShellIcon(ShellIcons.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo.copy(alpha = .7f))
     }
 }
 
 @Composable
-fun WorkspaceEmpty(icon: ImageVector, title: String, description: String, modifier: Modifier = Modifier) {
+internal fun WorkspaceEmpty(icon: ImageVector, title: String, description: String, modifier: Modifier = Modifier) =
+    EmptyWorkspaceContent(title, description, modifier) { IconTile(icon, ShellColors.Accent, 56.dp) }
+
+@Composable
+internal fun WorkspaceEmpty(pose: Pose, title: String, description: String, modifier: Modifier = Modifier) =
+    EmptyWorkspaceContent(title, description, modifier) { ShellBuddy(Modifier.size(84.dp, 76.dp), pose) }
+
+@Composable
+private fun EmptyWorkspaceContent(title: String, description: String, modifier: Modifier, illustration: @Composable () -> Unit) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        IconTile(icon, ShellColors.Accent, 56.dp)
+        illustration()
         Spacer(Modifier.height(4.dp))
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(description, Modifier.widthIn(max = 300.dp), color = ShellColors.TextLo,
@@ -110,47 +109,19 @@ fun WorkspaceEmpty(icon: ImageVector, title: String, description: String, modifi
 
 @Composable
 fun WorkspaceBack(onBack: () -> Unit) {
-    IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+    IconButton(onBack) { ShellIcon(ShellIcons.ArrowBack, "Back") { ClassicIcons.navigateBack } }
 }
 
 /** Entry point for workspaces that need a saved host. */
 @Composable
-fun WorkspaceStart(icon: ImageVector, title: String, description: String, action: String, onClick: () -> Unit) {
-    val secondary = ShellColors.Sky
-    val accent = ShellColors.Accent
+internal fun WorkspaceStart(pose: Pose, title: String, description: String, action: String, onClick: () -> Unit) {
     SurfaceCard {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(Modifier.fillMaxWidth().height(88.dp), contentAlignment = Alignment.Center) {
-                // Decorative circuit traces lead the eye to the workspace's main action.
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    val unit = minOf(size.width / 300, 1.dp.toPx())
-                    for (side in listOf(-1, 1)) {
-                        fun point(x: Int, y: Int) = center + Offset(side * unit * x, unit * y)
-                        for (lane in -1..1) {
-                            val start = point(20, 11 * lane)
-                            val end = point(if (lane == 0) 136 else 114, 32 * lane)
-                            val trace = Path().apply {
-                                moveTo(start.x, start.y)
-                                for (node in listOf(point(58, 11 * lane), point(79, 32 * lane), end)) {
-                                    lineTo(node.x, node.y)
-                                }
-                            }
-                            val tint = if (lane == 0) secondary else accent
-                            drawPath(trace, tint.copy(alpha = .2f), style = Stroke(1.dp.toPx()))
-                            drawCircle(tint.copy(alpha = .12f), 6 * unit, end)
-                            drawCircle(tint.copy(alpha = .6f), 2.5f * unit, end)
-                        }
-                    }
-                }
-                Box(Modifier.size(64.dp).background(ShellColors.AccentSurface, RoundedCornerShape(22.dp)),
-                    contentAlignment = Alignment.Center) {
-                    Icon(icon, null, Modifier.size(30.dp), tint = accent)
-                }
-            }
+            ShellBuddy(Modifier.size(96.dp, 88.dp), pose)
             Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
             Text(description, Modifier.widthIn(max = 310.dp), style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center, color = ShellColors.TextLo)

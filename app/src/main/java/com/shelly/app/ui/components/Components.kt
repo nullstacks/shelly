@@ -47,7 +47,7 @@ val CardBorder: Color @Composable get() = ShellColors.Outline.copy(alpha = if (S
 
 @Composable
 fun StatusDot(online: Boolean, modifier: Modifier = Modifier) {
-    Box(modifier.size(8.dp).background(if (online) ShellColors.Online else ShellColors.Offline, CircleShape))
+    Box(modifier.size(8.dp).background(if (online) ShellColors.Online else ShellColors.Offline, RoundedCornerShape(2.dp)))
 }
 
 /** Presence ring that sits on the corner of an avatar. Drawn against the card surface so it reads as a cut-out. */
@@ -55,7 +55,7 @@ fun StatusDot(online: Boolean, modifier: Modifier = Modifier) {
 fun StatusBadge(modifier: Modifier = Modifier) {
     Box(
         modifier.size(14.dp).background(ShellColors.Surface, CircleShape).padding(2.dp)
-            .background(ShellColors.Online, CircleShape),
+            .background(ShellColors.Online, RoundedCornerShape(2.dp)),
     )
 }
 
@@ -82,15 +82,15 @@ fun OsAvatar(os: OsType, size: Dp = 44.dp, online: Boolean = false) {
 
 @Composable
 fun IconTile(icon: ImageVector, tint: Color, size: Dp = 40.dp) {
-    Box(Modifier.size(size).background(tint.copy(alpha = if (ShellColors.dark) .14f else .09f), RoundedCornerShape(32)), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(size * .54f))
+    Box(Modifier.size(size).background(tint.copy(alpha = if (ShellColors.dark) .14f else .09f), RoundedCornerShape(28)), contentAlignment = Alignment.Center) {
+        ShellIcon(icon, null, tint = tint, modifier = Modifier.size(size * .61f))
     }
 }
 
 @Composable
 fun TagChip(text: String) {
     Text(
-        text, style = MaterialTheme.typography.labelMedium, color = ShellColors.TextLo, maxLines = 1,
+        text, style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono), color = ShellColors.TextHi, maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.background(ShellColors.Raised, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
     )
@@ -169,7 +169,8 @@ fun ScreenScaffold(
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, topPadding: Dp = 20.dp, bottomPadding: Dp = 8.dp) {
     Text(
-        text, modifier.padding(start = 4.dp, top = topPadding + 4.dp, bottom = bottomPadding).semantics { heading() },
+        text, modifier.padding(start = 4.dp, top = topPadding + 4.dp, bottom = bottomPadding)
+            .semantics { heading() }.sectionMarker(ShellColors.Accent),
         color = ShellColors.TextLo, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
         maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
@@ -207,10 +208,10 @@ fun GroupDivider(startInset: Dp = 64.dp) =
 fun PrimaryAction(label: String, icon: ImageVector, onClick: () -> Unit, enabled: Boolean = true) {
     val interaction = remember { MutableInteractionSource() }
     Button(
-        onClick, Modifier.pressFeedback(interaction), enabled = enabled, shape = CircleShape,
+        onClick, Modifier.pressFeedback(interaction), enabled = enabled, shape = ControlShape,
         contentPadding = ActionPadding, interactionSource = interaction,
     ) {
-        Icon(icon, null, Modifier.size(18.dp))
+        ShellIcon(icon, null, Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(label)
     }
@@ -223,10 +224,10 @@ fun ShellFab(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Mo
         onClick = onClick,
         modifier = modifier,
         expanded = expanded,
-        shape = CircleShape,
+        shape = ControlShape,
         containerColor = ShellColors.Accent,
         contentColor = ShellColors.Ink,
-        icon = { Icon(icon, contentDescription = if (expanded) null else label) },
+        icon = { ShellIcon(icon, contentDescription = if (expanded) null else label) },
         text = { Text(label) },
     )
 }
@@ -259,7 +260,7 @@ fun ShellTextField(
         enabled = enabled,
         singleLine = true,
         label = { Text(label) },
-        leadingIcon = leadingIcon?.let { icon -> { Icon(icon, null) } },
+        leadingIcon = leadingIcon?.let { icon -> { ShellIcon(icon, null) } },
         trailingIcon = trailingIcon,
         isError = isError,
         supportingText = supportingText?.let { message -> { Text(message) } },
@@ -297,12 +298,12 @@ fun SearchField(
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
         placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingIcon = { Icon(ShellIcons.Search, null) },
+        leadingIcon = { ShellIcon(ShellIcons.Search, null) },
         trailingIcon = {
-            if (value.isNotEmpty()) IconButton({ onValueChange("") }) { Icon(ShellIcons.Close, "Clear search") }
+            if (value.isNotEmpty()) IconButton({ onValueChange("") }) { ShellIcon(ShellIcons.Close, "Clear search") }
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        shape = RoundedCornerShape(28.dp),
+        shape = CardShape,
         colors = TextFieldDefaults.colors(
             focusedContainerColor = ShellColors.Raised,
             unfocusedContainerColor = ShellColors.Raised,
@@ -314,7 +315,27 @@ fun SearchField(
     )
 }
 
-/** A whole-row switch: the row is the touch target, the switch only reflects state. */
+@Composable
+internal fun ShellSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Switch(
+        checked, onCheckedChange, modifier = modifier, enabled = enabled,
+        thumbContent = {
+            ShellIcon(if (checked) ShellIcons.Check else ShellIcons.Remove, null, Modifier.size(16.dp))
+        },
+        colors = SwitchDefaults.colors(
+            uncheckedThumbColor = ShellColors.TextLo,
+            uncheckedTrackColor = ShellColors.Raised,
+            uncheckedBorderColor = ShellColors.FieldOutline,
+        ),
+    )
+}
+
+/** The row owns the touch target and the switch reflects its state. */
 @Composable
 fun SwitchRow(
     title: String,
@@ -338,14 +359,7 @@ fun SwitchRow(
             Text(title, style = MaterialTheme.typography.titleMedium, color = if (enabled) ShellColors.TextHi else ShellColors.TextLo)
             if (subtitle != null) Text(subtitle, color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
         }
-        Switch(
-            checked, onCheckedChange = null, enabled = enabled,
-            colors = SwitchDefaults.colors(
-                uncheckedThumbColor = ShellColors.TextLo,
-                uncheckedTrackColor = ShellColors.Raised,
-                uncheckedBorderColor = ShellColors.FieldOutline,
-            ),
-        )
+        ShellSwitch(checked, null, enabled = enabled)
     }
 }
 
@@ -366,7 +380,7 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(64.dp).background(ShellColors.AccentSurface, RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(30.dp), tint = ShellColors.Accent)
+            ShellIcon(icon, null, Modifier.size(30.dp), tint = ShellColors.Accent)
         }
         Spacer(Modifier.height(20.dp))
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
@@ -381,14 +395,21 @@ fun EmptyState(
 
 /** Inline result of an operation. Announced to screen readers when it appears. */
 @Composable
-fun StatusBanner(message: String, failed: Boolean, modifier: Modifier = Modifier) {
+internal fun StatusBanner(
+    message: String,
+    failed: Boolean,
+    modifier: Modifier = Modifier,
+    successPose: Pose? = null,
+) {
     val tint = if (failed) ShellColors.Danger else ShellColors.Online
     Row(
         modifier.fillMaxWidth().background(tint.copy(alpha = .12f), ControlShape).padding(12.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(if (failed) ShellIcons.Error else ShellIcons.CheckCircle, null, Modifier.size(20.dp), tint = tint)
+        if (failed) ShellIcon(ShellIcons.Error, null, Modifier.size(20.dp), tint = tint)
+        else if (successPose != null) ShellBuddy(Modifier.size(28.dp), successPose)
+        else ShellIcon(ShellIcons.Check, null, Modifier.size(20.dp), tint = tint)
         Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -397,7 +418,7 @@ fun StatusBanner(message: String, failed: Boolean, modifier: Modifier = Modifier
 
 @Composable
 private fun CompactSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = ControlShape
     BasicTextField(
         value, onValueChange,
         modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -410,7 +431,7 @@ private fun CompactSearchField(value: String, onValueChange: (String) -> Unit, p
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).background(ShellColors.Raised, shape).padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(ShellIcons.Search, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
+                ShellIcon(ShellIcons.Search, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
                 Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) {
                         Text(placeholder, color = ShellColors.TextLo, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -420,7 +441,7 @@ private fun CompactSearchField(value: String, onValueChange: (String) -> Unit, p
                 }
                 if (value.isNotEmpty()) {
                     IconButton({ onValueChange("") }, Modifier.size(48.dp)) {
-                        Icon(ShellIcons.Close, "Clear search", Modifier.size(18.dp), tint = ShellColors.TextLo)
+                        ShellIcon(ShellIcons.Close, "Clear search", Modifier.size(18.dp), tint = ShellColors.TextLo)
                     }
                 }
             }

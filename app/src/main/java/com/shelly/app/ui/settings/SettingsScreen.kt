@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shelly.app.BuildConfig
 import com.shelly.app.data.AppSettings
+import com.shelly.app.data.IconStyle
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.terminal.terminalFont
@@ -51,6 +52,7 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                 AppearancePicker(settings, onBackground,
                     onTheme = { mode -> update { it.copy(appearance = mode) } },
                     onAccent = { accent -> update { it.copy(accent = accent.name) } },
+                    onIcons = { style -> update { it.copy(iconStyle = style) } },
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -171,14 +173,14 @@ internal fun SettingDivider() = GroupDivider()
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, onTheme: (String) -> Unit, onAccent: (AppAccent) -> Unit) {
+private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, onTheme: (String) -> Unit, onAccent: (AppAccent) -> Unit, onIcons: (IconStyle) -> Unit) {
     val palette = ShellColors
     val wallpaper = wallpaperScheme(palette.dark)
     val current = AppAccent.from(settings.accent).let {
         if (it == AppAccent.Wallpaper && wallpaper == null) AppAccent.Violet else it
     }
     SurfaceCard {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             BoxWithConstraints {
                 val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
@@ -196,7 +198,7 @@ private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, on
                             .selectable(active, role = Role.RadioButton) { onTheme(label) }
                         Row(item, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                             if (!large) {
-                                Icon(icon, null, Modifier.size(16.dp), tint)
+                                ShellIcon(icon, null, Modifier.size(16.dp), tint)
                                 Spacer(Modifier.width(4.dp))
                             }
                             Text(label, color = tint, style = MaterialTheme.typography.labelLarge)
@@ -228,13 +230,54 @@ private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, on
                         contentAlignment = Alignment.Center,
                     ) {
                         if (selected || accent == AppAccent.Wallpaper)
-                            Icon(if (selected) ShellIcons.Check else ShellIcons.Wallpaper, null,
+                            ShellIcon(if (selected) ShellIcons.Check else ShellIcons.Wallpaper, null,
                                 Modifier.size(20.dp), tint = palette.Ink)
                     }
                 }
             }
-            HorizontalDivider(color = CardBorder)
-            BackgroundLink(settings, onBackground)
+            IconStylePicker(settings.iconStyle, onIcons)
+             BackgroundLink(settings, onBackground)
         }
     }
 }
+
+ @Composable
+ @OptIn(ExperimentalLayoutApi::class)
+ private fun IconStylePicker(current: IconStyle, onChange: (IconStyle) -> Unit) {
+     val palette = ShellColors
+     BoxWithConstraints(Modifier.fillMaxWidth()) {
+         val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+         val inline = maxWidth >= 296.dp * scale
+         val stack = maxWidth < 208.dp * scale
+         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+             if (!inline) Text("Icon style", style = MaterialTheme.typography.titleSmall)
+             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                 if (inline) {
+                     Text("Icon style", style = MaterialTheme.typography.titleSmall)
+                     Spacer(Modifier.width(12.dp))
+                 }
+                 FlowRow(
+                     Modifier.weight(1f).background(palette.Ink, ControlShape).padding(4.dp).selectableGroup(),
+                     maxItemsInEachRow = if (stack) 1 else 2,
+                     horizontalArrangement = Arrangement.spacedBy(4.dp),
+                     verticalArrangement = Arrangement.spacedBy(4.dp),
+                 ) {
+                     for (style in IconStyle.entries) {
+                         val selected = current == style
+                         val tint = if (selected) palette.Accent else palette.TextLo
+                         Row(
+                             Modifier.weight(1f).heightIn(min = 48.dp).clip(MaterialTheme.shapes.extraSmall)
+                                 .background(if (selected) palette.AccentSurface else androidx.compose.ui.graphics.Color.Transparent)
+                                 .selectable(selected, role = Role.RadioButton) { onChange(style) },
+                             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                             verticalAlignment = Alignment.CenterVertically,
+                         ) {
+                             ShellIcon(ShellIcons.FolderOpen, null, Modifier.size(20.dp), tint, style)
+                             Text(style.name, color = tint, style = MaterialTheme.typography.labelLarge)
+                         }
+                     }
+                 }
+             }
+         }
+     }
+ }

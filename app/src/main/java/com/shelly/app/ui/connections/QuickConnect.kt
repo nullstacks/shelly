@@ -1,16 +1,15 @@
 package com.shelly.app.ui.connections
 
+import com.shelly.app.ui.components.ClassicIcons
+import com.shelly.app.ui.components.ShellIcon
 import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,7 +50,7 @@ internal fun QuickConnect(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(ShellIcons.Bolt, null, Modifier.size(18.dp), tint = accent)
+                ShellIcon(ShellIcons.Terminal, null, Modifier.size(18.dp), tint = accent) { ClassicIcons.quickConnect }
                 Text("Quick connect", style = MaterialTheme.typography.titleMedium,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             }
@@ -77,7 +76,7 @@ internal fun QuickConnect(
                             .border(if (focused || message != null) 1.5.dp else 1.dp, border, ControlShape).padding(start = 14.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(ShellIcons.Prompt, null, Modifier.size(24.dp), tint = accent)
+                        ShellIcon(ShellIcons.Prompt, null, Modifier.size(24.dp), tint = accent)
                         Box(Modifier.weight(1f).padding(start = 10.dp), contentAlignment = Alignment.CenterStart) {
                             if (input.isEmpty()) Text(
                                 when {
@@ -96,11 +95,11 @@ internal fun QuickConnect(
                                 val text = runCatching { clipboard.getText()?.text.orEmpty().trim() }.getOrDefault("")
                                 if (parseSshTarget(text) != null && text.none { it.isISOControl() }) update(text)
                                 else pasteError = true
-                            }) { Icon(ShellIcons.ContentPaste, "Paste SSH address", Modifier.size(20.dp), tint = ShellColors.TextLo) }
+                            }) { ShellIcon(ShellIcons.ContentPaste, "Paste SSH address", Modifier.size(20.dp), tint = ShellColors.TextLo) }
                         } else {
-                            IconButton({ update("") }) { Icon(ShellIcons.Close, "Clear connection input", Modifier.size(18.dp)) }
-                            FilledIconButton(connect, enabled = input.isNotBlank(), shape = CircleShape) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, action, Modifier.size(22.dp))
+                            IconButton({ update("") }) { ShellIcon(ShellIcons.Close, "Clear connection input", Modifier.size(18.dp)) }
+                            FilledIconButton(connect, enabled = input.isNotBlank(), shape = ControlShape) {
+                                ShellIcon(ShellIcons.ArrowForward, action, Modifier.size(22.dp))
                             }
                         }
                     }

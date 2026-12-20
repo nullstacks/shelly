@@ -91,7 +91,7 @@ internal fun ToolPage(
                     focus.clearFocus()
                     help = true
                 }) {
-                    Icon(ShellIcons.Info, "How $title works", tint = ShellColors.Accent)
+                    ShellIcon(ShellIcons.Info, "How $title works", tint = ShellColors.Accent)
                 }
             }
             Row(

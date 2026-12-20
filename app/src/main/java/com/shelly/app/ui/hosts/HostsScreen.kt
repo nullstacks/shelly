@@ -10,9 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.AltRoute
-import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,15 +66,15 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
         } else null,
         actions = {
             if (!search && all.isNotEmpty()) IconButton({ search = true }) {
-                Icon(ShellIcons.Search, "Search hosts")
+                ShellIcon(ShellIcons.Search, "Search hosts")
             }
             Box {
-                IconButton({ sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort hosts") }
+                IconButton({ sortMenu = true }) { ShellIcon(ShellIcons.Sort, "Sort hosts") { ClassicIcons.menuSort } }
                 ShellMenu(sortMenu, { sortMenu = false }) {
                     ShellMenuItem({ Text("Name") }, { recentFirst = false; sortMenu = false },
-                        trailingIcon = { if (!recentFirst) Icon(ShellIcons.Check, "Selected") })
+                        trailingIcon = { if (!recentFirst) ShellIcon(ShellIcons.Check, "Selected") })
                     ShellMenuItem({ Text("Last connected") }, { recentFirst = true; sortMenu = false },
-                        trailingIcon = { if (recentFirst) Icon(ShellIcons.Check, "Selected") })
+                        trailingIcon = { if (recentFirst) ShellIcon(ShellIcons.Check, "Selected") })
                 }
             }
         },
@@ -202,28 +199,28 @@ private fun HostCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(host.label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (host.favorite) Icon(ShellIcons.PushPin, "Pinned", Modifier.size(15.dp), tint = ShellColors.Amber)
+                    if (host.favorite) ShellIcon(ShellIcons.PushPin, "Pinned", Modifier.size(15.dp), tint = ShellColors.Amber)
                 }
                 Text(host.endpoint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono), color = ShellColors.TextLo,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 HostMeta(host)
             }
             Box {
-                IconButton({ menu = true }) { Icon(ShellIcons.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
+                IconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
                 ShellMenu(menu, { menu = false }) {
-                    ShellMenuItem({ Text("Connect") }, { menu = false; onConnect() }, leadingIcon = { Icon(ShellIcons.Terminal, null) })
+                    ShellMenuItem({ Text("Connect") }, { menu = false; onConnect() }, leadingIcon = { ShellIcon(ShellIcons.Terminal, null) })
                     ShellMenuItem({ Text("Browse files") }, { menu = false; onFiles() },
-                        leadingIcon = { Icon(ShellIcons.FolderOpen, null) })
+                        leadingIcon = { ShellIcon(ShellIcons.FolderOpen, null) })
                     ShellMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onFavorite() },
-                        leadingIcon = { Icon(if (host.favorite) ShellIcons.Unpin else ShellIcons.PushPin, null,
+                        leadingIcon = { ShellIcon(if (host.favorite) ShellIcons.Unpin else ShellIcons.PushPin, null,
                             tint = if (host.favorite) ShellColors.Amber else LocalContentColor.current) })
                     ShellMenuItem({ Text("Command history") }, { menu = false; onHistory() },
-                        leadingIcon = { Icon(ShellIcons.History, null) })
+                        leadingIcon = { ShellIcon(ShellIcons.History, null) })
                     HorizontalDivider(color = CardBorder)
-                    ShellMenuItem({ Text("Edit") }, { menu = false; onEdit() }, leadingIcon = { Icon(ShellIcons.Edit, null) })
-                    ShellMenuItem({ Text("Duplicate") }, { menu = false; onDuplicate() }, leadingIcon = { Icon(ShellIcons.ContentCopy, null) })
+                    ShellMenuItem({ Text("Edit") }, { menu = false; onEdit() }, leadingIcon = { ShellIcon(ShellIcons.Edit, null) })
+                    ShellMenuItem({ Text("Duplicate") }, { menu = false; onDuplicate() }, leadingIcon = { ShellIcon(ShellIcons.ContentCopy, null) })
                     ShellMenuItem({ Text("Delete", color = ShellColors.Danger) }, { menu = false; onDelete() },
-                        leadingIcon = { Icon(ShellIcons.Delete, null, tint = ShellColors.Danger) })
+                        leadingIcon = { ShellIcon(ShellIcons.Delete, null, tint = ShellColors.Danger) })
                 }
             }
         }
@@ -251,7 +248,7 @@ private fun HostMeta(host: Host) {
                 style = MaterialTheme.typography.labelMedium,
                 color = if (host.online) ShellColors.Online else ShellColors.TextLo,
             )
-            if (host.jumpHostId != null) Icon(Icons.AutoMirrored.Rounded.AltRoute, "Uses a jump host",
+            if (host.jumpHostId != null) ShellIcon(ShellIcons.AltRoute, "Uses a jump host",
                 Modifier.size(16.dp), tint = ShellColors.Amber)
         }
         host.tags.take(3).forEach { TagChip(it) }

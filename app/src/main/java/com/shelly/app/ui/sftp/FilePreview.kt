@@ -1,5 +1,7 @@
 package com.shelly.app.ui.sftp
 
+import com.shelly.app.ui.components.ShellIcon
+import com.shelly.app.ui.components.PixelLoader
 import com.shelly.app.ui.components.ShellMenu
 import com.shelly.app.ui.components.ShellMenuItem
 import com.shelly.app.ui.components.ShellIcons
@@ -27,8 +29,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.WrapText
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -229,7 +229,7 @@ internal fun FilePreviewScreen(
                 TopAppBar(
                     navigationIcon = {
                         IconButton(::back, enabled = !preview.saving) {
-                            Icon(ShellIcons.Close, if (editing) "Stop editing" else "Close preview")
+                            ShellIcon(ShellIcons.Close, if (editing) "Stop editing" else "Close preview")
                         }
                     },
                     title = {
@@ -249,30 +249,30 @@ internal fun FilePreviewScreen(
                     },
                     actions = {
                         IconButton(onTerminal, enabled = !preview.saving) {
-                            Icon(ShellIcons.Terminal, "Switch to terminal", tint = ShellColors.Accent)
+                            ShellIcon(ShellIcons.Terminal, "Switch to terminal", tint = ShellColors.Accent)
                         }
                         if (draft != null) {
                             if (preview.saving) {
-                                CircularProgressIndicator(Modifier.padding(horizontal = 16.dp).size(22.dp), strokeWidth = 2.5.dp)
+                                PixelLoader(Modifier.padding(horizontal = 16.dp).size(22.dp))
                             } else TextButton({ onSave(draft.text, false) }, enabled = dirty) { Text("Save") }
                         } else {
                             if (text?.editable == true) {
                                 IconButton({ position.draft = TextFieldValue(text.source) }) {
-                                    Icon(ShellIcons.Edit, "Edit file")
+                                    ShellIcon(ShellIcons.Edit, "Edit file")
                                 }
                             }
                         }
                         Box {
-                            IconButton({ more = true }, enabled = !preview.saving) { Icon(ShellIcons.MoreVert, "File actions") }
+                            IconButton({ more = true }, enabled = !preview.saving) { ShellIcon(ShellIcons.MoreVert, "File actions") }
                             ShellMenu(more, { more = false }) {
                                 ShellMenuItem({ Text("Minimize to Connections") }, { more = false; onMinimize() },
-                                    leadingIcon = { Icon(ShellIcons.KeyboardArrowDown, null) })
+                                    leadingIcon = { ShellIcon(ShellIcons.KeyboardArrowDown, null) })
                                 if(canAsk&&editing) ShellMenuItem({Text("Edit selection with AI")},{more=false;aiEdit=true})
                                 ShellMenuItem({Text("Keep open in file tabs")},{more=false;onStash()},enabled=!preview.saving)
                                 if (text != null) {
                                     ShellMenuItem({ Text(if (wrap) "Turn off line wrapping" else "Wrap long lines") },
                                         { more = false; wrap = !wrap },
-                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.WrapText, null) })
+                                        leadingIcon = { ShellIcon(ShellIcons.WrapText, null) })
                                 }
                                 if (text != null && !editing) {
                                     if (text.source.length <= MaxCopyChars) {
@@ -281,7 +281,7 @@ internal fun FilePreviewScreen(
                                             context.getSystemService(ClipboardManager::class.java)
                                                 .setPrimaryClip(ClipData.newPlainText((if(protectedHost)"PROD · " else "")+file.name, text.source))
                                             scope.launch { snackbars.showSnackbar(if (text.truncated) "Copied the previewed part." else "Text copied.") }
-                                        }, leadingIcon = { Icon(ShellIcons.ContentCopy, null) })
+                                        }, leadingIcon = { ShellIcon(ShellIcons.ContentCopy, null) })
                                     }
                                     if (text.lines.size > 1 || text.lines.first().isNotEmpty()) {
                                         ShellMenuItem({ Text("Jump to bottom") }, {
@@ -289,19 +289,19 @@ internal fun FilePreviewScreen(
                                             scope.launch {
                                                 position.lines.scrollToItem(text.lines.size + if (text.truncated) 1 else 0)
                                             }
-                                        }, leadingIcon = { Icon(ShellIcons.VerticalAlignBottom, null) })
+                                        }, leadingIcon = { ShellIcon(ShellIcons.VerticalAlignBottom, null) })
                                         ShellMenuItem({ Text("Jump to top") }, {
                                             more = false
                                             scope.launch { position.lines.scrollToItem(0) }
-                                        }, leadingIcon = { Icon(ShellIcons.VerticalAlignTop, null) })
+                                        }, leadingIcon = { ShellIcon(ShellIcons.VerticalAlignTop, null) })
                                     }
                                     HorizontalDivider()
                                 }
                                 if (!editing) {
                                     ShellMenuItem({ Text("Reload from server") }, { more = false; onReload() },
-                                        leadingIcon = { Icon(ShellIcons.Refresh, null) })
+                                        leadingIcon = { ShellIcon(ShellIcons.Refresh, null) })
                                     ShellMenuItem({ Text("Download") }, { more = false; onDownload() },
-                                        leadingIcon = { Icon(ShellIcons.FileDownload, null) })
+                                        leadingIcon = { ShellIcon(ShellIcons.FileDownload, null) })
                                 }
                             }
                         }
@@ -313,7 +313,7 @@ internal fun FilePreviewScreen(
             Box(Modifier.fillMaxSize().padding(padding)) {
                 when {
                     content == null -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = ShellColors.Accent)
+                        PixelLoader()
                         Spacer(Modifier.height(16.dp))
                         Text("Loading preview…", color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
                     }
@@ -342,7 +342,7 @@ internal fun FilePreviewScreen(
         if (preview.conflict && draft != null) {
             AlertDialog(
                 onDismissRequest = onDismissProblem,
-                icon = { Icon(ShellIcons.Warning, null, tint = ShellColors.Amber) },
+                icon = { ShellIcon(ShellIcons.Warning, null, tint = ShellColors.Amber) },
                 title = { Text("File changed on the server") },
                 text = { Text("${file.name} was modified after you opened it. Saving now replaces those changes with yours.") },
                 confirmButton = {
@@ -377,10 +377,10 @@ private fun TextEditor(
         if (error != null) {
             Row(Modifier.fillMaxWidth().background(ShellColors.Surface).padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(ShellIcons.ErrorOutline, null, Modifier.size(20.dp), tint = ShellColors.Danger)
+                ShellIcon(ShellIcons.ErrorOutline, null, Modifier.size(20.dp), tint = ShellColors.Danger)
                 Text(error, Modifier.weight(1f).padding(horizontal = 12.dp), color = ShellColors.Danger,
                     style = MaterialTheme.typography.bodySmall)
-                IconButton(onDismissError) { Icon(ShellIcons.Close, "Dismiss error", tint = ShellColors.TextLo) }
+                IconButton(onDismissError) { ShellIcon(ShellIcons.Close, "Dismiss error", tint = ShellColors.TextLo) }
             }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -412,7 +412,7 @@ private fun BoxScope.PreviewMessage(icon: androidx.compose.ui.graphics.vector.Im
     EmptyState(icon, title, text, Modifier.align(Alignment.Center)) {
         Spacer(Modifier.height(20.dp))
         FilledTonalButton(onDownload, shape = ControlShape) {
-            Icon(ShellIcons.FileDownload, null, Modifier.size(18.dp))
+            ShellIcon(ShellIcons.FileDownload, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Download")
         }
@@ -456,7 +456,7 @@ private fun TextPreview(content: PreviewContent.Text, wrap: Boolean, position: P
                         Surface(color = ShellColors.Surface, shape = ControlShape,
                             modifier = Modifier.padding(16.dp).widthIn(max = 480.dp)) {
                             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Icon(ShellIcons.Info, null, tint = ShellColors.Accent)
+                                ShellIcon(ShellIcons.Info, null, tint = ShellColors.Accent)
                                 Text("Showing the first ${content.shownBytes.toLong().readableSize()}. Download the file to see all of it.",
                                     color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
                             }

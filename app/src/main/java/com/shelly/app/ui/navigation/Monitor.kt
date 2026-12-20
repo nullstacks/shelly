@@ -1,5 +1,6 @@
 package com.shelly.app.ui.navigation
 
+import com.shelly.app.ui.components.Pose
 import androidx.compose.runtime.*
 import com.shelly.app.data.*
 import com.shelly.app.ui.components.LocalWorkspace
@@ -91,7 +92,7 @@ internal fun Monitor(hosts: List<Host>, newHost: () -> Unit, ask: ((String, Stri
     if (hosts.isEmpty()) {
         Page("Monitor") {
             com.shelly.app.ui.components.WorkspaceStart(
-                com.shelly.app.ui.components.ShellIcons.MonitorHeart,
+                Pose.Monitor,
                 "Monitor a server",
                 "Add a Linux host to see live resource usage, inspect services and read logs over SSH.",
                 "Add a host",
