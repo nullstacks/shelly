@@ -1218,6 +1218,18 @@ class WorkspaceTest {
         compose.onNodeWithText("Cancel").assertDoesNotExist()
     }
 
+    @Test fun recentActivityIsCenteredWithItsHeading() {
+        val host = Host("1", "Dev box", "dev.example.org", username = "alex", lastConnected = "Today")
+        compose.setContent {
+            ShellyTheme(appearance = "Light") {
+                ConnectionsScreen(listOf(host), emptyList(), {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, onRecent = {})
+            }
+        }
+        fun center(label: String) = compose.onNodeWithText(label, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.center.y
+        assertEquals(center("Recent hosts"), center("Recent activity"), 1f)
+    }
+
     @Test fun hostActionsAndDisconnectConfirmation() {
         val hosts = listOf(
             Host("1", "Dev box", "dev.example.org", username = "alex", online = true),

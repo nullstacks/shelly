@@ -1,3 +1,7 @@
+# Shelly 0.23.1 · Home
+
+- Align the Recent activity button with the Recent hosts heading on Home.
+
 # Shelly 0.23.0 · Command history, recent connections and tmux
 
 - Search command history by command or host, filter by source, and copy directly from a row. Clear only the matching entries after reviewing the count.

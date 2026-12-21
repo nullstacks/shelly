@@ -109,8 +109,12 @@ fun ConnectionsScreen(
         if (rows.isEmpty()) return
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel(title, Modifier.weight(1f), topPadding = 10.dp, bottomPadding = 0.dp)
-                if (activity != null) ShellyTextButton(activity) { Text("Recent activity") }
+                if (activity == null) {
+                    SectionLabel(title, Modifier.weight(1f), topPadding = 10.dp, bottomPadding = 0.dp)
+                } else {
+                    SectionLabel(title, Modifier.weight(1f), topPadding = 0.dp, bottomPadding = 4.dp)
+                    ShellyTextButton(activity) { Text("Recent activity") }
+                }
             }
         }
         items(rows, key = { "host-${it.id}" }, contentType = { "host" }) { host ->
