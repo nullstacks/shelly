@@ -1,5 +1,7 @@
 package com.shelly.app.ui.terminal
 
+import com.shelly.app.ui.design.*
+
 import com.shelly.app.ui.components.ShellIcon
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -34,11 +36,11 @@ import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.components.ShellIcons
 import com.shelly.app.ui.theme.ShellColors
 
-internal val TerminalTrayShape = RoundedCornerShape(16.dp)
-internal val TerminalKeyShape = RoundedCornerShape(10.dp)
+internal val TerminalTrayShape = RoundedCornerShape(20.dp)
+internal val TerminalKeyShape = RoundedCornerShape(12.dp)
 /** Halves of one box: the bottom connection bar above, the shortcut rail below. */
-internal val JoinedTopShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
-internal val JoinedBottomShape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
+internal val JoinedTopShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+internal val JoinedBottomShape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
 
 /**
  * Keep each slot in a fixed composition group. Moving the connection bar only changes measured
@@ -103,13 +105,15 @@ internal fun DockIcon(
     highlighted: Boolean = false,
     enabled: Boolean = true,
 ) {
-    androidx.compose.material3.IconButton(onClick, modifier.size(44.dp), enabled = enabled) {
-        Box(
-            Modifier.size(34.dp).clip(TerminalKeyShape)
-                .background(if (highlighted) ShellColors.AccentSurface else ShellColors.Raised),
-            contentAlignment = Alignment.Center,
-        ) {
-            ShellIcon(icon, label, Modifier.size(18.dp), tint = if (enabled) tint else tint.copy(alpha = .45f))
+    ShellyTooltip(label) {
+        ShellyIconButton(onClick, modifier.size(44.dp), enabled = enabled) {
+            Box(
+                Modifier.size(34.dp).clip(TerminalKeyShape)
+                    .background(if (highlighted) ShellColors.AccentSurface else ShellColors.Raised),
+                contentAlignment = Alignment.Center,
+            ) {
+                ShellIcon(ShellIcons.compact(icon), label, Modifier.size(18.dp), tint = if (enabled) tint else tint.copy(alpha = .45f))
+            }
         }
     }
 }
@@ -177,12 +181,12 @@ internal fun SessionStateTile(status: TerminalStatus, scheme: String, modifier: 
         Column {
             if (preview.isNotEmpty()) {
                 TerminalPreviewText(preview, theme)
-                HorizontalDivider(Modifier.padding(horizontal = 10.dp), color = theme.foreground.copy(alpha = .12f))
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = theme.foreground.copy(alpha = .12f))
             }
             Row(Modifier.fillMaxWidth().heightIn(min = if (preview.isEmpty()) 50.dp else 34.dp)
                 .padding(horizontal = 11.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShellIcon(ShellIcons.Terminal, null, Modifier.size(17.dp),
+                ShellIcon(ShellIcons.compact(ShellIcons.Terminal), null, Modifier.size(17.dp),
                     tint = if (status.connected) theme.green else theme.foreground)
                 Text("SSH", color = theme.foreground, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 Spacer(Modifier.weight(1f))

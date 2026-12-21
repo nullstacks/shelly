@@ -37,9 +37,9 @@ body {
   top: 8px;
   width: 16px;
   height: 16px;
-  background: #c6afff;
-  border: 1px solid #31284c;
-  border-radius: 50% 50% 50% 0;
+  background: #0a84ff;
+  border: 1px solid #fff9;
+  border-radius: 50%;
   transform: rotate(135deg);
   box-shadow: 0 1px 3px #0006;
 }

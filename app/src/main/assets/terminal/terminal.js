@@ -130,7 +130,14 @@
   container.addEventListener('input', handleAndroidEdit, true);
   terminal.onData(handleInput);
   terminal.onBinary(data => Shelly.binary(data));
-  terminal.onResize(({ cols, rows }) => Shelly.resize(cols, rows, container.clientWidth, container.clientHeight));
+  // Fit locally on each frame. Only report settled cell geometry to the remote PTY.
+  let resizeTimer;
+  terminal.onResize(() => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      Shelly.resize(terminal.cols, terminal.rows, container.clientWidth, container.clientHeight);
+    }, 90);
+  });
   let pendingFit = 0;
   let configuring = true;
   let minFontSize = 8, maxFontSize = 32;
@@ -274,14 +281,24 @@
   const pageKeys = new Map([['PgUp', '5'], ['PgDn', '6']]);
   // Search logical lines, then map UTF-16 offsets back to terminal cells only for the
   // chosen match. A wide glyph or combining accent may occupy a different number of cells.
-  let result = -1, previous = '';
+  let result = -1, previous = '', matches = null;
+  terminal.onWriteParsed(() => { matches = null; });
+  terminal.onResize(() => { matches = null; });
   window.shellyFind = (query, direction) => {
     const buffer = terminal.buffer.active;
     if (!query || previous !== query || direction === 0) result = -1;
+    if (query !== previous) matches = null;
     previous = query;
     let count = 0, chosen, first, last;
     const wanted = result < 0 ? (direction < 0 ? -1 : 0) : result + direction;
-    if (query) for (let row = 0; row < buffer.length; row++) {
+    // Cache ordinary searches. Stream very frequent matches with bounded memory.
+    const hits = [];
+    if (matches) {
+      count = matches.length;
+      first = matches[0];
+      last = matches[count - 1];
+      chosen = matches[wanted];
+    } else if (query) for (let row = 0; row < buffer.length; row++) {
       const start = row;
       let text = '';
       while (buffer.getLine(row + 1)?.isWrapped) {
@@ -290,11 +307,13 @@
       text += buffer.getLine(row).translateToString(true);
       for (let i = text.indexOf(query); i >= 0; i = text.indexOf(query, i + query.length)) {
         last = {start, row, offset: i};
+        if (count < 4096) hits.push(last);
         if (count === 0) first = last;
         if (count === wanted) chosen = last;
         count++;
       }
     }
+    if (!matches && count && count === hits.length) matches = hits;
     if (!count) {
       result = -1;
       terminal.clearSelection();

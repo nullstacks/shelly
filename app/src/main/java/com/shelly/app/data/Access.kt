@@ -1,5 +1,7 @@
 package com.shelly.app.data
 
+import com.shelly.app.ui.design.*
+
 import android.util.Base64
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -36,11 +38,16 @@ internal object Challenges {
 
     val active = MutableStateFlow<List<Prompt>>(emptyList())
 
-    fun ask(p: Prompt): Array<String>? {
+    fun ask(p: Prompt, connecting: Job? = null): Array<String>? {
         active.update { it + p }
         return try {
-            runBlocking { withTimeoutOrNull(120000) { p.reply.await() } }
+            // JSch requires a synchronous callback. Its worker links this wait to the
+            // initiating coroutine, including when JSch invokes it on another thread.
+            runBlocking(connecting ?: kotlin.coroutines.EmptyCoroutineContext) {
+                withTimeoutOrNull(120_000) { p.reply.await() }
+            }
         } finally {
+            p.reply.cancel()
             active.update { it - p }
         }
     }
@@ -51,14 +58,14 @@ internal fun ChallengeDialog() {
     val queue by Challenges.active.collectAsStateWithLifecycle()
     val p = queue.firstOrNull() ?: return
     val values = remember(p) { List(p.labels.size) { mutableStateOf("") } }
-    AlertDialog(
+    ShellyAlert(presentation = Presentation.Form, ownsScroll = true,
         onDismissRequest = { p.reply.complete(null) },
         title = { Text("Verify " + p.host) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(p.instruction)
                 p.labels.forEachIndexed { i, label ->
-                    OutlinedTextField(
+                    ShellyField(
                         values[i].value,
                         { values[i].value = it },
                         singleLine = true,
@@ -71,15 +78,15 @@ internal fun ChallengeDialog() {
             }
         },
         confirmButton = {
-            TextButton({ p.reply.complete(values.map { it.value }.toTypedArray()) }) {
+            ShellyTextButton({ p.reply.complete(values.map { it.value }.toTypedArray()) }) {
                 Text("Continue")
             }
         },
-        dismissButton = { TextButton({ p.reply.complete(null) }) { Text("Cancel") } },
+        dismissButton = { ShellyTextButton({ p.reply.complete(null) }) { Text("Cancel") } },
     )
 }
 
-internal class Interactive(private val host: String) : UserInfo, UIKeyboardInteractive {
+internal class Interactive(private val host: String, private val connecting: Job? = null) : UserInfo, UIKeyboardInteractive {
     override fun getPassword(): String? = null
 
     override fun getPassphrase(): String? = null
@@ -100,7 +107,7 @@ internal class Interactive(private val host: String) : UserInfo, UIKeyboardInter
         echo: BooleanArray,
     ): Array<String>? {
         if (prompt.isEmpty()) return emptyArray()
-        return Challenges.ask(Challenges.Prompt(host, instruction.orEmpty(), prompt, echo))
+        return Challenges.ask(Challenges.Prompt(host, instruction.orEmpty(), prompt, echo), connecting)
     }
 }
 
@@ -171,6 +178,8 @@ internal fun forwards(): List<Forward> {
 }
 
 internal object Tunnels {
+    private val relayUp = Dispatchers.IO.limitedParallelism(24)
+    private val relayDown = Dispatchers.IO.limitedParallelism(24)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val jobs = mutableStateMapOf<String, Job>()
     val state = mutableStateMapOf<String, String>()
@@ -207,18 +216,15 @@ internal object Tunnels {
                                 else null
                             try {
                                 state[t.name] = "Active"
-                                while (ssh.isConnected && isActive) {
-                                    if (listener == null) {
-                                        delay(1000)
-                                        continue
-                                    }
+                                if (listener == null) chain.disconnected.await()
+                                else while (ssh.isConnected && isActive) {
                                     val socket =
                                         try {
                                             runInterruptible(Dispatchers.IO) { listener.accept() }
                                         } catch (e: SocketTimeoutException) {
                                             continue
                                         }
-                                    launch(Dispatchers.IO) {
+                                    launch(relayUp) {
                                         socket.use { runCatching { socks(ssh, it) } }
                                     }
                                 }
@@ -264,23 +270,32 @@ internal object Tunnels {
             val up = channel.outputStream
             channel.connect(10000)
             output.write(byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0))
-            socket.soTimeout = 250
-            val buf = ByteArray(16384)
-            while (currentCoroutineContext().isActive && !channel.isClosed) {
-                while (down.available() > 0) {
-                    val n = down.read(buf, 0, minOf(buf.size, down.available()))
-                    if (n <= 0) break
-                    output.write(buf, 0, n)
+            socket.soTimeout = 0
+            coroutineScope {
+                // Separate copyTo calls allocate independent buffers. Closing both ends
+                // also unblocks the peer pump when the tunnel is cancelled.
+                fun closeBoth() {
+                    runCatching { socket.close() }
+                    runCatching { channel.disconnect() }
                 }
-                val n =
-                    try {
-                        input.read(buf)
-                    } catch (e: SocketTimeoutException) {
-                        continue
+                val cleanup = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                    try { awaitCancellation() } finally { closeBoth() }
+                }
+                launch(relayDown) {
+                    try { down.copyTo(output, 16384) } finally { closeBoth() }
+                }
+                try {
+                    val bytes = ByteArray(16384)
+                    while (isActive) {
+                        val count = input.read(bytes)
+                        if (count < 0) break
+                        up.write(bytes, 0, count)
+                        up.flush()
                     }
-                if (n < 0) break
-                up.write(buf, 0, n)
-                up.flush()
+                } finally {
+                    cleanup.cancel()
+                    closeBoth()
+                }
             }
         } finally {
             channel.disconnect()
@@ -444,12 +459,12 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
                                 color = com.shelly.app.ui.theme.ShellColors.TextLo,
                             )
                         }
-                        Switch(mobile, { mobile = it })
+                        ShellyToggle(mobile, { mobile = it })
                     }
                     HorizontalDivider(color = com.shelly.app.ui.components.CardBorder)
                     Text("Authentication", style = MaterialTheme.typography.titleMedium)
                     Actions {
-                        for (a in listOf("", "MFA", "Interactive")) FilterChip(
+                        for (a in listOf("", "MFA", "Interactive")) ShellyFilter(
                             mfa == a,
                             { mfa = a },
                             { Text(a.ifBlank { "Default" }) },
@@ -471,14 +486,14 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
                     ShellIcons.Route,
                     ShellColors.Sky,
                 ) {
-                    OutlinedTextField(
+                    ShellyField(
                         proxy,
                         { proxy = it },
                         Modifier.fillMaxWidth(),
                         label = { Text("Proxy URL · http or socks5") },
                         singleLine = true,
                     )
-                    OutlinedTextField(
+                    ShellyField(
                         env,
                         { env = it },
                         Modifier.fillMaxWidth(),
@@ -490,7 +505,7 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
                         color = ShellColors.TextLo,
                     )
                     Actions {
-                        Button({
+                        ShellyButton({
                             runCatching {
                                     if (proxy.isNotBlank()) {
                                         val uri = URI(proxy)
@@ -524,7 +539,7 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
                         }) {
                             Text("Save")
                         }
-                        FilledTonalButton(
+                        ShellySecondaryButton(
                             enabled = !testing,
                             onClick = {
                                 testing = true
@@ -563,7 +578,7 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
             if (savedTunnels.isFailure) Text("Saved tunnels could not be read.")
             if (status.isNotBlank()) Text(status, color = ShellColors.Danger)
             if (h != null && savedTunnels.isSuccess) {
-                Button(
+                ShellyButton(
                     {
                         editing = null
                         creating = true
@@ -589,7 +604,7 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
             if (tunnels.isNotEmpty()) {
                 val count = tunnels.count { Tunnels.state[it.name] == "Active" }
                 Text("Saved tunnels · $count active", style = MaterialTheme.typography.titleMedium)
-                SearchField(
+                ShellySearchBar(
                     query,
                     { query = it },
                     "Search tunnels or hosts",
@@ -597,7 +612,7 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
                     compact = true,
                 )
                 Actions {
-                    for (option in listOf("All", "Active", "Stopped", "Issues")) FilterChip(
+                    for (option in listOf("All", "Active", "Stopped", "Issues")) ShellyFilter(
                         filter == option,
                         { filter = option },
                         { Text(option) },
@@ -651,11 +666,11 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
             ) {
                 Actions {
                     keys.forEach { k ->
-                        FilterChip(identity == k.id, { identity = k.id }, { Text(k.name) })
+                        ShellyFilter(identity == k.id, { identity = k.id }, { Text(k.name) })
                     }
                 }
-                if (keys.isEmpty()) FilledTonalButton(addKey) { Text("Add an SSH key") }
-                OutlinedTextField(
+                if (keys.isEmpty()) ShellySecondaryButton(addKey) { Text("Add an SSH key") }
+                ShellyField(
                     raw,
                     { raw = it },
                     Modifier.fillMaxWidth(),
@@ -663,7 +678,7 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
                     maxLines = 6,
                     label = { Text("Config text") },
                 )
-                FilledTonalButton(
+                ShellySecondaryButton(
                     {
                         runCatching {
                                 imported = importConfig(raw)
@@ -684,13 +699,13 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
                 } else {
                     var cert by remember { mutableStateOf(current) }
                     Panel(k.name, "OpenSSH user certificate") {
-                        OutlinedTextField(
+                        ShellyField(
                             cert,
                             { cert = it },
                             maxLines = 3,
                             label = { Text("Paste certificate or clear") },
                         )
-                        TextButton({
+                        ShellyTextButton({
                             status =
                                 runCatching {
                                         val info =
@@ -714,13 +729,13 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
         }
     }
     removing?.let { t ->
-        Ask("Delete ${t.name}?", t.description, { removing = null }) {
+        ShellyConfirmation("Delete ${t.name}?", t.description, { removing = null }) {
             if (t.name !in Tunnels.jobs && save(tunnels - t)) Tunnels.state.remove(t.name)
         }
     }
     if (imported.isNotEmpty()) {
         val batch = imported
-        Ask(
+        ShellyConfirmation(
             "Import hosts?",
             batch.joinToString("\n") { it.label + " · " + it.endpoint },
             { imported = emptyList() },
@@ -735,7 +750,7 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
     if (showTunnels)
         pendingStart?.let { tunnel ->
             val host = hosts.find { it.id == tunnel.host } ?: return@let
-            Ask(
+            ShellyConfirmation(
                 "Start ${tunnel.name}?",
                 "${host.label} · ${host.endpoint}\n${tunnel.description}",
                 { pendingStart = null },
@@ -772,7 +787,7 @@ private fun TunnelEditor(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        OutlinedTextField(
+        ShellyField(
             name,
             { name = it },
             Modifier.fillMaxWidth(),
@@ -782,7 +797,7 @@ private fun TunnelEditor(
         )
         if (taken) Text("This name is already in use.", color = MaterialTheme.colorScheme.error)
         Actions {
-            for (v in WorkspaceSettings.tunnelTypes) FilterChip(
+            for (v in WorkspaceSettings.tunnelTypes) ShellyFilter(
                 type == v,
                 { type = v },
                 { Text(v) },
@@ -793,7 +808,7 @@ private fun TunnelEditor(
             style = MaterialTheme.typography.bodyMedium,
             color = ShellColors.Sky,
         )
-        OutlinedTextField(
+        ShellyField(
             port,
             { port = it },
             Modifier.fillMaxWidth(),
@@ -804,14 +819,14 @@ private fun TunnelEditor(
         if (!socks) {
             if (dest.trim().any { it.isWhitespace() || it.isISOControl() })
                 Text("Enter a destination without spaces.", color = ShellColors.Danger)
-            OutlinedTextField(
+            ShellyField(
                 dest,
                 { dest = it },
                 Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text("Destination") },
             )
-            OutlinedTextField(
+            ShellyField(
                 target,
                 { target = it },
                 Modifier.fillMaxWidth(),
@@ -823,14 +838,14 @@ private fun TunnelEditor(
         if (listenPort == null || (!socks && destinationPort == null))
             Text("Enter a port from 1 to 65535.", color = ShellColors.Danger)
         if (failed) Text("Could not save this tunnel.", color = MaterialTheme.colorScheme.error)
-        Button(
+        ShellyButton(
             {
                 val profile =
                     Forward(
                         name.trim(),
                         host.id,
                         type,
-                        listenPort ?: return@Button,
+                        listenPort ?: return@ShellyButton,
                         dest.trim(),
                         destinationPort ?: 0,
                     )
@@ -907,14 +922,14 @@ private fun TunnelCard(
                 color = tone,
                 style = MaterialTheme.typography.labelLarge,
             )
-            if (running) OutlinedButton({ Tunnels.jobs[t.name]?.cancel() }) { Text("Stop") }
+            if (running) ShellySecondaryButton({ Tunnels.jobs[t.name]?.cancel() }) { Text("Stop") }
             else {
-                if (owner != null) FilledTonalButton(start) { Text("Start") }
+                if (owner != null) ShellySecondaryButton(start) { Text("Start") }
                 Box {
-                    IconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Manage ${t.name}") }
-                    ShellMenu(menu, { menu = false }) {
+                    ShellyIconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Manage ${t.name}") }
+                    ShellyMenu(menu, { menu = false }) {
                         if (owner != null) {
-                            ShellMenuItem(
+                            ShellyMenuItem(
                                 { Text("Edit") },
                                 {
                                     menu = false
@@ -922,7 +937,7 @@ private fun TunnelCard(
                                 },
                                 leadingIcon = { ShellIcon(ShellIcons.Edit, null) },
                             )
-                            ShellMenuItem(
+                            ShellyMenuItem(
                                 { Text("Duplicate") },
                                 {
                                     menu = false
@@ -931,7 +946,7 @@ private fun TunnelCard(
                                 leadingIcon = { ShellIcon(ShellIcons.ContentCopy, null) },
                             )
                         }
-                        ShellMenuItem(
+                        ShellyMenuItem(
                             { Text("Delete", color = ShellColors.Danger) },
                             {
                                 menu = false

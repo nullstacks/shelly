@@ -1,5 +1,7 @@
 package com.shelly.app.ui.settings
 
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -22,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shelly.app.BuildConfig
 import com.shelly.app.data.AppSettings
-import com.shelly.app.data.IconStyle
+import com.shelly.app.data.AppMotion
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.terminal.terminalFont
@@ -52,11 +54,10 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                 AppearancePicker(settings, onBackground,
                     onTheme = { mode -> update { it.copy(appearance = mode) } },
                     onAccent = { accent -> update { it.copy(accent = accent.name) } },
-                    onIcons = { style -> update { it.copy(iconStyle = style) } },
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                ListGroup(title = "General") {
+                ShellySection(title = "General") {
                     GroupRow(
                         "Features & navigation", "Tabs, shortcuts and tool defaults",
                         ShellIcons.Tune, onClick = onFeatures,
@@ -75,7 +76,7 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                             com.shelly.app.data.LocalLinuxState.Unsupported -> "Not available on this device"
                             else -> "Run Alpine Linux on this device"
                         },
-                        ShellIcons.Terminal, tint = ShellColors.Online, onClick = onLocalLinux,
+                        BrandIcons.alpinelinux, tint = ShellColors.Online, onClick = onLocalLinux,
                     )
                     GroupDivider()
                     GroupRow("AI Assistant", aiStatus, ShellIcons.AutoAwesome, tint = ShellColors.Lilac,
@@ -83,6 +84,29 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                     GroupDivider()
                     GroupRow("Backup & restore", "Encrypted archives and recovery", ShellIcons.Backup,
                         tint = ShellColors.Amber, onClick = onBackup)
+                    GroupDivider(16.dp)
+                    var showMotion by remember { mutableStateOf(false) }
+                    Box {
+                        GroupRow("Animations", settings.appMotion.name, ShellIcons.Bolt,
+                            tint = ShellColors.Lilac, onClick = { showMotion = true })
+                        ShellyMenu(showMotion, { showMotion = false }) {
+                            AppMotion.entries.forEach { mode ->
+                                ShellyMenuItem(
+                                    text = { Text(mode.name) },
+                                    trailingIcon = {
+                                        if (settings.appMotion == mode) ShellIcon(ShellIcons.Check, "Selected")
+                                    },
+                                    onClick = {
+                                        showMotion = false
+                                        update { it.copy(appMotion = mode) }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    GroupDivider(16.dp)
+                    SwitchRow("Reduce transparency", "Use solid navigation controls", settings.reduceTransparency,
+                        { value -> update { it.copy(reduceTransparency = value) } })
                 }
             }
             item {
@@ -127,7 +151,7 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                     )
                     SettingDivider()
                     SwitchRow(
-                        "Haptic feedback", "Vibrate on terminal shortcut taps", settings.haptics,
+                        "Haptic feedback", "Vibrate on shortcuts and picker changes", settings.haptics,
                         { enabled -> update { it.copy(haptics = enabled) } },
                         icon = ShellIcons.Vibration,
                     )
@@ -158,14 +182,14 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
         }
     }
     error?.let { message ->
-        AlertDialog(onDismissRequest = { error = null }, title = { Text("Settings") },
-            text = { Text(message) }, confirmButton = { TextButton({ error = null }) { Text("OK") } })
+        ShellyAlert(onDismissRequest = { error = null }, title = { Text("Settings") },
+            text = { Text(message) }, confirmButton = { ShellyTextButton({ error = null }) { Text("OK") } })
     }
 }
 
 @Composable
 internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
-    ListGroup(title = title, content = content)
+    ShellySection(title = title, content = content)
 }
 
 @Composable
@@ -173,14 +197,14 @@ internal fun SettingDivider() = GroupDivider()
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, onTheme: (String) -> Unit, onAccent: (AppAccent) -> Unit, onIcons: (IconStyle) -> Unit) {
+private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, onTheme: (String) -> Unit, onAccent: (AppAccent) -> Unit) {
     val palette = ShellColors
     val wallpaper = wallpaperScheme(palette.dark)
     val current = AppAccent.from(settings.accent).let {
         if (it == AppAccent.Wallpaper && wallpaper == null) AppAccent.Violet else it
     }
     SurfaceCard {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             BoxWithConstraints {
                 val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
@@ -192,15 +216,14 @@ private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, on
                 ) {
                     for ((label, icon) in listOf("System" to ShellIcons.System, "Light" to ShellIcons.LightMode, "Dark" to ShellIcons.Moon)) {
                         val active = label == settings.appearance
-                        val tint = if (active) palette.Accent else palette.TextLo
+                        val tint = if (active) palette.TextHi else palette.TextLo
                         val item = Modifier.weight(1f).heightIn(min = 48.dp).clip(MaterialTheme.shapes.extraSmall)
-                            .background(if (active) palette.AccentSurface else androidx.compose.ui.graphics.Color.Transparent)
+                            .background(if (active) palette.Raised else androidx.compose.ui.graphics.Color.Transparent)
                             .selectable(active, role = Role.RadioButton) { onTheme(label) }
-                        Row(item, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            if (!large) {
-                                ShellIcon(icon, null, Modifier.size(16.dp), tint)
-                                Spacer(Modifier.width(4.dp))
-                            }
+                        Column(item.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
+                            if (!large) AppearanceSample(label, palette.Accent)
+                            else ShellIcon(ShellIcons.compact(icon), null, Modifier.size(16.dp), tint)
                             Text(label, color = tint, style = MaterialTheme.typography.labelLarge)
                         }
                     }
@@ -210,74 +233,63 @@ private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, on
                 Text("App accent", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 Text(current.name, color = palette.Accent, style = MaterialTheme.typography.labelLarge)
             }
-            val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
-            FlowRow(
-                Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween,
-                maxItemsInEachRow = if (narrow && wallpaper != null) 3 else 6,
-            ) {
+            BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
                 val options = AppAccent.entries.filter { it != AppAccent.Wallpaper || wallpaper != null }
-                for (accent in options) {
-                    val selected = accent == current
-                    val color = if (accent == AppAccent.Wallpaper) wallpaper!!.primary
-                        else if (palette.dark) accent.color else accent.light
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape)
-                            .semantics { contentDescription = accent.name }
-                            .selectable(selected, role = Role.RadioButton) { onAccent(accent) }
-                            .padding(2.dp)
-                            .then(if (selected) Modifier.border(2.dp, color, CircleShape) else Modifier)
-                            .padding(5.dp).background(color, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (selected || accent == AppAccent.Wallpaper)
-                            ShellIcon(if (selected) ShellIcons.Check else ShellIcons.Wallpaper, null,
-                                Modifier.size(20.dp), tint = palette.Ink)
+                val columns = if (maxWidth >= 40.dp * options.size) options.size
+                    else (maxWidth / 48.dp).toInt().coerceIn(1, (options.size + 1) / 2)
+                val cell = (maxWidth / columns).coerceAtMost(64.dp)
+                Column(Modifier.fillMaxWidth()) {
+                    for (line in options.chunked(columns)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            for (accent in line) {
+                                val selected = accent == current
+                                val color = if (accent == AppAccent.Wallpaper) wallpaper!!.primary
+                                    else if (palette.dark) accent.color else accent.light
+                                Box(
+                                    Modifier.width(cell).height(48.dp).clip(CircleShape)
+                                        .semantics { contentDescription = accent.name }
+                                        .selectable(selected, role = Role.RadioButton) { onAccent(accent) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(Modifier.size(40.dp)
+                                        .then(if (selected) Modifier.border(2.dp, color, CircleShape) else Modifier)
+                                        .padding(5.dp).background(color, CircleShape),
+                                        contentAlignment = Alignment.Center) {
+                                        if (selected || accent == AppAccent.Wallpaper)
+                                            ShellIcon(if (selected) ShellIcons.Check else ShellIcons.Wallpaper, null,
+                                                Modifier.size(18.dp), tint = palette.Ink)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
-            IconStylePicker(settings.iconStyle, onIcons)
              BackgroundLink(settings, onBackground)
         }
     }
 }
 
- @Composable
- @OptIn(ExperimentalLayoutApi::class)
- private fun IconStylePicker(current: IconStyle, onChange: (IconStyle) -> Unit) {
-     val palette = ShellColors
-     BoxWithConstraints(Modifier.fillMaxWidth()) {
-         val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-         val inline = maxWidth >= 296.dp * scale
-         val stack = maxWidth < 208.dp * scale
-         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-             if (!inline) Text("Icon style", style = MaterialTheme.typography.titleSmall)
-             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                 if (inline) {
-                     Text("Icon style", style = MaterialTheme.typography.titleSmall)
-                     Spacer(Modifier.width(12.dp))
-                 }
-                 FlowRow(
-                     Modifier.weight(1f).background(palette.Ink, ControlShape).padding(4.dp).selectableGroup(),
-                     maxItemsInEachRow = if (stack) 1 else 2,
-                     horizontalArrangement = Arrangement.spacedBy(4.dp),
-                     verticalArrangement = Arrangement.spacedBy(4.dp),
-                 ) {
-                     for (style in IconStyle.entries) {
-                         val selected = current == style
-                         val tint = if (selected) palette.Accent else palette.TextLo
-                         Row(
-                             Modifier.weight(1f).heightIn(min = 48.dp).clip(MaterialTheme.shapes.extraSmall)
-                                 .background(if (selected) palette.AccentSurface else androidx.compose.ui.graphics.Color.Transparent)
-                                 .selectable(selected, role = Role.RadioButton) { onChange(style) },
-                             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                             verticalAlignment = Alignment.CenterVertically,
-                         ) {
-                             ShellIcon(ShellIcons.FolderOpen, null, Modifier.size(20.dp), tint, style)
-                             Text(style.name, color = tint, style = MaterialTheme.typography.labelLarge)
-                         }
-                     }
-                 }
-             }
-         }
-     }
- }
+/** Preview only the interface colors. Terminal palettes are chosen independently. */
+@Composable
+private fun AppearanceSample(label: String, accent: androidx.compose.ui.graphics.Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(34.dp, 46.dp).clip(ControlShape)) {
+        val white = androidx.compose.ui.graphics.Color.White
+        val black = androidx.compose.ui.graphics.Color.Black
+        val dark = when (label) {
+            "Light" -> size.width
+            "Dark" -> 0f
+            else -> size.width / 2
+        }
+        drawRect(white)
+        drawRect(black, androidx.compose.ui.geometry.Offset(dark, 0f))
+        val pad = 5.dp.toPx()
+        val radius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())
+        for (index in 0..2) {
+            drawRoundRect(if (index == 0) accent else androidx.compose.ui.graphics.Color.Gray.copy(.45f),
+                androidx.compose.ui.geometry.Offset(pad, (10 + index * 9).dp.toPx()),
+                androidx.compose.ui.geometry.Size(size.width - 2 * pad, 5.dp.toPx()), radius)
+        }
+        drawCircle(accent, 2.dp.toPx(), androidx.compose.ui.geometry.Offset(center.x, size.height - pad))
+    }
+}

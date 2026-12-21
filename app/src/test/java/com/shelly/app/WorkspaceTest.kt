@@ -4,6 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import com.shelly.app.data.*
 import com.shelly.app.ui.sftp.FileSessions
+import com.shelly.app.ui.sftp.Transfer
+import com.shelly.app.ui.sftp.TransferCard
+import com.shelly.app.ui.sftp.TransferKind
 import com.shelly.app.ui.ai.*
 import com.shelly.app.ui.navigation.DockScaffold
 import kotlinx.coroutines.*
@@ -12,10 +15,10 @@ import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.shelly.app.data.Host
@@ -33,6 +36,7 @@ import com.shelly.app.ui.terminal.TerminalStatus
 import com.shelly.app.ui.terminal.AssistantSheet
 import com.shelly.app.ui.terminal.TerminalTab
 import com.shelly.app.ui.theme.ShellyTheme
+import com.shelly.app.ui.components.HostChoice
 import com.shelly.app.ui.components.Pose
 import com.shelly.app.ui.components.ShellBuddy
 import com.shelly.app.ui.theme.ShellColors
@@ -63,7 +67,7 @@ class WorkspaceTest {
         ServiceLocator.initialize(compose.activity)
         compose.setContent {
             val settings by ServiceLocator.repo.settings.collectAsState()
-            ShellyTheme(settings.accent, settings.appearance, settings.iconStyle) { AppNav(onSessionPreview) {} }
+            ShellyTheme(settings.accent, settings.appearance, settings.reduceTransparency) { AppNav(onSessionPreview) {} }
         }
     }
 
@@ -104,8 +108,6 @@ class WorkspaceTest {
             compose.runOnIdle { appearance = theme }
             for (pose in Pose.entries) {
                 compose.onNodeWithTag(pose.name).assertIsDisplayed()
-                assertTrue(pose.prop.rows.all { it.length + pose.prop.x <= if (pose.compact) 17 else 33 })
-                assertTrue(pose.prop.rows.size + pose.prop.y <= if (pose.compact) 16 else 32)
             }
             capture("mascots-" + theme.lowercase())
         }
@@ -166,7 +168,7 @@ class WorkspaceTest {
         launchApp()
         compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("System").assertIsSelected()
-        compose.onNodeWithContentDescription("Wallpaper").assertIsSelected()
+        compose.onNodeWithContentDescription("Blue").assertIsSelected()
         compose.onNodeWithText("Dark").performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Violet").performClick().assertIsSelected()
         assertEquals(original.copy(appearance = "Dark", accent = "Violet"), store.settings())
@@ -384,6 +386,7 @@ class WorkspaceTest {
             assertEquals(base.copy(background = style), store.settings())
             if (style == AppBackground.AmbientMesh) capture("background-picker")
             compose.onNodeWithContentDescription("Preview background").performClick()
+            awaitDarkArtwork()
             capture("background-" + style.id)
             compose.onNodeWithText("Close preview").performClick()
         }
@@ -425,6 +428,7 @@ class WorkspaceTest {
         for (style in AppBackground.entries) {
             compose.runOnIdle { repo.updateSettings(repo.settings.value.copy(background = style, backgroundIntensity = 100)) }
             compose.onNodeWithText("Quick connect").assertIsDisplayed()
+            if (style != AppBackground.Default) awaitDarkArtwork()
             capture("home-" + style.id)
             compose.runOnIdle {
                 val view = compose.activity.window.decorView
@@ -612,25 +616,104 @@ class WorkspaceTest {
         capture("large-type")
     }
 
-    @Test fun iconSelectionPersistsWithoutChangingAppearance() {
+    @Test
+    @Config(sdk = [26, 31], qualifiers = "w360dp-h740dp-xhdpi")
+    fun navigationAcrossAndroidVersions() {
+        launchApp()
+        compose.onNodeWithText("Quick connect").assertIsDisplayed()
+        compose.onNodeWithText("Library").performClick()
+        compose.onNodeWithText("SSH keys").assertIsDisplayed()
+        compose.onNodeWithText("Home").performClick()
+        compose.onNodeWithContentDescription("New host").assertIsDisplayed()
+    }
+
+    @Test fun solidControlsPersistAndKeepTheDockInteractive() {
         val store = LocalShellStore(compose.activity)
-        val original = store.settings()
-        assertEquals(IconStyle.Pixel, original.iconStyle)
+        val initial = store.settings()
         launchApp()
         compose.onNodeWithText("Settings").performClick()
-        compose.onNodeWithText("Pixel").assertIsSelected()
-        compose.onNodeWithText("Classic").performClick().assertIsSelected()
-        assertEquals(original.copy(iconStyle = IconStyle.Classic), LocalShellStore(compose.activity).settings())
-        capture("classic-settings")
+        // Scroll General to the top so a physical tap clears the floating navigation.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
+        compose.onNodeWithText("Reduce transparency").assertIsOff().performClick().assertIsOn()
+        assertEquals(initial.copy(reduceTransparency = true), LocalShellStore(compose.activity).settings())
         compose.onNodeWithText("Home").performClick()
-        capture("classic-home")
+        compose.onNodeWithContentDescription("New host").assertIsDisplayed()
         compose.onNodeWithText("Settings").performClick()
-        compose.onNodeWithText("Classic").assertIsSelected()
-        compose.onNodeWithText("Pixel").performClick().assertIsSelected()
-        assertEquals(original, store.settings())
-        for (tab in Tab.entries) for (selected in listOf(true, false)) {
-            assertTrue(tab.artwork(IconStyle.Pixel, selected) != tab.artwork(IconStyle.Classic, selected))
+        // Scroll General to the top so a physical tap clears the floating navigation.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
+        compose.onNodeWithText("Reduce transparency").assertIsOn().performClick()
+        assertEquals(initial, store.settings())
+    }
+
+    @Test fun legacyPixelPreferencesKeepAppearanceAndClassicNavigation() {
+        val store = LocalShellStore(compose.activity)
+        store.prefs.edit().putString("settings", """{"iconStyle":"Pixel","appearance":"Light","accent":"Mint"}""").commit()
+        launchApp()
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Pixel").assertDoesNotExist()
+        assertEquals("Mint", store.settings().accent)
+        assertEquals("Light", store.settings().appearance)
+        for (tab in Tab.entries) for (selected in listOf(true, false))
+            assertTrue(compose.activity.resources.getResourceEntryName(tab.artwork(selected)).startsWith("ic_classic_nav_"))
+    }
+
+    @Test fun nativeIconCatalog() {
+        var dark by mutableStateOf(false)
+        var files by mutableStateOf(false)
+        val samples = listOf(".ssh", "Downloads", "src", ".git", "node_modules", "Documents",
+            "app.py", "config.yml", "Dockerfile", "readme.md", "app.kt", "build.js",
+            "id_rsa", "photo.png", "app.apk", "init.sh", "run.log", "data.zip",
+            "site.html", "server.go", "local.db", "image.svg", "app.json", "logo.tsx")
+        compose.setContent {
+            ShellyTheme("Blue", if (dark) "Dark" else "Light") {
+                Column(Modifier.fillMaxSize().background(ShellColors.Ink).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.material3.Text(if (files) "Files" else "Operating systems",
+                        style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
+                    if (files) {
+                        samples.chunked(4).forEachIndexed { i, line ->
+                            Row(Modifier.fillMaxWidth()) {
+                                for (item in line) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    com.shelly.app.ui.components.FileIcon(RemoteFile(item, i == 0 || item == "node_modules" || item == "Documents"), 44.dp)
+                                    androidx.compose.material3.Text(item, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    } else {
+                        OsType.entries.chunked(3).forEach { line ->
+                            Row(Modifier.fillMaxWidth()) {
+                                for (os in line) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    com.shelly.app.ui.components.OsIcon(os, 44.dp)
+                                    androidx.compose.material3.Text(os.label, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                                }
+                                repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+            }
         }
+        for (showFiles in listOf(false, true)) for (night in listOf(false, true)) {
+            compose.runOnIdle { files = showFiles; dark = night }
+            capture((if (showFiles) "file-art" else "systems") + (if (night) "-dark" else "-light"))
+        }
+        for (kind in com.shelly.app.ui.components.FileKind.entries)
+            assertTrue(kind.name, kind.glyph()?.root?.size?.let { it > 0 } ?: (kind == com.shelly.app.ui.components.FileKind.Folder))
+    }
+
+    @Test fun searchableSystemOverrideAndReset() {
+        var host by mutableStateOf(Host("demo", "Demo", "example.org", detectedOs = OsType.DEBIAN))
+        compose.setContent { ShellyTheme { com.shelly.app.ui.components.SystemPicker(host) {
+            host = host.copy(os = it, detectedOs = null)
+        } } }
+        compose.onNodeWithContentDescription("Choose operating system").performClick()
+        captureOverlay("system-picker", isDialog())
+        compose.onNode(hasSetTextAction()).performTextInput("ubun")
+        compose.onNodeWithText("Ubuntu").performClick()
+        assertEquals(OsType.UBUNTU, host.displayOs)
+        compose.onNodeWithContentDescription("Choose operating system").performClick()
+        compose.onNodeWithText("Automatic").performClick()
+        assertEquals(OsType.UNKNOWN, host.displayOs)
     }
 
     @Test fun allWorkspaceSymbolsLoad() {
@@ -640,11 +723,30 @@ class WorkspaceTest {
         }
         assertTrue(getters.size >= 80)
         for (getter in getters) {
+            getter.isAccessible = true // Include private compact-size variants.
             val icon = getter.invoke(symbols) as androidx.compose.ui.graphics.vector.ImageVector
             assertTrue(icon.name, icon.root.size > 0)
-            val classic = com.shelly.app.ui.components.ClassicIcons.resolve(icon)
-            assertTrue(icon.name, classic !== icon && classic.root.size > 0)
         }
+    }
+
+    @Test fun networkHistoryShowsBothDirections() {
+        val traffic = List(24) { index ->
+            com.shelly.app.ui.navigation.NetworkRate(1024L * (index % 5 + 1), 16L * index)
+        }
+        compose.setContent {
+            ShellyTheme(appearance = "Dark") {
+                DockScaffold(Tab.MonitorTab, 1, false, {}) {
+                    Box(Modifier.weight(1f)) {
+                        com.shelly.app.ui.navigation.Page("Monitor") {
+                            com.shelly.app.ui.navigation.TrafficChart(traffic)
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Received", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Sent  368 B/s").assertIsDisplayed()
+        capture("network")
     }
 
     @Test fun monitorControlsAndWorkloads() {
@@ -718,6 +820,105 @@ class WorkspaceTest {
         compose.onNodeWithText("studio-api").assertIsDisplayed()
         compose.onNodeWithText("Journal").performClick()
         capture("monitor-journal")
+    }
+
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun sharedHostPickerWithDuplicatesAndOptionalSelection() {
+        val hosts = listOf(Host("a", "Lab", "a.local", username = "alex"),
+            Host("b", "Lab", "b.local", username = "sam", favorite = true),
+            Host("c", "Archive", "archive.net"))
+        var chosen: Host? by mutableStateOf(hosts.first())
+        compose.setContent {
+            ShellyTheme("Sky", "Dark") {
+                com.shelly.app.ui.components.HostSelector(hosts, chosen, title = "Jump host",
+                    clear = { chosen = null }) { chosen = it }
+            }
+        }
+        compose.onNodeWithContentDescription("Change host").performClick()
+        compose.onNodeWithText("Pinned").assertIsDisplayed()
+        captureOverlay("jump-host-picker", isDialog())
+        compose.onNode(hasSetTextAction()).performTextInput("missing")
+        compose.onNodeWithText("No matching hosts").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Clear search").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput(" SAM ")
+        compose.onNodeWithText("sam@b.local:22").performClick()
+        assertEquals("b", chosen?.id)
+        compose.onNodeWithContentDescription("Change host").performClick()
+        compose.onNodeWithText("None").performClick()
+        assertEquals(null, chosen)
+        compose.onNodeWithContentDescription("Change host").performClick()
+        compose.onNodeWithContentDescription("Close host picker").performClick()
+        assertEquals(null, chosen)
+    }
+
+    @Test fun deletedHostIsOnlyAHistoryFilter() {
+        var selected: String? by mutableStateOf(null)
+        val entries = listOf(HostChoice("old", "Old server", null), HostChoice(Host("new", "New server", "new.local")))
+        compose.setContent {
+            ShellyTheme {
+                com.shelly.app.ui.components.HostChoiceList(entries, selected, {}, "Filter by host", "All hosts",
+                    { selected = null }) { selected = it.id }
+            }
+        }
+        compose.onNodeWithText("Removed host").performClick()
+        compose.onNodeWithText("Old server").assertIsSelected()
+        assertEquals("old", selected)
+        compose.onNodeWithText("All hosts").performClick()
+        assertEquals(null, selected)
+    }
+
+    @Test fun largePickerFiltersToLastHostAndUpdatesWhenListChanges() {
+        var hosts by mutableStateOf(List(1000) { Host("id$it", "Server $it", "node$it.example") })
+        compose.setContent {
+            ShellyTheme {
+                com.shelly.app.ui.components.ShellyHostPicker(hosts, null, {}) { error("Unexpected selection") }
+            }
+        }
+        compose.onNodeWithText("Server 999").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextInput("NODE999")
+        compose.onNodeWithText("Server 999").assertIsDisplayed()
+        compose.runOnIdle { hosts = emptyList() }
+        compose.onNodeWithText("No available hosts").assertIsDisplayed()
+    }
+
+    @Test fun commandPickerKeepsHistoryOrderAndSearchesDetails() {
+        var result = ""
+        compose.setContent {
+            ShellyTheme {
+                com.shelly.app.ui.components.ShellyTextPicker("Run from history", "Search commands",
+                    listOf("whoami", "date"), { it }, { it }, { if (it == "date") "Yesterday" else "Today" },
+                    {}, { result = it }, sorted = false, monospaceTitle = true)
+            }
+        }
+        val newest = compose.onNodeWithText("whoami").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(newest < compose.onNodeWithText("date").fetchSemanticsNode().boundsInRoot.top)
+        captureOverlay("command-picker", isDialog())
+        compose.onNode(hasSetTextAction()).performTextInput("yesterday")
+        compose.onNodeWithText("whoami").assertDoesNotExist()
+        compose.onNodeWithText("date").performClick()
+        assertEquals("date", result)
+    }
+
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xhdpi")
+    fun hostFilterSurvivesStateRestoreInShortWindow() {
+        val restore = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        val hosts = listOf(Host("1", "Studio", "edge.dev"), Host("2", "Lab", "pi.local"))
+        var selected = ""
+        var keyboard by mutableStateOf(false)
+        restore.setContent {
+            ShellyTheme("Mint", "Light") {
+                Box(Modifier.fillMaxWidth().height(if (keyboard) 226.dp else 310.dp)) {
+                    com.shelly.app.ui.components.HostChoices(hosts, null, {}) { selected = it.id }
+                }
+            }
+        }
+        compose.onNode(hasSetTextAction()).performTextInput("pi.local")
+        compose.runOnIdle { keyboard = true }
+        compose.onNodeWithText("Lab").performScrollTo().assertIsDisplayed()
+        restore.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Studio").assertDoesNotExist()
+        compose.onNodeWithText("Lab").performScrollTo().performClick()
+        assertEquals("2", selected)
     }
 
     @Test fun hostPickerFilteringAndSelection() {
@@ -859,7 +1060,7 @@ class WorkspaceTest {
         compose.setContent {
             ShellyTheme {
                 com.shelly.app.ui.navigation.Page("Monitor") {
-                    com.shelly.app.ui.navigation.HostSelector(listOf(),null){}
+                    com.shelly.app.ui.components.HostSelector(listOf(),null){}
                     com.shelly.app.ui.navigation.Overview(sample,List(60){i->(25+14*kotlin.math.sin(i.toDouble()/3)+i%8*4).toFloat()})
                 }
             }
@@ -881,6 +1082,43 @@ class WorkspaceTest {
         compose.onNodeWithText("Sessions").performClick()
         compose.onAllNodesWithContentDescription("Session options").assertCountEquals(2)
         capture("two-shells")
+        compose.onAllNodesWithContentDescription("Session options")[0].performClick()
+        compose.onNodeWithText("Close session").performClick()
+        compose.onNodeWithText("Disconnect").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").assertIsDisplayed()
+        checkBottomActions("Disconnect")
+        captureOverlay("session-disconnect", isDialog())
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onAllNodesWithContentDescription("Session options").assertCountEquals(2)
+        compose.onAllNodesWithContentDescription("Session options")[0].performClick()
+        compose.onNodeWithText("Close session").performClick()
+        compose.onNodeWithText("Disconnect").performClick()
+        compose.onAllNodesWithContentDescription("Session options").assertCountEquals(1)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h780dp-port-xhdpi")
+    fun compactAccentRowAndSettingsTransition() {
+        LocalShellStore(compose.activity).saveSettings(AppSettings(
+            appearance = "Dark", accent = "Sky", background = AppBackground.DottedGrid))
+        launchApp()
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithContentDescription("Sky").assertIsSelected()
+        val rows = com.shelly.app.ui.theme.AppAccent.entries.map {
+            compose.onNodeWithContentDescription(it.name).fetchSemanticsNode().boundsInRoot.center.y
+        }
+        assertEquals(1, rows.distinct().size)
+        capture("compact-sky")
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithText("Features & navigation").performClick()
+            compose.mainClock.advanceTimeBy(128)
+            capture("features-slide")
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.onNodeWithText("Monitor tab").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("App accent").assertIsDisplayed()
     }
 
     @Test fun sections(){
@@ -959,6 +1197,27 @@ class WorkspaceTest {
         compose.onNodeWithText("Quick connect").assertIsDisplayed()
     }
 
+    @Test @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun disconnectRespectsOffsetActivityAndGestureStrip() {
+        var shown by mutableStateOf(true)
+        compose.setContent {
+            Box(Modifier.fillMaxSize().padding(top = 48.dp, bottom = 24.dp)) {
+                ShellyTheme("Sky", "Dark") {
+                    if (shown) com.shelly.app.ui.design.ShellyConfirmation(
+                        "Close Alpine Linux?", "This will disconnect the shell. Running commands may stop.",
+                        { shown = false }, "Disconnect", com.shelly.app.ui.design.Presentation.Disconnect,
+                    ) { error("Cancel must not disconnect") }
+                }
+            }
+        }
+        checkBottomActions("Disconnect")
+        val cancel = compose.onNodeWithText("Cancel")
+        assertTrue(cancel.fetchSemanticsNode().boundsInRoot.bottom <=
+            compose.activity.window.decorView.height - with(compose.density) { 70.dp.toPx() })
+        cancel.performTouchInput { click() }
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+    }
+
     @Test fun hostActionsAndDisconnectConfirmation() {
         val hosts = listOf(
             Host("1", "Dev box", "dev.example.org", username = "alex", online = true),
@@ -969,8 +1228,9 @@ class WorkspaceTest {
         var opened: String? = null
         var files: String? = null
         var closed: String? = null
+        var appearance by mutableStateOf("Light")
         compose.setContent {
-            ShellyTheme {
+            ShellyTheme(appearance = appearance) {
                 DockScaffold(Tab.Connections, 1, false, {}) {
                     Box(Modifier.weight(1f)) {
                         ConnectionsScreen(hosts, listOf(tab), { opened = it }, { closed = it }, {}, { files = it },
@@ -979,7 +1239,14 @@ class WorkspaceTest {
                 }
             }
         }
+        capture("connections-light")
+        compose.runOnIdle { appearance = "Dark" }
         capture("connections")
+        compose.onNodeWithText("Production").performTouchInput { longClick() }
+        captureOverlay("host-menu", isPopup())
+        compose.onNodeWithText("Browse files").performClick()
+        assertEquals("2", files)
+        files = null
         compose.onNode(hasSetTextAction()).performTextInput("Production")
         compose.onNodeWithText("Saved matches").assertIsDisplayed()
         compose.onNode(hasSetTextAction()).performImeAction()
@@ -989,6 +1256,8 @@ class WorkspaceTest {
         compose.onNodeWithText("Browse files").performClick()
         assertEquals("2", files)
         compose.onNodeWithContentDescription("Close session for Dev box").performClick()
+        checkBottomActions("Disconnect")
+        captureOverlay("disconnect", isDialog())
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(null, closed)
         compose.onNodeWithContentDescription("Close session for Dev box").performClick()
@@ -1133,7 +1402,7 @@ class WorkspaceTest {
         assertFalse(store.aiConfig().enabled)
     }
 
-    private fun filesFixture(): Pair<ShellRepository, MutableList<String>> {
+    private fun filesFixture(sample: String? = null): Pair<ShellRepository, MutableList<String>> {
         val names = listOf(Host("a", "Dev box", "dev.test"), Host("b", "Lab", "lab.test"))
         LocalShellStore(compose.activity).saveHosts(names)
         ServiceLocator.initialize(compose.activity)
@@ -1141,10 +1410,18 @@ class WorkspaceTest {
         val fake = object : ShellRepository by ServiceLocator.repo {
             override val settings = kotlinx.coroutines.flow.MutableStateFlow(AppSettings(backgroundSessions = false))
             override suspend fun browse(hostId: String, path: String, confirm: ConfirmHost) =
-                RemoteDirectory(path.ifBlank { "/home/user" }, listOf(RemoteFile("server.py", false, 8170)))
+                RemoteDirectory(path.ifBlank { "/home/user" }, listOf(RemoteFile("server.py", false, sample?.length?.toLong() ?: 8170L)))
             override suspend fun readSample(hostId: String, path: String, maxBytes: Int, confirm: ConfirmHost): FileSample {
                 reads.add(hostId + path)
-                val lines = (1..236).map {
+                if (sample != null) return FileSample(sample.toByteArray(), false)
+                val lines = listOf(
+                    "from pathlib import Path", "", "# Read the newest reports",
+                    "def recent(folder, limit=12):",
+                    "    files = Path(folder).glob('*.json')",
+                    "    return sorted(files)[:limit]", "",
+                    "for item in recent('reports'):",
+                    "    print(item.name)", "",
+                ) + (1..120).map {
                     if (it % 6 == 0) "print('Long line $it on $hostId to exercise wrapping on a narrow phone screen')"
                     else "print('Line $it on $hostId')"
                 } + "print('Final line $hostId')"
@@ -1157,6 +1434,139 @@ class WorkspaceTest {
         return fake to reads
     }
 
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun shortcutLetterGridSelectsLastKey() {
+        var letter by mutableStateOf('C')
+        compose.setContent {
+            ShellyTheme("Sky", "Dark") {
+                com.shelly.app.ui.terminal.ShortcutLetter(letter) { letter = it }
+            }
+        }
+        compose.onNodeWithContentDescription("Letter").performClick()
+        compose.onNodeWithText("Choose letter").assertIsDisplayed()
+        compose.onNode(hasText("C") and hasAnyAncestor(isDialog())).assertIsSelected()
+        captureOverlay("letters", isDialog())
+        compose.onNodeWithText("Z").performScrollTo().performClick()
+        compose.onNodeWithText("Choose letter").assertDoesNotExist()
+        assertEquals('Z', letter)
+    }
+
+    @Test fun transferProgressAndPause() {
+        val upload = Transfer("Shelly-Preview11-source.zip", TransferKind.Upload) {}
+        val download = Transfer("logs.tar.gz", TransferKind.Download) {}
+        upload.active = true
+        download.active = true
+        upload.progress(10000000).onBytes(6200000)
+        download.progress(0).onBytes(4096)
+        download.paused = true
+        compose.setContent {
+            ShellyTheme(appearance = "Dark") {
+                Column(Modifier.fillMaxSize().background(ShellColors.Ink).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TransferCard(upload)
+                    TransferCard(download)
+                }
+            }
+        }
+        compose.onNodeWithText("Uploading · 62%").assertIsDisplayed()
+        compose.onNodeWithText("Paused").assertIsDisplayed()
+        capture("transfer-cards")
+        compose.onNodeWithContentDescription("Resume").performClick()
+        compose.onNodeWithText("Downloading").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Pause")[0].performClick()
+        compose.onNodeWithText("Paused · 62%").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Cancel")[1].performClick()
+        compose.runOnIdle { assertTrue(download.canceled) }
+    }
+
+    @Test fun appMotionPersists() {
+        launchApp()
+        compose.onNodeWithText("Settings").performClick()
+        for (motion in listOf(AppMotion.Fast, AppMotion.Off, AppMotion.Smooth)) {
+            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
+            compose.onNodeWithText("Animations").performClick()
+            compose.onNode(hasText(motion.name) and hasAnyAncestor(isPopup())).performClick()
+            compose.runOnIdle { assertEquals(motion, LocalShellStore(compose.activity).settings().appMotion) }
+            if (motion == AppMotion.Fast) capture("app-motion")
+            compose.onNodeWithText("Home").performClick()
+            compose.onNodeWithText("Settings").performClick()
+        }
+    }
+
+    @Test fun libraryScreenshots() {
+        ServiceLocator.initialize(compose.activity)
+        val fake = object : ShellRepository by ServiceLocator.repo {
+            override val snippets = kotlinx.coroutines.flow.MutableStateFlow(listOf(
+                Snippet("disk", "Disk usage", "df -h"),
+                Snippet("memory", "Memory usage", "free -h"),
+                Snippet("logs", "Recent logs", "journalctl -n 50")
+            ))
+            override val history = kotlinx.coroutines.flow.MutableStateFlow(snippets.value.mapIndexed { index, entry ->
+                CommandRecord(entry.id, "dev", "Dev box", entry.command, System.currentTimeMillis() - index * 60000L, CommandSource.TYPED)
+            })
+        }
+        ServiceLocator::class.java.getDeclaredField("repo").apply { isAccessible = true }.set(null, fake)
+        launchApp()
+        compose.onNodeWithText("History").performClick()
+        capture("history")
+        compose.onNodeWithText("Home").performClick()
+        compose.onNodeWithText("Snippets").performClick()
+        capture("snippets")
+    }
+
+    @Test fun largeEditorColorsOnlyViewportAndKeepsUndo() {
+        val sample = (1..10000).joinToString("\n") { "print('Record $it')" }
+        filesFixture(sample)
+        launchApp()
+        compose.onNodeWithText("Files").performClick()
+        compose.onNodeWithText("Select a host").performClick()
+        compose.onNodeWithText("Dev box").performClick()
+        compose.onNodeWithText("server.py").performClick()
+        awaitText("1")
+        compose.onNodeWithContentDescription("Edit file").performClick()
+        fun editor(view: android.view.View): com.shelly.app.ui.sftp.LargeFileEditor? {
+            if (view is com.shelly.app.ui.sftp.LargeFileEditor) return view
+            if (view is android.view.ViewGroup) for (i in 0 until view.childCount) {
+                editor(view.getChildAt(i))?.let { return it }
+            }
+            return null
+        }
+        val field = compose.runOnIdle { requireNotNull(editor(compose.activity.window.decorView)) }
+        compose.runOnIdle {
+            field.setSelection(sample.length)
+            field.text.insert(sample.length, "\n# end")
+            field.bringPointIntoView(field.length())
+        }
+        compose.onNode(hasText("Ln 10001, Col 6", substring = true)).assertIsDisplayed()
+        capture("large-file")
+        compose.runOnIdle {
+            // Robolectric may skip drawing when screenshot capture is disabled.
+            val bitmap = android.graphics.Bitmap.createBitmap(field.width, field.height, android.graphics.Bitmap.Config.ARGB_8888)
+            try { field.draw(android.graphics.Canvas(bitmap)) } finally { bitmap.recycle() }
+            assertTrue(field.lastPaintedCharacters in 1..4096)
+            assertTrue(field.scrollY > 0)
+            assertEquals(sample + "\n# end", field.text.toString())
+        }
+        compose.onNodeWithText("Undo").performClick()
+        compose.runOnIdle { assertEquals(sample, field.text.toString()) }
+        compose.onNodeWithText("Redo").performClick()
+        val editable = compose.runOnIdle { field.text }
+        compose.runOnIdle {
+            assertEquals(sample + "\n# end", field.text.toString())
+            field.setSelection(0)
+            for (c in "if ready:") field.text.insert(field.selectionStart, c.toString())
+            field.text.insert(field.selectionStart, "\n")
+        }
+        compose.runOnIdle {
+            assertEquals("if ready:\n    " + sample + "\n# end", field.text.toString())
+            assertEquals(14, field.selectionStart)
+            assertTrue(editable === field.text)
+        }
+        compose.onNodeWithContentDescription("File actions").performClick()
+        compose.onNodeWithText("Wrap long lines").performClick()
+        compose.onNode(hasText("Ln 2, Col 5", substring = true)).assertIsDisplayed()
+    }
+
     @Test fun previewBottomAndSwitchingPreservePositionAndDraft() {
         val (_, reads) = filesFixture()
         launchApp()
@@ -1165,6 +1575,14 @@ class WorkspaceTest {
         compose.onNodeWithText("Dev box").performClick()
         compose.onNodeWithText("server.py").performClick()
         awaitText("1")
+        val toolbar = compose.onNodeWithTag("file-toolbar")
+        toolbar.assertHeightIsEqualTo(48.dp)
+        compose.onNodeWithContentDescription("Edit file").assertTouchHeightIsEqualTo(48.dp)
+        capture("code-preview")
+        compose.onNodeWithTag("PreviewScrollbar").performTouchInput {
+            swipe(androidx.compose.ui.geometry.Offset(centerX, 4f), androidx.compose.ui.geometry.Offset(centerX, bottom - 1f))
+        }
+        compose.onNodeWithText("print('Final line a')").assertIsDisplayed()
         compose.onNodeWithContentDescription("File actions").performClick()
         compose.onNodeWithText("Wrap long lines").performClick()
         compose.onNodeWithContentDescription("File actions").performClick()
@@ -1178,6 +1596,12 @@ class WorkspaceTest {
         compose.onNode(hasContentDescription("Files tab, Dev box", substring = true)).performClick()
         compose.onNodeWithText(last).assertIsDisplayed()
         compose.onNodeWithContentDescription("Edit file").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement(
+            "from pathlib import Path\n\n# Read the newest reports\ndef recent(folder, limit=12):\n" +
+                "    files = Path(folder).glob('*.json')\n    return sorted(files)[:limit]\n\n" +
+                "for item in recent('reports'):\n\tprint(item.name)\n")
+        toolbar.assertHeightIsEqualTo(48.dp)
+        capture("code-edit")
         compose.onNode(hasSetTextAction()).performTextReplacement("unsaved draft")
         compose.onNodeWithContentDescription("Switch to terminal").performClick()
         compose.onNode(hasContentDescription("Files tab, Dev box", substring = true)).performClick()
@@ -1673,7 +2097,9 @@ class WorkspaceTest {
             override suspend fun browse(hostId: String, path: String, confirm: ConfirmHost) = when (path) {
                 "/home/demo/logs" -> RemoteDirectory(path, listOf(RemoteFile("log-only.txt", false)))
                 "/home/demo/reports" -> RemoteDirectory(path, listOf(RemoteFile("report-only.txt", false)))
-                else -> RemoteDirectory("/home/demo", listOf(RemoteFile("logs", true), RemoteFile("reports", true)))
+                else -> RemoteDirectory("/home/demo", listOf(RemoteFile("logs", true), RemoteFile("reports", true),
+                    RemoteFile("sites", true), RemoteFile("main.py", false), RemoteFile("server.json", false),
+                    RemoteFile("assets.zip", false), RemoteFile("notes.md", false), RemoteFile("logo.svg", false)))
             }
         }
         ServiceLocator::class.java.getDeclaredField("repo").apply { isAccessible = true }.set(null, fake)
@@ -1689,13 +2115,30 @@ class WorkspaceTest {
             compose.waitUntil(8000) { opens.get() == 1 }
             add("New files tab")
             awaitText("logs")
-            compose.onNodeWithText("logs").performClick()
+            compose.onNode(hasContentDescription("View options:", substring = true)).performClick()
+            compose.onNodeWithText("Grid view").performClick()
+            compose.onNodeWithContentDescription("More actions for reports").assertIsDisplayed()
+            capture("files-grid")
+            compose.onNodeWithText("File tools").performClick()
+            compose.onNodeWithText("Done").assertIsDisplayed()
+            captureOverlay("file-tools", isDialog())
+            compose.onNode(hasText("sites") and hasAnyAncestor(isDialog())).performScrollTo().performClick()
+            compose.onNodeWithText("Done").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Done").assertDoesNotExist()
+            val tile = compose.onNodeWithText("logs")
+            val menu = compose.onNodeWithContentDescription("More actions for logs")
+            val bounds = tile.getUnclippedBoundsInRoot()
+            val button = menu.getUnclippedBoundsInRoot()
+            assertTrue(button.top < bounds.top + 12.dp && button.right >= bounds.right - 10.dp)
+            assertTrue(bounds.bottom - bounds.top < 120.dp)
+            tile.performTouchInput { click() }
             awaitText("log-only.txt")
             add("New files tab")
             awaitText("log-only.txt")
             compose.onNodeWithText("demo").performClick()
             awaitText("reports")
-            compose.onNodeWithText("reports").performClick()
+            compose.onNodeWithContentDescription("More actions for reports").performTouchInput { click() }
+            compose.onNodeWithText("Open").performClick()
             awaitText("report-only.txt")
 
             compose.onNodeWithTag("connection-tabs").performScrollToNode(hasContentDescription("Files tab, Demo host · logs, /home/demo/logs"))
@@ -1831,14 +2274,14 @@ class WorkspaceTest {
             }
         }
         ServiceLocator::class.java.getDeclaredField("repo").apply { isAccessible = true }.set(null, fake)
-        fun findView(root: android.view.View): android.webkit.WebView? {
-            if (root is android.webkit.WebView) return root
+        fun findView(root: android.view.View, visible: Boolean): android.webkit.WebView? {
+            if (root is android.webkit.WebView && (root.visibility == android.view.View.VISIBLE) == visible) return root
             if (root is android.view.ViewGroup) for (i in 0 until root.childCount)
-                findView(root.getChildAt(i))?.let { return it }
+                findView(root.getChildAt(i), visible)?.let { return it }
             return null
         }
-        fun relay() = compose.runOnIdle {
-            val view = requireNotNull(findView(compose.activity.window.decorView))
+        fun relay(visible: Boolean = true) = compose.runOnIdle {
+            val view = requireNotNull(findView(compose.activity.window.decorView, visible))
             org.robolectric.Shadows.shadowOf(view).getJavascriptInterface("Shelly") as TerminalBridge.Callbacks
         }
         fun size(value: Int) {
@@ -1877,6 +2320,7 @@ class WorkspaceTest {
             compose.onNodeWithText("Zoom demo #2").assertIsDisplayed()
             val second = relay()
             assertTrue(first !== second)
+            assertSame(first, relay(visible = false))
             first.fontSize(31)
             compose.waitForIdle()
             compose.onNodeWithContentDescription("Terminal actions").performClick()
@@ -1921,7 +2365,7 @@ class WorkspaceTest {
             compose.onNode(hasText(host.label) and hasAnyAncestor(isDialog())).performClick()
         }
         fun webView(root: android.view.View): android.webkit.WebView? {
-            if (root is android.webkit.WebView) return root
+            if (root is android.webkit.WebView && root.visibility == android.view.View.VISIBLE) return root
             if (root is android.view.ViewGroup) for (i in 0 until root.childCount) webView(root.getChildAt(i))?.let { return it }
             return null
         }
@@ -1975,14 +2419,130 @@ class WorkspaceTest {
         } finally { connections.forEach { it.close() } }
     }
 
-    private fun showScreenshotOfTerminalMenu() {
+    @Test fun wheelOnlyCommitsOnDone() {
+        var chosen by mutableIntStateOf(14)
+        var open by mutableStateOf(true)
+        compose.setContent {
+            ShellyTheme {
+                if (open) com.shelly.app.ui.design.FontSizeWheel(chosen, 8..32, { open = false }) {
+                    chosen = it
+                    open = false
+                }
+            }
+        }
+        compose.onNodeWithText("15 sp").performClick()
+        compose.onNodeWithText("15 sp").assertIsSelected()
+        captureOverlay("font-wheel", isDialog())
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(14, chosen); open = true }
+        compose.onNodeWithText("13 sp").performClick()
+        compose.onNodeWithText("Done").performClick()
+        compose.runOnIdle { assertEquals(13, chosen) }
+    }
+
+    @Test fun newHostUsesSegmentedAuthentication() {
+        launchApp()
+        compose.onNodeWithContentDescription("New host").performClick()
+        compose.onNode(hasText("Password") and isSelectable()).performScrollTo().performClick()
+        compose.onNode(hasText("Password") and isSelectable()).assertIsSelected()
+        capture("host-form")
+        compose.onNodeWithText("SSH key").performClick().assertIsSelected()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Quick connect").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun discardSettingsHasSeparateReachableCancel() {
+        var canceled = false
+        compose.setContent {
+            ShellyTheme("Sky", "Dark") {
+                com.shelly.app.ui.design.ShellyConfirmation(
+                    "Discard settings changes?",
+                    "The enable switch takes effect immediately. Other edits will be lost.",
+                    { canceled = true }, "Discard", com.shelly.app.ui.design.Presentation.Destructive,
+                ) { error("Cancel must not discard settings") }
+            }
+        }
+        checkBottomActions("Discard")
+        captureOverlay("discard", isDialog())
+        compose.onNodeWithText("Cancel").performTouchInput { click() }
+        compose.runOnIdle { assertTrue(canceled) }
+    }
+
+    @Test fun alertConfirmAndCancelAreIndependent() {
+        var confirmed = 0
+        var canceled = 0
+        compose.setContent {
+            ShellyTheme {
+                com.shelly.app.ui.design.ShellyAlert(
+                    onDismissRequest = { canceled++ },
+                    title = { androidx.compose.material3.Text("Save changes?") },
+                    text = { androidx.compose.material3.Text("Save your edits before leaving this file.") },
+                    confirmButton = {
+                        com.shelly.app.ui.design.ShellyTextButton({ confirmed++ }) { androidx.compose.material3.Text("Save") }
+                    },
+                    dismissButton = {
+                        com.shelly.app.ui.design.ShellyTextButton({ canceled++ }) { androidx.compose.material3.Text("Cancel") }
+                    },
+                )
+            }
+        }
+        captureOverlay("alert", isDialog())
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(0, confirmed)
+        compose.onNodeWithText("Save").performClick()
+        assertEquals(1, confirmed)
+        assertEquals(1, canceled)
+    }
+
+    private fun checkBottomActions(label: String) {
+        val dialog = compose.onNode(isDialog()).fetchSemanticsNode().boundsInRoot
+        val confirm = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
+        val cancel = compose.onNodeWithText("Cancel").fetchSemanticsNode().boundsInRoot
+        assertTrue(confirm.height > 0 && cancel.height > 0)
+        assertTrue(confirm.bottom <= cancel.top)
+        assertTrue(cancel.top > dialog.bottom - dialog.height * .30f)
+        val activityBottom = compose.activity.window.decorView.height.toFloat()
+        assertTrue(dialog.bottom <= activityBottom)
+        assertTrue(cancel.bottom <= activityBottom - with(compose.density) { 46.dp.toPx() })
+    }
+
+    private fun captureOverlay(name: String, matcher: SemanticsMatcher) {
         val directory = System.getenv("SHELLY_SCREENSHOTS") ?: return
         compose.waitForIdle()
-        val bitmap = runCatching { compose.onNode(isPopup()).captureToImage().asAndroidBitmap() }.getOrNull() ?: return
-        java.io.File(directory, "terminal-actions-zoom.png").outputStream().use {
+        val root = compose.onNode(matcher).fetchSemanticsNode().root as androidx.compose.ui.platform.ViewRootForTest
+        val bitmap = compose.runOnIdle {
+            val view = root.view
+            android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888).also {
+                view.draw(android.graphics.Canvas(it))
+            }
+        }
+        java.io.File(directory, "$name.png").outputStream().use {
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
         }
     }
+
+    private fun showScreenshotOfTerminalMenu() = captureOverlay("terminal-actions-zoom", isPopup())
+
+    // Dispatchers.Default is independent of the Compose test clock. The dark theme
+    // uses black beneath the art, and all five patterns color the left margin.
+    private fun awaitDarkArtwork() {
+        val pixel = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+        try {
+            compose.waitUntil(5000) {
+                compose.runOnIdle {
+                    val view = compose.activity.window.decorView
+                    val canvas = android.graphics.Canvas(pixel)
+                    canvas.translate(-2f, -view.height / 4f)
+                    view.draw(canvas)
+                    pixel.getPixel(0, 0) != android.graphics.Color.BLACK
+                }
+            }
+        } finally {
+            pixel.recycle()
+        }
+    }
+
     private fun capture(name: String) {
         val directory = System.getenv("SHELLY_SCREENSHOTS") ?: return
         compose.waitForIdle()

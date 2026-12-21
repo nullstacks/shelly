@@ -1,0 +1,40 @@
+# Shelly shared UI · Preview 5
+
+These are internal Jetpack Compose components. A screen passes the data its action can use and handles the result. Each open sheet keeps its own search and scroll position. No shared singleton holds a selected server or command.
+
+## Host and file artwork
+
+Use `OsAvatar(host.displayOs)` for connections. New hosts default to Automatic. Existing saved systems are treated as manual choices, including legacy Linux profiles whose default and explicit selections were indistinguishable. Re-select Automatic and save to clear a cached result. The next supported session will try again. The host key and credential checks stay unchanged.
+
+A separate, bounded SSH exec channel reads the kernel name and distribution ID after a terminal or SFTP channel opens, or following the first Monitor request. This check never writes to the terminal or command history. A server may restrict additional channels, or close the session before the check finishes. The default server symbol remains in that case. Native Windows SSH can be identified from the Windows OpenSSH banner. Mosh-only connections require a manual choice or a successful SSH check elsewhere. Local Linux always shows Alpine.
+
+Use `FileIcon(file, side)` for remote entries. Directory names, exact filenames, compound extensions, simple suffixes and executable permissions are matched locally. A link to a directory retains the directory artwork. Program and file marks indicate names and types, never verified content or trust.
+
+## Choose a component
+
+| Use case | Component | Caller responsibility |
+| --- | --- | --- |
+| Select a server from a field | `HostSelector` | Supply eligible hosts and the active host. Set `embedded` for an existing card and pass an optional refresh action. |
+| Open from a button or menu | `ShellyHostPicker` | Set the title, close the sheet on selection and start the requested action once. |
+| Filter command history | `HostChoiceList` inside `ShellySheet` | Include archived IDs only for history filters. Offer All hosts to clear. |
+| Select a snippet or command | `ShellyTextPicker` | Supply a stable ID, title and detail. Use `sorted = false` for chronological data. Keep the command review step. |
+| Build another searchable list | `ShellyPicker<T>` inside `ShellySheet` | Provide preordered items, stable keys, a case-insensitive predicate and a row. |
+| Show a settings group | `ShellySection`, `GroupRow`, `SwitchRow` | Use inset dividers between rows. Navigation rows and switches share `ShellyListRow`. |
+| Offer a short list of actions | `ShellyMenu`, `ShellyMenuItem`, `ChoiceMenu` | Keep enabled states, labels and callbacks in the feature. |
+| Ask for confirmation | `ShellyConfirmation` | Pass a close callback that only dismisses. Confirm closes first, then invokes the action. Use `Presentation.Disconnect` for shell prompts with a separate Cancel surface. |
+| Present custom content | `ShellyAlert`, `ShellySheet` | Keep validation, long-running work and errors in the feature. |
+| Show feedback | `ShellySnackbarHost`, `ShellyProgress`, `WorkspaceEmpty` | Supply progress, status or recovery actions. |
+
+## Host selection
+
+The picker groups pinned hosts first and sorts each group by case-insensitive label, then ID. Search matches the label, address, username or endpoint. Each row exposes the endpoint and a selected state. Matching names remain separate because list keys and actions use IDs.
+
+For a jump host, remove the edited server from the eligible list and pass a clear callback for None. For key installation, supply saved hosts only. New shell and file tabs use their workspace's eligible connections. History may include a removed server with no connection object.
+
+Automation uses the same host row and matching logic with checkboxes. Group selection still skips protected production hosts. The Sessions page keeps its shell and tmux actions inline. Quick connect keeps exact-name matching and SSH address parsing.
+
+## Rendering and maintenance
+
+Keep screen data immutable between emissions. Host sorting is cached separately from filtering. The lazy picker composes visible rows and resets its scroll position for a changed query. Use theme colors and typography, `ShellyMotion` for motion timings and `ShellySearchBar` for search. The design-system test flags direct platform controls and duplicate shared declarations in feature screens.
+
+Run the Compose tests with `SHELLY_SCREENSHOTS` set to a writable directory to capture the picker examples. Review both light and dark appearances, keyboard resizing and large fonts. Measure frame pacing on device before reporting a speed change.

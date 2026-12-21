@@ -1,5 +1,7 @@
 package com.shelly.app.ui.navigation
 
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -34,7 +36,8 @@ internal fun Page(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     WorkspaceBack(back)
-                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Spacer(Modifier.width(48.dp))
                 }
                 HorizontalDivider(color = CardBorder)
             }
@@ -60,15 +63,21 @@ internal fun Panel(
     detail: String = "",
     symbol: androidx.compose.ui.graphics.vector.ImageVector? = null,
     tone: androidx.compose.ui.graphics.Color = ShellColors.Accent,
+    system: OsType? = null,
+    file: RemoteFile? = null,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     SurfaceCard {
         Column(
-            Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (symbol != null) IconTile(symbol, tone)
+                when {
+                    system != null -> OsAvatar(system, 40.dp)
+                    file != null -> FileIcon(file)
+                    symbol != null -> IconTile(symbol, tone)
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(title, style = MaterialTheme.typography.titleMedium)
                     if (detail.isNotBlank()) Text(
@@ -90,24 +99,6 @@ internal fun Actions(body: @Composable RowScope.() -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         content = body,
-    )
-}
-
-@Composable
-internal fun Ask(question: String, detail: String, close: () -> Unit, accept: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(question) },
-        text = { Text(detail, Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = {
-            Button({
-                close()
-                accept()
-            }) {
-                Text("Confirm")
-            }
-        },
-        dismissButton = { TextButton(close) { Text("Cancel") } },
     )
 }
 
@@ -183,7 +174,7 @@ internal fun Sessions(
                 "Open fresh SSH shells or reattach tmux. Startup commands will be skipped.",
             ) {
                 Actions {
-                    Button({
+                    ShellyButton({
                         for (i in 0 until saved.length()) {
                             val s = saved.optJSONObject(i) ?: continue
                             hosts
@@ -204,7 +195,7 @@ internal fun Sessions(
                     }) {
                         Text("Restore")
                     }
-                    TextButton({
+                    ShellyTextButton({
                         runCatching { storage.note("sessions", "") }
                             .onSuccess { saved = JSONArray() }
                             .onFailure { message = "Could not dismiss saved sessions." }
@@ -230,14 +221,14 @@ internal fun Sessions(
                 var rename by remember(t) { mutableStateOf(false) }
                 Panel(
                     (h.label + " " + t.title).trim(), state.message + (t.mux?.let { " · tmux $it" } ?: ""),
-                    ShellIcons.Terminal, if (state.connected) ShellColors.Online else ShellColors.Accent,
+                    system = h.displayOs,
                 ) {
                     val excerpt = if (showTerminalPreviews && foreground && state.connected) {
                         t.lastScreenPreview.collectAsStateWithLifecycle().value
                     } else ""
                     SessionStateTile(state, terminalScheme, preview = excerpt)
                     if (rename)
-                        OutlinedTextField(
+                        ShellyField(
                             t.title,
                             { t.title = it.take(32) },
                             label = { Text("Tab name") },
@@ -245,20 +236,20 @@ internal fun Sessions(
                         )
                     var menu by remember(t) { mutableStateOf(false) }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        FilledTonalButton({ open(t.id) }, Modifier.weight(1f)) {
+                        ShellyButton({ open(t.id) }, Modifier.weight(1f)) {
                             ShellIcon(ShellIcons.Prompt, null, Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(if (state.connected) "Resume" else "View shell")
                         }
-                        IconButton({ showFile(t.hostId) }) {
+                        ShellyIconButton({ showFile(t.hostId) }) {
                             ShellIcon(ShellIcons.FolderOpen, "Browse files", tint = ShellColors.Amber)
                         }
                         Box {
-                            IconButton({ menu = true }) {
+                            ShellyIconButton({ menu = true }) {
                                 ShellIcon(ShellIcons.MoreVert, "Session options")
                             }
-                            ShellMenu(menu, { menu = false }) {
-                                ShellMenuItem(
+                            ShellyMenu(menu, { menu = false }) {
+                                ShellyMenuItem(
                                     { Text("Duplicate") },
                                     {
                                         menu = false
@@ -266,14 +257,14 @@ internal fun Sessions(
                                         vm.active.value?.let(open)
                                     },
                                 )
-                                ShellMenuItem(
+                                ShellyMenuItem(
                                     { Text(if (rename) "Done" else "Rename") },
                                     {
                                         menu = false
                                         rename = !rename
                                     },
                                 )
-                                ShellMenuItem(
+                                ShellyMenuItem(
                                     { Text("Move earlier") },
                                     {
                                         menu = false
@@ -281,7 +272,7 @@ internal fun Sessions(
                                     },
                                     enabled = t !== tabs.firstOrNull(),
                                 )
-                                ShellMenuItem(
+                                ShellyMenuItem(
                                     { Text("Move later") },
                                     {
                                         menu = false
@@ -289,7 +280,7 @@ internal fun Sessions(
                                     },
                                     enabled = t !== tabs.lastOrNull(),
                                 )
-                                ShellMenuItem(
+                                ShellyMenuItem(
                                     { Text("Close session", color = ShellColors.Danger) },
                                     {
                                         menu = false
@@ -312,7 +303,7 @@ internal fun Sessions(
                 hosts.find {
                     it.id == d.optString("host") && it.endpoint == d.optString("endpoint")
                 } ?: continue
-            TextButton({ recover(h.id, d.optString("folder"), d.optString("file")) }) {
+            ShellyTextButton({ recover(h.id, d.optString("folder"), d.optString("file")) }) {
                 Text("Recover · " + h.label + " / " + d.optString("file"))
             }
         }
@@ -323,35 +314,27 @@ internal fun Sessions(
         var filter by remember { mutableStateOf("") }
         if (hosts.isNotEmpty())
             SectionLabel("Start a shell", topPadding = 6.dp, bottomPadding = 0.dp)
-        if (hosts.size > 4)
-            OutlinedTextField(
-                filter,
-                { filter = it },
-                Modifier.fillMaxWidth(),
-                singleLine = true,
-                leadingIcon = { ShellIcon(ShellIcons.Search, null) },
-                placeholder = { Text("Find a host") },
-            )
-        for (h in
-            hosts.filter {
-                it.label.contains(filter, true) || it.endpoint.contains(filter, true)
-            }) key(h.id) {
+        if (hosts.size > 4) ShellySearchBar(filter, { filter = it }, "Find a host", Modifier.fillMaxWidth(), compact = true)
+        val visible = remember(hosts, filter) {
+            val term = if (hosts.size > 4) filter.trim() else ""
+            hosts.filter { it.matchesHost(term) }
+        }
+        for (h in visible) key(h.id) {
             var mux by remember { mutableStateOf(false) }
             var name by remember { mutableStateOf("") }
             var list by remember { mutableStateOf("") }
             var kill by remember { mutableStateOf(false) }
-            Panel(h.label, h.endpoint, if (h.local) ShellIcons.Terminal else ShellIcons.Dns,
-                if (h.local) ShellColors.Online else ShellColors.Sky) {
+            Panel(h.label, h.endpoint, system = h.displayOs) {
                 Actions {
-                    FilledTonalButton({
+                    ShellySecondaryButton({
                         vm.create(h.id)
                         vm.active.value?.let(open)
                     }) {
-                        ShellIcon(ShellIcons.Add, null, Modifier.size(18.dp))
+                        ShellIcon(ShellIcons.compact(ShellIcons.Add), null, Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("New shell")
                     }
-                    if (!h.local && LocalWorkspace.current.shows(Feature.Tmux)) TextButton({
+                    if (!h.local && LocalWorkspace.current.shows(Feature.Tmux)) ShellyTextButton({
                         mux = !mux
                         if (mux)
                             scope.launch {
@@ -372,14 +355,14 @@ internal fun Sessions(
                 }
                 if (mux) {
                     Text(list)
-                    OutlinedTextField(
+                    ShellyField(
                         name,
                         { name = it },
                         label = { Text("Existing or new session") },
                         singleLine = true,
                     )
                     Actions {
-                        Button(
+                        ShellyButton(
                             {
                                 vm.create(h.id, name, name)
                                 vm.active.value?.let(open)
@@ -388,7 +371,7 @@ internal fun Sessions(
                         ) {
                             Text("Create or attach")
                         }
-                        TextButton({ kill = true }, enabled = muxName.matches(name)) {
+                        ShellyTextButton({ kill = true }, enabled = muxName.matches(name)) {
                             Text("Terminate")
                         }
                     }
@@ -397,7 +380,7 @@ internal fun Sessions(
                         style = MaterialTheme.typography.bodySmall,
                     )
                     if (kill)
-                        Ask("End tmux session?", h.label + " · " + name, { kill = false }) {
+                        ShellyConfirmation("End tmux session?", h.label + " · " + name, { kill = false }) {
                             val target = name
                             scope.launch {
                                 list =
@@ -416,7 +399,7 @@ internal fun Sessions(
                 }
             }
         }
-        ListGroup(title = "Terminal preferences") {
+        ShellySection(title = "Terminal preferences") {
             SwitchRow(
                 "Auto reconnect", "Reopen dropped shells when the network returns", retry,
                 { on ->
@@ -434,8 +417,7 @@ internal fun Sessions(
         }
     }
     close?.let { t ->
-        Ask("Disconnect shell?", "Unsaved shell work may stop.", { close = null }) {
-            vm.close(t.id)
-        }
+        ShellyConfirmation("Disconnect shell?", "Unsaved shell work may stop.", { close = null },
+            label = "Disconnect", presentation = Presentation.Disconnect) { vm.close(t.id) }
     }
 }

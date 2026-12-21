@@ -58,7 +58,7 @@ fun LibraryScreen(
                 }
             }
             item {
-                ListGroup(title = "Tools") {
+                ShellySection(title = "Tools") {
                     if (workspace.shows(Feature.Automation)) {
                         GroupRow("Automation", "Runbooks and multi-host commands", ShellIcons.PlayCircle, onClick = onAutomation)
                         GroupDivider()
@@ -76,7 +76,7 @@ fun LibraryScreen(
                 }
             }
             item {
-                ListGroup(title = "Activity") {
+                ShellySection(title = "Activity") {
                     GroupRow("Command history", if (historyCount == 0) "Commands you run in a terminal"
                         else countLabel(historyCount, "command"), ShellIcons.Terminal, tint = ShellColors.Online, onClick = onCommands)
                     if (workspace.shows(Feature.RecentConnections)) {
@@ -95,18 +95,18 @@ private fun countLabel(count: Int, noun: String) = "$count $noun" + if (count ==
 private fun LibraryTile(title: String, count: Int, icon: ImageVector, tint: Color, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick, modifier.fillMaxHeight(), shape = CardShape, color = ShellColors.Surface,
-        border = BorderStroke(1.dp, CardBorder),
+        border = BorderStroke(androidx.compose.ui.unit.Dp.Hairline, CardBorder),
     ) {
         Column(
             Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            IconTile(icon, tint, 36.dp)
-            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                // Value outranks its label.
-                Text(count.toString(), style = MaterialTheme.typography.headlineMedium, color = ShellColors.TextHi)
-                Text(title, style = MaterialTheme.typography.bodyMedium, color = ShellColors.TextLo)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                IconTile(icon, tint, 36.dp)
+                Text(count.toString(), style = MaterialTheme.typography.headlineSmall, color = ShellColors.TextHi)
             }
+            Text(title, style = MaterialTheme.typography.titleMedium, color = ShellColors.TextHi)
         }
     }
 }

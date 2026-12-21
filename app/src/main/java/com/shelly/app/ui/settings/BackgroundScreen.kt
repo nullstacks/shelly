@@ -1,5 +1,7 @@
 package com.shelly.app.ui.settings
 
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.shape.RoundedCornerShape
 
 import androidx.activity.compose.BackHandler
@@ -71,7 +73,7 @@ internal fun BackgroundScreen(
     BackHandler(preview) { preview = false }
     if (preview) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
-            FilledTonalButton({ preview = false }) {
+            ShellySecondaryButton({ preview = false }) {
                 ShellIcon(ShellIcons.FullscreenExit, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Close preview")
@@ -87,7 +89,7 @@ internal fun BackgroundScreen(
             ) {
                 WorkspaceBack(back)
                 Text("App background", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                IconButton({ preview = true }) { ShellIcon(ShellIcons.Fullscreen, "Preview background") }
+                ShellyIconButton({ preview = true }) { ShellIcon(ShellIcons.Fullscreen, "Preview background") }
             }
             Column(
                 Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding()
@@ -122,7 +124,7 @@ internal fun BackgroundScreen(
                                 Text("Intensity", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                                 Text("$intensity%", style = MaterialTheme.typography.labelLarge, color = ShellColors.Accent)
                             }
-                            Slider(
+                            ShellySlider(
                                 value = intensity.toFloat(),
                                 onValueChange = { draft.value = it.roundToInt() },
                                 onValueChangeFinished = { save { it.copy(backgroundIntensity = draft.value ?: intensity) } },
@@ -137,11 +139,11 @@ internal fun BackgroundScreen(
             }
         }
     }
-    if (error) AlertDialog(
+    if (error) ShellyAlert(
         onDismissRequest = { error = false },
         title = { Text("Could not save background") },
         text = { Text("Your previous background is still selected.") },
-        confirmButton = { TextButton({ error = false }) { Text("OK") } },
+        confirmButton = { ShellyTextButton({ error = false }) { Text("OK") } },
     )
 }
 
@@ -161,7 +163,7 @@ private fun BackgroundTile(style: AppBackground, selected: Boolean, modifier: Mo
                         .background(ShellColors.Accent, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    ShellIcon(ShellIcons.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                    ShellIcon(ShellIcons.compact(ShellIcons.Check), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
                 }
             }
             Text(style.label, Modifier.padding(horizontal = 12.dp, vertical = 12.dp),

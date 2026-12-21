@@ -4,17 +4,21 @@
 
 Shelly is an Android SSH client for managing servers from a phone or tablet. Keep multiple shells and files open, inspect Linux servers, and run reviewed commands across selected hosts.
 
+This checkout includes a [native Compose redesign](docs/redesign/README.md). The release downloads below are upstream builds. To install the redesigned version, build the debug APK.
+
 **[What changed in 0.22.0](CHANGELOG.md)** · Android 8.0+
 
 [Download Shelly 0.22.0](https://github.com/nullstacks/shelly/releases/download/v0.22.0/Shelly-0.22.0-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
 
 ## Appearance
 
-Choose **Pixel** (the default) or **Classic** in **Settings → Appearance → Icon style**. Changes apply immediately and stay in place when you restart Shelly or switch themes. The launcher icon and terminal font stay the same.
+Shelly uses a single rounded, two-tone vector set. The launcher and Classic navigation symbols are unchanged. Select an operating system under **Edit host → System** or choose **Automatic** for identification after the next trusted SSH sign-in. Old profiles retain their saved OS. The app never downloads icons from a server.
 
-| Pixel in dark mode | Icon style in Settings | Classic in light mode |
+| Operating systems | Files | Host editor |
 | --- | --- | --- |
-| <img src="docs/workspace/appearance-pixel.png" width="240" alt="Home with pixel icons and the shell mascot"> | <img src="docs/workspace/appearance-settings.png" width="240" alt="Appearance settings with Classic selected"> | <img src="docs/workspace/appearance-classic.png" width="240" alt="Home with the original outline icons"> |
+| <img src="docs/redesign/systems-light.png" width="240" alt="Host operating system logos"> | <img src="docs/redesign/file-art-dark.png" width="240" alt="File and folder artwork"> | <img src="docs/redesign/system-picker.png" width="240" alt="Operating system selector"> |
+
+See the [icon design guide](ICONS.md) and [brand sources](icons/brands/SOURCES.md).
 
 ## Local Linux on your phone
 
@@ -72,6 +76,16 @@ In **Library → Automation**, try **Disk usage**, then **Choose targets**. Chec
 
 In **Library → Access & tunnels**, choose a host and save the connection options before testing SSH. Open **Tunnels** to create or start a profile. Local and SOCKS profiles listen on the phone. Remote profiles ask the SSH host to listen. Check the server policy and who can reach the service before starting. Tap the info icon on either tool for its walkthrough.
 
+## Animations and file transfers
+
+Open **Settings → General → Animations** to choose **Smooth**, **Fast**, or **Off**. The preference applies across the Compose interface and respects Android's animation scale.
+
+Drag the scrollbar at the right edge of a text preview to move through long files. Transfer cards show the active file, speed, and progress. When the file size is available, the card also shows the percentage and estimated time remaining.
+
+| Animation settings | Transfers | File preview |
+| --- | --- | --- |
+| <img src="docs/workspace/app-motion.png" width="240" alt="Animations in General settings"> | <img src="docs/workspace/transfer-cards.png" width="240" alt="An upload and a paused download"> | <img src="docs/screenshots/preview.png" width="240" alt="Python file with a draggable scrollbar"> |
+
 ## App backgrounds
 
 Choose **Settings → Appearance → App background** to switch between Default, Ambient mesh, Aurora glow, Dotted grid, Topographic lines and Circuit pattern. Tap a tile to apply it, use the slider to adjust its intensity, then tap the expand icon to see it full screen. The backgrounds adapt to light and dark mode. Terminal colors and file previews stay independent.
@@ -123,9 +137,9 @@ In a terminal, choose **Find output** or search the selected text. The counter s
 
 | Connections | Terminal | File browser |
 | --- | --- | --- |
-| <img src="docs/screenshots/connections.png" width="240" alt="Quick connect, an open SSH session, and recent hosts"> | <img src="docs/screenshots/terminal.png" width="240" alt="Live SSH terminal with a compact host tab and shortcut keys"> | <img src="docs/screenshots/sftp.png" width="240" alt="Remote files under a compact host and folder card, with search and sort in the top bar"> |
+| <img src="docs/screenshots/connections.png" width="240" alt="Quick connect, an open SSH session, and recent hosts"> | <img src="docs/screenshots/terminal.png" width="240" alt="SSH terminal layout with a compact host tab and shortcut keys"> | <img src="docs/screenshots/sftp.png" width="240" alt="Remote files under a compact host and folder card, with search and sort in the top bar"> |
 | **File preview** | **Text editor** | **Command history** |
-| <img src="docs/screenshots/preview.png" width="240" alt="A shell script previewed with line numbers, with copy, edit, and download actions"> | <img src="docs/screenshots/editor.png" width="240" alt="Editing a shell script on the server, with unsaved changes and the cursor position"> | <img src="docs/screenshots/history.png" width="240" alt="Commands run today on Dev box, newest first"> |
+| <img src="docs/screenshots/preview.png" width="240" alt="A Python file previewed with line numbers, with copy, edit, and download actions"> | <img src="docs/screenshots/editor.png" width="240" alt="Editing a Python file on the server, with unsaved changes and the cursor position"> | <img src="docs/screenshots/history.png" width="240" alt="Commands run today on Dev box, newest first"> |
 
 <details>
 <summary>Library, snippets, appearance, and settings</summary>
@@ -162,7 +176,7 @@ Stable releases use `com.shelly.app`. The preview uses `com.shelly.app.debug` an
 
 ## Switch between Files and the terminal
 
-![Resuming a file with unsaved edits, browsing a host and reading the last line of a wrapped preview](docs/workspace/file-sessions.png)
+![Open files and saved drafts](docs/workspace/file-sessions.png)
 
 - Open **Files** and choose a host. Shelly keeps a separate file browser for each host, including the folder, filters, preview, scroll position and unsaved edits.
 - Tap the **terminal** icon from a folder, preview or editor, run commands, then tap the **folder** icon in the shell to return. Use **File actions → Reload from server** to refresh a preview after changing a file elsewhere. **Jump to bottom** and **Jump to top** move through long previews.

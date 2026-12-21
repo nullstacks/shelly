@@ -1,0 +1,76 @@
+# name glyph tint extensions
+Document Description 606B80
+Text Text 586984 txt text rtf
+Log Logs 7151BF log out
+Markdown Markdown 285296 md markdown mdx
+Pdf Pdf C72832 pdf
+Book Book 9B4E17 epub mobi
+Word Text 1955BE doc docx odt
+Slides Analytics CD5521 ppt pptx odp
+Sheet TableChart 13814C csv tsv ods xls xlsx
+Archive Zip B87304 zip gz tgz tar xz 7z bz2 tbz tbz2 txz zst lz lz4 rar cab
+Picture Image 9E48CD png jpg jpeg webp gif heif heic avif bmp ico tiff tif
+Vector Palette DD4F23 svg ai eps
+Film Movie 8951C1 mp4 mkv mov webm avi m4v mpeg
+Music AudioFile E03965 mp3 wav flac ogg opus m4a aac
+Font Font 7E469E otf ttf woff woff2
+PrivateKey Key 8255CF pem key ppk
+PublicKey GppGood 157E68 pub
+Certificate Certificate C78400 crt cer der pfx p12 csr
+Shell Terminal 217656 sh bash zsh fish ksh
+Executable Prompt 1C485E exe bin run appimage cmd bat ps1
+Code Code 117D82 h m pl lua scala zig r
+Python python 336D9D py pyw pyi pyc
+JavaScript javascript 9A7000 js mjs cjs
+TypeScript typescript 2466B7 ts mts cts
+React react 087EA4 jsx tsx
+Kotlin kotlin 8944CB kt kts
+Java openjdk B74C17 java class jar
+Gradle gradle 086E66 gradle
+Go go 007D9B go
+Rust rust 9F441F rs
+Ruby ruby BB251F rb gem
+Php php 555887 php
+C c 4764A8 c
+Cpp cplusplus 135C9D cc cpp cxx hpp hxx
+Html html5 D84C21 htm html
+Css css3 155DAD css scss sass less
+Vue vuedotjs 18815F vue
+Swift swift D94622 swift
+Dart dart 0176C5 dart
+Svelte svelte D54200 svelte
+Json DataObject 9D6400 json jsonl jsonc
+Yaml Layers AD305B yaml yml
+Config Tune 38718B toml ini conf cfg config properties
+Xml Code DD5221 xml plist
+Env Lock 9A6900 env
+Docker docker 1075C3 dockerfile
+Compose docker 374EC4
+Cluster kubernetes 285BD1
+Nginx nginx 008348
+Service Config 43596E service socket timer target mount
+Git git DB4329
+Database Database 2069AD db db3 mdb
+Sql postgresql 336791 sql dump
+SQLite sqlite 126596 sqlite sqlite3
+Android android 11834C apk aab
+Debian debian B21649 deb
+Rpm redhat C82821 rpm
+Package Package 97602D pkg snap flatpak
+Disk Disc 586B90 iso dmg img
+Link Symlink 0467B8
+Folder - 167DE2
+FolderSsh Lock 167DE2
+FolderGit git 167DE2
+FolderSettings Tune 167DE2
+FolderLogs Logs 167DE2
+FolderHome Home 167DE2
+FolderRoot GppGood 167DE2
+FolderDownloads FileDownload 167DE2
+FolderDocuments Description 167DE2
+FolderModules Box 167DE2
+FolderImages Image 167DE2
+FolderMusic AudioFile 167DE2
+FolderSource Code 167DE2
+FolderBin Terminal 167DE2
+FolderCloud CloudUpload 167DE2

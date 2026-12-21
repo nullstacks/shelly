@@ -1,5 +1,7 @@
 package com.shelly.app.ui.navigation
 
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -86,47 +88,18 @@ internal fun ToolPage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 WorkspaceBack(back)
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                IconButton({
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                ShellyIconButton({
                     focus.clearFocus()
                     help = true
                 }) {
                     ShellIcon(ShellIcons.Info, "How $title works", tint = ShellColors.Accent)
                 }
             }
-            Row(
-                Modifier.padding(horizontal = PageGutter)
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .background(ShellColors.Surface, CardShape)
-                    .padding(4.dp)
-                    .selectableGroup()
-            ) {
-                for (label in tabs) {
-                    val current = selected == label
-                    Box(
-                        Modifier.weight(1f)
-                            .fillMaxHeight()
-                            .heightIn(min = 48.dp)
-                            .clip(ControlShape)
-                            .then(
-                                if (current) Modifier.background(ShellColors.AccentSurface)
-                                else Modifier
-                            )
-                            .selectable(current, enabled = !locked, role = Role.Tab) {
-                                focus.clearFocus()
-                                choose(label)
-                            }
-                            .padding(4.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            label,
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (current) ShellColors.Accent else ShellColors.TextLo,
-                        )
-                    }
+            Box(Modifier.padding(horizontal = PageGutter)) {
+                ShellySegments(tabs, tabs.indexOf(selected).coerceAtLeast(0), !locked, Role.Tab) { index ->
+                    focus.clearFocus()
+                    choose(tabs[index])
                 }
             }
             key(selected) {
@@ -143,7 +116,7 @@ internal fun ToolPage(
         }
     }
     if (help)
-        ModalBottomSheet(
+        ShellySheet(
             { help = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = ShellColors.Surface,
@@ -180,7 +153,7 @@ internal fun ToolPage(
                         }
                     }
                 }
-                FilledTonalButton({ help = false }, Modifier.fillMaxWidth()) { Text("Got it") }
+                ShellySecondaryButton({ help = false }, Modifier.fillMaxWidth()) { Text("Got it") }
                 Spacer(Modifier.height(8.dp))
             }
         }

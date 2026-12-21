@@ -38,17 +38,26 @@ object SessionKeeper {
     }
 
     /** Shows the session notification for [labels], or removes it when the list is empty. */
+    private var started = false
+    private var previous: List<String> = emptyList()
     fun update(context: Context, labels: List<String>) {
         val app = context.applicationContext
+        if (labels == previous) return
         val intent = Intent(app, SessionService::class.java)
         if (labels.isEmpty()) {
-            app.stopService(intent)
+            previous = emptyList()
+            if (started) {
+                started = false
+                app.stopService(intent)
+            }
             return
         }
         intent.action = ActionUpdate
         intent.putStringArrayListExtra(ExtraLabels, ArrayList(labels))
         try {
             ContextCompat.startForegroundService(app, intent)
+            started = true
+            previous = labels.toList()
         } catch (_: IllegalStateException) {
             // Android refuses foreground service starts from the background. The next update from the foreground retries.
         } catch (_: SecurityException) {
@@ -58,6 +67,18 @@ object SessionKeeper {
 
 class SessionService : Service() {
     override fun onBind(intent: Intent?) = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val manager = NotificationManagerCompat.from(this)
+        manager.createNotificationChannel(
+            NotificationChannelCompat.Builder(ChannelId, NotificationManagerCompat.IMPORTANCE_LOW)
+                .setName("Open sessions")
+                .setDescription("Shows while SSH sessions stay connected in the background.")
+                .setShowBadge(false)
+                .build(),
+        )
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ActionDisconnectAll) {
@@ -79,21 +100,13 @@ class SessionService : Service() {
     }
 
     private fun notification(labels: List<String>): Notification {
-        val manager = NotificationManagerCompat.from(this)
-        manager.createNotificationChannel(
-            NotificationChannelCompat.Builder(ChannelId, NotificationManagerCompat.IMPORTANCE_LOW)
-                .setName("Open sessions")
-                .setDescription("Shows while SSH sessions stay connected in the background.")
-                .setShowBadge(false)
-                .build(),
-        )
         val open = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClass(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         val disconnect = Intent(this, SessionService::class.java).setAction(ActionDisconnectAll)
         val immutable = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val title = if (labels.size == 1) "Connected to ${labels.first()}" else "${labels.size} SSH sessions open"
         return NotificationCompat.Builder(this, ChannelId)
-            .setSmallIcon(R.drawable.ic_nav_sessions)
+            .setSmallIcon(R.drawable.ic_classic_nav_sessions)
             .setContentTitle(title)
             .setContentText(if (labels.size == 1) "Tap to return to the terminal." else labels.joinToString(", "))
             .setContentIntent(PendingIntent.getActivity(this, 0, open, immutable))

@@ -1,5 +1,7 @@
 package com.shelly.app.ui.local
 
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -35,6 +37,7 @@ internal fun LocalLinuxScreen(onOpen: () -> Unit, closeSessions: () -> Unit, bac
     val repo = ServiceLocator.repo
     val settings by repo.settings.collectAsStateWithLifecycle()
     val state by LocalLinux.state.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) { LocalLinux.measureInstalledSize() }
     val enabled = settings.workspace.localLinux
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -57,7 +60,7 @@ internal fun LocalLinuxScreen(onOpen: () -> Unit, closeSessions: () -> Unit, bac
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Intro()
-                ListGroup {
+                ShellySection {
                     SwitchRow(
                         "Local terminal", "Show Alpine Linux on Home and in new-tab pickers", enabled,
                         ::setEnabled, icon = ShellIcons.Terminal, enabled = state != LocalLinuxState.Unsupported,
@@ -70,7 +73,7 @@ internal fun LocalLinuxScreen(onOpen: () -> Unit, closeSessions: () -> Unit, bac
                     remove = { confirmRemove = true },
                 )
                 SectionLabel("Good to know")
-                ListGroup {
+                ShellySection {
                     Note(ShellIcons.Lock, "Private to Shelly",
                         "Everything lives in the app's own storage and is deleted with the app. Root here is not device root.")
                     GroupDivider()
@@ -90,22 +93,22 @@ internal fun LocalLinuxScreen(onOpen: () -> Unit, closeSessions: () -> Unit, bac
         }
     }
 
-    if (confirmRemove) AlertDialog(
+    if (confirmRemove) ShellyAlert(presentation = Presentation.Destructive,
         onDismissRequest = { confirmRemove = false },
         title = { Text("Remove Alpine Linux?") },
         text = { Text("Open local terminals close, and every package and file inside the environment is deleted.") },
         confirmButton = {
-            TextButton({
+            ShellyTextButton({
                 confirmRemove = false
                 closeSessions()
                 LocalLinux.remove()
             }) { Text("Remove", color = ShellColors.Danger) }
         },
-        dismissButton = { TextButton({ confirmRemove = false }) { Text("Cancel") } },
+        dismissButton = { ShellyTextButton({ confirmRemove = false }) { Text("Cancel") } },
     )
     error?.let { message ->
-        AlertDialog(onDismissRequest = { error = null }, text = { Text(message) },
-            confirmButton = { TextButton({ error = null }) { Text("OK") } })
+        ShellyAlert(onDismissRequest = { error = null }, text = { Text(message) },
+            confirmButton = { ShellyTextButton({ error = null }) { Text("OK") } })
     }
 }
 
@@ -133,8 +136,8 @@ private fun Status(state: LocalLinuxState, enabled: Boolean, install: () -> Unit
                     ShellColors.Offline)
                 LocalLinuxState.Missing -> {
                     StatusLine("Not installed", "About a 4 MB download and 10 MB on disk.", ShellColors.TextLo)
-                    Button(install, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = CircleShape) {
-                        ShellIcon(ShellIcons.FileDownload, null, Modifier.size(18.dp))
+                    ShellyButton(install, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = CircleShape) {
+                        ShellIcon(ShellIcons.compact(ShellIcons.FileDownload), null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Download and install")
                     }
@@ -146,9 +149,9 @@ private fun Status(state: LocalLinuxState, enabled: Boolean, install: () -> Unit
                         "Removing" -> "Deleting files"
                         else -> "Setting up the filesystem"
                     }, ShellColors.Amber)
-                    if (state.progress != null) LinearProgressIndicator({ state.progress }, Modifier.fillMaxWidth())
-                    else LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if (state.step != "Removing") OutlinedButton(LocalLinux::cancel, Modifier.fillMaxWidth(), shape = CircleShape) {
+                    if (state.progress != null) ShellyProgress({ state.progress }, Modifier.fillMaxWidth())
+                    else ShellyProgress(Modifier.fillMaxWidth())
+                    if (state.step != "Removing") ShellySecondaryButton(LocalLinux::cancel, Modifier.fillMaxWidth(), shape = CircleShape) {
                         Text("Cancel")
                     }
                 }
@@ -156,12 +159,12 @@ private fun Status(state: LocalLinuxState, enabled: Boolean, install: () -> Unit
                     StatusLine("Installed", "Alpine $Version" + if (state.bytes > 0) " · ${state.bytes.readableSize()}" else "",
                         ShellColors.Online)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(open, Modifier.weight(1f).heightIn(min = 48.dp), enabled = enabled, shape = CircleShape) {
-                            ShellIcon(ShellIcons.Prompt, null, Modifier.size(18.dp))
+                        ShellyButton(open, Modifier.weight(1f).heightIn(min = 48.dp), enabled = enabled, shape = CircleShape) {
+                            ShellIcon(ShellIcons.compact(ShellIcons.Prompt), null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("Open terminal")
                         }
-                        OutlinedButton(remove, Modifier.heightIn(min = 48.dp), shape = CircleShape) {
+                        ShellySecondaryButton(remove, Modifier.heightIn(min = 48.dp), shape = CircleShape) {
                             Text("Remove", color = ShellColors.Danger)
                         }
                     }
@@ -170,7 +173,7 @@ private fun Status(state: LocalLinuxState, enabled: Boolean, install: () -> Unit
                 }
                 is LocalLinuxState.Failed -> {
                     StatusLine("Install failed", state.message, ShellColors.Danger)
-                    Button(install, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = CircleShape) { Text("Try again") }
+                    ShellyButton(install, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = CircleShape) { Text("Try again") }
                 }
             }
         }

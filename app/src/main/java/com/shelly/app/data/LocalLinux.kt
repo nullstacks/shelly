@@ -24,6 +24,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runInterruptible
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -60,7 +61,7 @@ internal object LocalLinux {
     /** The synthetic host that terminal tabs use for the local environment. It is never saved with remote hosts. */
     val host = Host(
         id = HostId, label = "Alpine Linux", address = "this device", port = 0, username = "root",
-        group = "This device", os = OsType.LINUX, local = true,
+        group = "This device", os = OsType.ALPINE, local = true,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -95,8 +96,12 @@ internal object LocalLinux {
         }
         if (marker(appContext).isFile) {
             mutable.value = LocalLinuxState.Ready(0)
-            scope.launch { refreshSize(appContext) }
         }
+    }
+
+    suspend fun measureInstalledSize() {
+        val context = app ?: return
+        if (state.value is LocalLinuxState.Ready) withContext(Dispatchers.IO) { refreshSize(context) }
     }
 
     private fun refreshSize(context: Context) {
@@ -163,7 +168,7 @@ internal object LocalLinux {
     private suspend fun download(release: Release, target: File) {
         val url = "https://dl-cdn.alpinelinux.org/alpine/v${Version.substringBeforeLast('.')}/releases/" +
             "${release.arch}/alpine-minirootfs-$Version-${release.arch}.tar.gz"
-        val client = OkHttpClient.Builder().retryOnConnectionFailure(true).build()
+        val client = sharedHttpClient
         val call = client.newCall(Request.Builder().url(url).build())
         val digest = MessageDigest.getInstance("SHA-256")
         runInterruptible(Dispatchers.IO) {

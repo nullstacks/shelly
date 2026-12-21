@@ -1,5 +1,7 @@
 package com.shelly.app.ui.ai
 
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -69,7 +71,7 @@ internal fun ProvidersSheet(vm: AssistantViewModel, load: (AiConfig, String) -> 
     AiSheet("Saved providers", "Switch between providers and models without retyping keys.", close) {
         if (saved.isEmpty()) Text("No saved providers yet.", color = ShellColors.TextLo,
             style = MaterialTheme.typography.bodyMedium)
-        else ListGroup {
+        else ShellySection {
             saved.forEachIndexed { index, p ->
                 if (index > 0) GroupDivider(startInset = 16.dp)
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
@@ -80,10 +82,10 @@ internal fun ProvidersSheet(vm: AssistantViewModel, load: (AiConfig, String) -> 
                             color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
-                    TextButton({ load(p.config.copy(showRun = vm.config.showRun), token(storage, p)); close() }) {
+                    ShellyTextButton({ load(p.config.copy(showRun = vm.config.showRun), token(storage, p)); close() }) {
                         Text("Use")
                     }
-                    IconButton({
+                    ShellyIconButton({
                         saved = saved - p
                         storage.note("profiles", profileList(saved))
                         storage.note("token." + p.name, "")
@@ -95,7 +97,7 @@ internal fun ProvidersSheet(vm: AssistantViewModel, load: (AiConfig, String) -> 
         SectionLabel("Save the current provider")
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ShellTextField(name, { name = it.take(32) }, "Profile name", Modifier.weight(1f))
-            FilledTonalButton({
+            ShellySecondaryButton({
                 runCatching {
                     val p = Provider(name.trim(), vm.config)
                     val list = saved.filterNot { it.name == p.name } + p
@@ -122,13 +124,17 @@ internal fun HostAccessSheet(vm: AssistantViewModel, close: () -> Unit) {
     val hosts by com.shelly.app.di.ServiceLocator.repo.hosts.collectAsState()
     AiSheet("Per-host access", "Pick a provider for each host, or keep AI away from production machines.", close) {
         if (hosts.isEmpty()) Text("Add a host to set its access.", color = ShellColors.TextLo)
-        else ListGroup {
+        else ShellySection {
             hosts.forEachIndexed { index, h ->
                 if (index > 0) GroupDivider(startInset = 16.dp)
                 var provider by remember(h.id) { mutableStateOf(storage.note("provider." + h.id).ifEmpty { "Default" }) }
                 var policy by remember(h.id) { mutableStateOf(aiPolicy(h.id).ifEmpty { "Allow" }) }
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(h.label, style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OsAvatar(h.displayOs, 28.dp)
+                        Text(h.label, style = MaterialTheme.typography.titleMedium)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ChoiceMenu(provider, names, ShellIcons.Route, "Provider") {
                             provider = it
@@ -160,7 +166,7 @@ internal fun MemorySheet(vm: AssistantViewModel, close: () -> Unit) {
                     Text("Earlier exchanges sent", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     Text(if (n == 0) "None" else "$n", color = ShellColors.Accent, style = MaterialTheme.typography.titleMedium)
                 }
-                Slider(n.toFloat(), { n = it.toInt() }, valueRange = 0f..6f, steps = 5,
+                ShellySlider(n.toFloat(), { n = it.toInt() }, valueRange = 0f..6f, steps = 5,
                     onValueChangeFinished = { storage.note("context", n.toString()); vm.clearAll() })
             }
         }
@@ -168,7 +174,7 @@ internal fun MemorySheet(vm: AssistantViewModel, close: () -> Unit) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Clear idle chats", style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (v in listOf("", "15", "60")) FilterChip(ttl == v, {
+                    for (v in listOf("", "15", "60")) ShellyFilter(ttl == v, {
                         ttl = v
                         storage.note("expiry", v)
                         vm.clearAll()
@@ -184,12 +190,12 @@ internal fun MemorySheet(vm: AssistantViewModel, close: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AiSheet(title: String, description: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ShellySheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = ShellColors.Ink) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding()
             .padding(start = PageGutter, end = PageGutter, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall)
+                Text(title, style = MaterialTheme.typography.headlineMedium)
                 Text(description, color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
             }
             content()
@@ -238,7 +244,7 @@ internal fun AiEdit(preview: FilePreviewState, vm: AssistantViewModel, close: ()
     val config = vm.forHost(host)
     val edits =
         remember(answer) { if (answer.isEmpty()) emptyList() else patches(selected, answer) }
-    AlertDialog(
+    ShellyAlert(presentation = Presentation.Form, ownsScroll = true,
         onDismissRequest = close,
         title = { Text("Review file edit") },
         text = {
@@ -246,21 +252,21 @@ internal fun AiEdit(preview: FilePreviewState, vm: AssistantViewModel, close: ()
                 Text(config.endpoint + " · " + config.model)
                 if (selected.length > 12000) Text("Select 12,000 characters or fewer.")
                 if (edits.isEmpty()) {
-                    OutlinedTextField(
+                    ShellyField(
                         reviewed,
                         { reviewed = it },
                         maxLines = 8,
                         label = { Text("Outgoing selection") },
                     )
-                    OutlinedTextField(prompt, { prompt = it }, label = { Text("Requested change") })
+                    ShellyField(prompt, { prompt = it }, label = { Text("Requested change") })
                     Text("Review secrets before sending. Only selected edits go into your draft.")
-                    if (busy) LinearProgressIndicator()
+                    if (busy) ShellyProgress()
                     Text(message)
                 } else {
                     Text("Choose line changes. Check redactions before applying.")
                     for (h in edits.take(200)) {
                         Row {
-                            Checkbox(h in take, { if (it) take.add(h) else take.remove(h) })
+                            ShellyCheck(h in take, { if (it) take.add(h) else take.remove(h) })
                             Text(
                                 "${h.index+1}  − ${h.before.orEmpty()}\n    + ${h.after.orEmpty()}"
                             )
@@ -271,7 +277,7 @@ internal fun AiEdit(preview: FilePreviewState, vm: AssistantViewModel, close: ()
         },
         confirmButton = {
             if (edits.isEmpty())
-                Button(
+                ShellyButton(
                     {
                         busy = true
                         scope.launch {
@@ -303,7 +309,7 @@ internal fun AiEdit(preview: FilePreviewState, vm: AssistantViewModel, close: ()
                     Text("Send")
                 }
             else
-                Button(
+                ShellyButton(
                     {
                         if (original == preview.position.draft) {
                             preview.position.undo.push(original)
@@ -320,6 +326,6 @@ internal fun AiEdit(preview: FilePreviewState, vm: AssistantViewModel, close: ()
                     Text("Apply to draft")
                 }
         },
-        dismissButton = { TextButton(close) { Text("Cancel") } },
+        dismissButton = { ShellyTextButton(close) { Text("Cancel") } },
     )
 }

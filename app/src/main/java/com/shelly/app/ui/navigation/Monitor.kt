@@ -1,5 +1,8 @@
 package com.shelly.app.ui.navigation
 
+import com.shelly.app.ui.components.HostSelector
+import com.shelly.app.ui.design.ShellyConfirmation
+
 import com.shelly.app.ui.components.Pose
 import androidx.compose.runtime.*
 import com.shelly.app.data.*
@@ -50,7 +53,11 @@ internal fun counters(raw: String): Map<String, Pair<Long, Long>> {
 internal fun cpuPercent(delta: Long, idle: Long) =
     if (delta > 0) ((delta - idle) * 100f / delta).coerceIn(0f, 100f) else 0f
 
-internal fun deltaText(old: String, raw: String, seconds: Long): Pair<Float, String> {
+internal data class NetworkRate(val received: Long, val sent: Long)
+internal data class HealthDelta(val cpu: Float, val text: String, val network: NetworkRate? = null)
+
+internal fun healthDelta(old: String, raw: String, seconds: Long): HealthDelta {
+    var network: NetworkRate? = null
     val prev = counters(old)
     var cpu = 0f
     val lines =
@@ -59,13 +66,16 @@ internal fun deltaText(old: String, raw: String, seconds: Long): Pair<Float, Str
             val a = pair.first - last.first
             val b = pair.second - last.second
             if (a < 0 || b < 0) return@mapNotNull null
+            if (key.startsWith("Net ") && key != "Net lo:") {
+                network = NetworkRate((network?.received ?: 0L) + a / seconds, (network?.sent ?: 0L) + b / seconds)
+            }
             if (key.startsWith("cpu")) {
                 val n = cpuPercent(a, b)
                 if (key == "cpu") cpu = n
                 "$key  ${n.toInt()}%"
             } else "$key  ↓ ${(a/seconds).readableSize()}/s   ↑ ${(b/seconds).readableSize()}/s"
         }
-    return cpu to lines.joinToString("\n")
+    return HealthDelta(cpu, lines.joinToString("\n"), network)
 }
 
 internal fun monitorQuery(mode: String, target: String, filter: String): String =
@@ -133,10 +143,11 @@ private fun SelectedMonitor(
     var refreshing by remember(host, mode, target) { mutableStateOf(false) }
     var failed by remember(host, mode) { mutableStateOf(false) }
     var oneShot by remember(host, mode, target) { mutableStateOf(false) }
-    val samples = remember { mutableStateListOf<Float>() }
+    val samples = remember(host, h.endpoint) { mutableStateListOf<Float>() }
+    val traffic = remember(host, h.endpoint) { mutableStateListOf<NetworkRate>() }
     // Manual, paused refreshes also need the preceding counters for a meaningful CPU delta.
-    var previous by remember(mode) { mutableStateOf("") }
-    var time by remember(mode) { mutableLongStateOf(0L) }
+    var previous by remember(host, h.endpoint, mode) { mutableStateOf("") }
+    var time by remember(host, h.endpoint, mode) { mutableLongStateOf(0L) }
     var stamp by remember(host, mode, target) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -152,17 +163,22 @@ private fun SelectedMonitor(
         var connection: ConnectionChain? = null
         try {
             val chain =
-                device.ssh.connect(h.id, com.shelly.app.di.ServiceLocator.hostTrust::confirm)
+                device.ssh.connect(h.id, com.shelly.app.di.ServiceLocator.hostTrust::confirm, h.endpoint)
             connection = chain
+            var identify = true
             while (isActive) {
                 refreshing = true
                 val data = chain.execute(monitorQuery(mode, target, order))
+                if (identify) {
+                    device.detector.request(h, chain.session)
+                    identify = false
+                }
                 ensureActive()
                 val now = android.os.SystemClock.elapsedRealtime()
-                val (cpu, delta) =
+                val (cpu, delta, rate) =
                     if (mode == "Health")
-                        deltaText(previous, data.output, ((now - time) / 1000).coerceAtLeast(1))
-                    else 0f to ""
+                        healthDelta(previous, data.output, ((now - time) / 1000).coerceAtLeast(1))
+                    else HealthDelta(0f, "")
                 val sampled = mode == "Health" && data.exit == 0 && delta.startsWith("cpu  ")
                 if (sampled) {
                     samples.add(cpu)
@@ -175,6 +191,10 @@ private fun SelectedMonitor(
                             delta.ifEmpty { "Sampling CPU, network and disk…" }
                     else data.output
                 if (mode == "Health" && data.exit == 0) {
+                    if (rate != null) {
+                        traffic.add(rate)
+                        if (traffic.size > 60) traffic.removeAt(0)
+                    } else traffic.clear()
                     previous = data.output
                     time = now
                 }
@@ -208,7 +228,7 @@ private fun SelectedMonitor(
         mode = mode,
         target = target,
         reading =
-            MonitorReading(output, samples, stamp, warning, paused, refreshing, interval, order),
+            MonitorReading(output, samples, stamp, warning, paused, refreshing, interval, order, traffic),
         selectHost = select,
         changeMode = { section, item ->
             mode = section
@@ -226,7 +246,7 @@ private fun SelectedMonitor(
     )
     if (!defaults.readOnlyMonitor && action.isNotEmpty()) {
         val cmd = action
-        Ask("Run on ${h.label}?", h.endpoint + "\n" + cmd, { action = "" }) {
+        ShellyConfirmation("Run on ${h.label}?", h.endpoint + "\n" + cmd, { action = "" }) {
             waiting = true
             result = ""
             scope.launch {

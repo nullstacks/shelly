@@ -15,6 +15,7 @@ private class TransferCounter(private val progress: TransferProgress) {
 
     fun add(count: Int) {
         if (count <= 0) return
+        TransferWatchdog.progress()
         total += count
         if (total - reported >= ReportEveryBytes) report()
     }
@@ -26,7 +27,7 @@ private class TransferCounter(private val progress: TransferProgress) {
 }
 
 internal fun InputStream.counted(progress: TransferProgress): InputStream {
-    if (progress === TransferProgress.None) return this
+    if (progress === TransferProgress.None && !TransferWatchdog.active()) return this
     val counter = TransferCounter(progress)
     return object : FilterInputStream(this) {
         override fun read(): Int = super.read().also { if (it >= 0) counter.add(1) else counter.report() }
@@ -36,11 +37,17 @@ internal fun InputStream.counted(progress: TransferProgress): InputStream {
 }
 
 internal fun OutputStream.counted(progress: TransferProgress): OutputStream {
-    if (progress === TransferProgress.None) return this
+    if (progress === TransferProgress.None && !TransferWatchdog.active()) return this
     val counter = TransferCounter(progress)
     return object : FilterOutputStream(this) {
         override fun write(b: Int) { out.write(b); counter.add(1) }
         override fun write(b: ByteArray, off: Int, len: Int) { out.write(b, off, len); counter.add(len) }
-        override fun close() { counter.report(); super.close() }
+        override fun close() {
+            try {
+                counter.report()
+            } finally {
+                super.close()
+            }
+        }
     }
 }

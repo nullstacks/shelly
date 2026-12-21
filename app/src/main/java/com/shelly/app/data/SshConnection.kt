@@ -46,6 +46,7 @@ internal class SshConnection(
     private val strictHostKeys: () -> Boolean,
 ) {
     suspend fun connect(id: String, confirm: ConfirmHost, expectedEndpoint: String? = null): ConnectionChain {
+        val connecting = currentCoroutineContext()[kotlinx.coroutines.Job]
         val snapshot = hosts().associateBy { it.id }
         if (expectedEndpoint != null) {
             check(snapshot[id]?.endpoint == expectedEndpoint) { "The saved connection changed. Reopen the terminal." }
@@ -77,7 +78,15 @@ internal class SshConnection(
                             val session = client.getSession(host.username, route.first, route.second)
                             connection.sessions.add(session)
                             connection.clients.add(client)
-                            configure(session, client, host, pin.endpoint)
+                            val threads = session.threadFactory
+                            session.setThreadFactory { runnable ->
+                                threads.newThread {
+                                    try { runnable.run() } finally {
+                                        if (!session.isConnected) connection.disconnected.complete(Unit)
+                                    }
+                                }
+                            }
+                            configure(session, client, host, pin.endpoint, connecting)
                             session.connect(15_000)
                         }
                         break
@@ -104,12 +113,12 @@ internal class SshConnection(
             }
             return connection
         } catch (error: Throwable) {
-            connection.close()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { connection.close() }
             throw error
         }
     }
 
-    private fun configure(session: Session, client: JSch, host: Host, endpoint: String) {
+    private fun configure(session: Session, client: JSch, host: Host, endpoint: String, connecting: kotlinx.coroutines.Job?) {
         session.setHostKeyAlias(endpoint)
         session.setConfig("StrictHostKeyChecking", "yes")
         session.setConfig("enable_server_sig_algs", "yes")
@@ -123,7 +132,7 @@ internal class SshConnection(
             else session.setProxy(com.jcraft.jsch.ProxySOCKS5(uri.host,uri.port))
         }
         val interactive=store.note("auth."+host.id)
-        if(interactive.isNotEmpty())session.userInfo=Interactive(host.endpoint)
+        if(interactive.isNotEmpty())session.userInfo=Interactive(host.endpoint, connecting)
         if(interactive=="Interactive"){
             session.setConfig("PreferredAuthentications","keyboard-interactive")
             return
@@ -175,6 +184,7 @@ internal class SshConnection(
 }
 
 internal class ConnectionChain : Closeable {
+    val disconnected = kotlinx.coroutines.CompletableDeferred<Unit>()
     val sessions = mutableListOf<Session>()
     val clients = mutableListOf<JSch>()
     val session get() = sessions.last()
@@ -185,6 +195,7 @@ internal class ConnectionChain : Closeable {
     }
 
     override fun close() {
+        disconnected.complete(Unit)
         while (sessions.isNotEmpty()) removeLast()
     }
 }
@@ -198,15 +209,16 @@ class SshTerminal internal constructor(
 ) : TerminalTransport {
     private val closed = AtomicBoolean()
 
-    internal suspend fun <T> withSftp(block: com.jcraft.jsch.ChannelSftp.() -> T): T = runInterruptible(Dispatchers.IO) {
-        check(!closed.get()) { "The terminal has disconnected." }
-        val session = connection.session
-        val sftp = session.openChannel("sftp") as com.jcraft.jsch.ChannelSftp
-        try {
-            sftp.connect(15_000)
-            sftp.block()
-        } finally {
-            sftp.disconnect()
+    internal suspend fun <T> withSftp(block: com.jcraft.jsch.ChannelSftp.() -> T): T {
+        val channel = java.util.concurrent.atomic.AtomicReference<com.jcraft.jsch.ChannelSftp>()
+        return TransferWatchdog.watch(abort = { channel.get()?.disconnect() }) {
+            check(!closed.get()) { "The terminal has disconnected." }
+            val sftp = connection.session.openChannel("sftp") as com.jcraft.jsch.ChannelSftp
+            channel.set(sftp)
+            try {
+                sftp.connect(15_000)
+                sftp.block()
+            } finally { sftp.disconnect() }
         }
     }
 

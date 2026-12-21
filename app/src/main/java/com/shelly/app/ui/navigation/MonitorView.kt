@@ -1,6 +1,7 @@
 package com.shelly.app.ui.navigation
 
-import com.shelly.app.ui.components.PixelLoader
+import com.shelly.app.ui.design.*
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
@@ -41,6 +42,7 @@ internal data class MonitorReading(
     val refreshing: Boolean = false,
     val interval: Int = 5,
     val order: String = "CPU",
+    val traffic: List<NetworkRate> = emptyList(),
 )
 
 private val sections =
@@ -49,8 +51,8 @@ private val sections =
         "Processes" to ShellIcons.Activity,
         "Services" to ShellIcons.Layers,
         "Journal" to ShellIcons.Logs,
-        "Docker" to ShellIcons.Container,
-        "Podman" to ShellIcons.Box,
+        "Docker" to com.shelly.app.ui.components.BrandIcons.docker,
+        "Podman" to com.shelly.app.ui.components.BrandIcons.podman,
     )
 
 @Composable
@@ -87,157 +89,169 @@ internal fun MonitorView(
                 lines.mapNotNull { parseMonitorRow(mode, it) }.take(100)
             else emptyList()
         }
+    val rowKeys = remember(mode, rows) {
+        val counts = mutableMapOf<String, Int>()
+        rows.map { row ->
+            val occurrence = counts.getOrDefault(row.id, 0)
+            counts[row.id] = occurrence + 1
+            "$mode:$occurrence:${row.id}"
+        }
+    }
     val list = rememberLazyListState()
     LaunchedEffect(host?.id, mode, target) { list.scrollToItem(0) }
     BackHandler(target.isNotBlank()) { changeMode(source, "") }
     val inset = LocalDockInset.current
     ConstrainedContent(Modifier.statusBarsPadding().imePadding()) {
-        LazyColumn(
-            state = list,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding =
-                PaddingValues(start = PageGutter, end = PageGutter, bottom = inset + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item { WorkspaceTitle("Monitor", mark = true, horizontalPadding = 0.dp) }
-            item { HostSelector(hosts, host, selectHost) }
-            item { SectionPicker(source) { changeMode(it, "") } }
-            if (target.isNotBlank())
-                item {
-                    Surface(
-                        { changeMode(source, "") },
-                        shape = ControlShape,
-                        color = ShellColors.AccentSurface,
-                    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val stack = maxWidth - PageGutter * 2 - 32.dp < 286.dp * LocalDensity.current.fontScale
+            LazyColumn(
+                state = list,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding =
+                    PaddingValues(start = PageGutter, end = PageGutter, bottom = inset + 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item { WorkspaceTitle("Monitor", mark = true, horizontalPadding = 0.dp) }
+                item { HostSelector(hosts, host, select = selectHost) }
+                item { SectionPicker(source) { changeMode(it, "") } }
+                if (target.isNotBlank())
+                    item {
+                        Surface(
+                            { changeMode(source, "") },
+                            shape = ControlShape,
+                            color = ShellColors.AccentSurface,
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ShellIcon(ShellIcons.Logs, null, Modifier.size(20.dp), ShellColors.Accent)
+                                Text(
+                                    target,
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                ShellIcon(ShellIcons.Close, "Back to $source", tint = ShellColors.Accent)
+                            }
+                        }
+                    }
+                item { RefreshControls(reading, togglePause, changeInterval, refresh) }
+                if (reading.warning.isNotEmpty())
+                    item {
+                        SurfaceCard {
+                            StatusBanner(reading.warning, true)
+                            ShellyTextButton(refresh, Modifier.padding(horizontal = 8.dp)) { Text("Retry") }
+                        }
+                    }
+                if (waiting) item { ShellyProgress(Modifier.fillMaxWidth()) }
+                if (result.isNotEmpty()) item { StatusBanner(result, failed, successPose = Pose.Health) }
+                if (mode != "Health")
+                    item {
                         Row(
-                            Modifier.fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            ShellIcon(ShellIcons.Logs, null, Modifier.size(20.dp), ShellColors.Accent)
-                            Text(
-                                target,
-                                Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            ShellIcon(ShellIcons.Close, "Back to $source", tint = ShellColors.Accent)
-                        }
-                    }
-                }
-            item { RefreshControls(reading, togglePause, changeInterval, refresh) }
-            if (reading.warning.isNotEmpty())
-                item {
-                    SurfaceCard {
-                        StatusBanner(reading.warning, true)
-                        TextButton(refresh, Modifier.padding(horizontal = 8.dp)) { Text("Retry") }
-                    }
-                }
-            if (waiting) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            if (result.isNotEmpty()) item { StatusBanner(result, failed, successPose = Pose.Health) }
-            if (mode != "Health")
-                item {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SearchField(
-                            filter,
-                            { filter = it },
-                            if (
-                                mode == "Processes" &&
-                                    (androidx.compose.ui.platform.LocalConfiguration.current
-                                        .screenWidthDp < 380 ||
-                                        LocalDensity.current.fontScale > 1.15f)
-                            )
-                                "Filter"
-                            else "Filter $mode",
-                            Modifier.weight(1f),
-                            compact = true,
-                        )
-                        if (mode == "Processes")
-                            ChoiceMenu(
-                                reading.order,
-                                listOf("CPU", "Memory"),
-                                ShellIcons.Sort,
-                                "Sort processes",
-                                changeOrder,
-                            )
-                    }
-                }
-            if (mode == "Health" && reading.output.isNotBlank()) {
-                item { Overview(reading.output, reading.samples) }
-            }
-            if (reading.output.isBlank() && reading.stamp.isEmpty() && reading.warning.isEmpty())
-                item {
-                    if (reading.paused && !reading.refreshing)
-                        WorkspaceEmpty(
-                            Pose.Paused,
-                            "Monitoring paused",
-                            "Tap refresh for one reading or resume live updates.",
-                        )
-                    else
-                        SurfaceCard {
-                            Row(
-                                Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                PixelLoader(Modifier.size(20.dp))
-                                Text(
-                                    "Fetching ${mode.lowercase()}…",
-                                    style = MaterialTheme.typography.bodyMedium,
+                            ShellySearchBar(
+                                filter,
+                                { filter = it },
+                                if (
+                                    mode == "Processes" &&
+                                        (androidx.compose.ui.platform.LocalConfiguration.current
+                                            .screenWidthDp < 380 ||
+                                            LocalDensity.current.fontScale > 1.15f)
                                 )
-                            }
-                        }
-                }
-            if (
-                reading.output.isNotBlank() &&
-                    (review != null || (isList && reading.warning.isEmpty()))
-            )
-                item {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        if (isList && reading.warning.isEmpty())
-                            Text(
-                                "${rows.size} shown",
+                                    "Filter"
+                                else "Filter $mode",
                                 Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = ShellColors.TextLo,
+                                compact = true,
                             )
-                        if (review != null && shown.isNotBlank())
-                            FilledTonalButton(
-                                { review(shown) },
-                                if (isList) Modifier else Modifier.fillMaxWidth(),
-                            ) {
-                                ShellIcon(ShellIcons.AutoAwesome, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Review with AI")
+                            if (mode == "Processes")
+                                ChoiceMenu(
+                                    reading.order,
+                                    listOf("CPU", "Memory"),
+                                    ShellIcons.Sort,
+                                    "Sort processes",
+                                    changeOrder,
+                                )
+                        }
+                    }
+                if (mode == "Health" && reading.output.isNotBlank()) {
+                    item { Overview(reading.output, reading.samples) }
+                    if (reading.traffic.isNotEmpty()) item { TrafficChart(reading.traffic) }
+                }
+                if (reading.output.isBlank() && reading.stamp.isEmpty() && reading.warning.isEmpty())
+                    item {
+                        if (reading.paused && !reading.refreshing)
+                            WorkspaceEmpty(
+                                Pose.Paused,
+                                "Monitoring paused",
+                                "Tap refresh for one reading or resume live updates.",
+                            )
+                        else
+                            SurfaceCard {
+                                Row(
+                                    Modifier.padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    com.shelly.app.ui.design.ShellyProgress(Modifier.size(20.dp))
+                                    Text(
+                                        "Fetching ${mode.lowercase()}…",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
                             }
                     }
-                }
-            if (isList && reading.warning.isEmpty()) {
-                itemsIndexed(rows, key = { index, row -> "$mode-$index-${row.id}" }) { _, row ->
-                    MonitorCard(row, waiting, request) {
-                        changeMode(if (mode == "Services") "Journal" else "$mode logs", row.id)
+                if (
+                    reading.output.isNotBlank() &&
+                        (review != null || (isList && reading.warning.isEmpty()))
+                )
+                    item {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            if (isList && reading.warning.isEmpty())
+                                Text(
+                                    "${rows.size} shown",
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = ShellColors.TextLo,
+                                )
+                            if (review != null && shown.isNotBlank())
+                                ShellySecondaryButton(
+                                    { review(shown) },
+                                    if (isList) Modifier else Modifier.fillMaxWidth(),
+                                ) {
+                                    ShellIcon(ShellIcons.compact(ShellIcons.AutoAwesome), null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Review with AI")
+                                }
+                        }
+                    }
+                if (isList && reading.warning.isEmpty()) {
+                    itemsIndexed(rows, key = { index, _ -> rowKeys[index] }, contentType = { _, _ -> mode }) { _, row ->
+                        MonitorCard(row, waiting, request, stack) {
+                            changeMode(if (mode == "Services") "Journal" else "$mode logs", row.id)
+                        }
                     }
                 }
+                if (
+                    reading.stamp.isNotEmpty() &&
+                        reading.warning.isEmpty() &&
+                        (if (isList) rows.isEmpty() else shown.isBlank())
+                )
+                    item {
+                        WorkspaceEmpty(
+                            ShellIcons.SearchOff,
+                            if (filter.isBlank()) "No entries" else "No matching entries",
+                            if (filter.isBlank()) "The host returned no entries for this view."
+                            else "Try a different filter.",
+                        )
+                    }
+                if ((!isList || reading.warning.isNotEmpty()) && shown.isNotBlank())
+                    item { Readings(mode, target, shown) }
             }
-            if (
-                reading.stamp.isNotEmpty() &&
-                    reading.warning.isEmpty() &&
-                    (if (isList) rows.isEmpty() else shown.isBlank())
-            )
-                item {
-                    WorkspaceEmpty(
-                        ShellIcons.SearchOff,
-                        if (filter.isBlank()) "No entries" else "No matching entries",
-                        if (filter.isBlank()) "The host returned no entries for this view."
-                        else "Try a different filter.",
-                    )
-                }
-            if ((!isList || reading.warning.isNotEmpty()) && shown.isNotBlank())
-                item { Readings(mode, target, shown) }
         }
     }
 }
@@ -267,7 +281,7 @@ private fun SectionPicker(active: String, choose: (String) -> Unit) {
                         val tint = if (selected) ShellColors.Accent else ShellColors.TextLo
                         val fill by
                             animateColorAsState(
-                                if (selected) ShellColors.AccentSurface else Color.Transparent,
+                                if (selected) ShellColors.Raised else Color.Transparent,
                                 label = "Monitor tab",
                             )
                         Box(
@@ -285,7 +299,7 @@ private fun SectionPicker(active: String, choose: (String) -> Unit) {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
-                                    ShellIcon(icon, null, Modifier.size(17.dp), tint)
+                                    ShellIcon(ShellIcons.compact(icon), null, Modifier.size(17.dp), tint)
                                     Text(
                                         name,
                                         style = MaterialTheme.typography.labelMedium,
@@ -297,7 +311,7 @@ private fun SectionPicker(active: String, choose: (String) -> Unit) {
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    ShellIcon(icon, null, Modifier.size(18.dp), tint)
+                                    ShellIcon(ShellIcons.compact(icon), null, Modifier.size(18.dp), tint)
                                     Text(
                                         name,
                                         style = MaterialTheme.typography.labelMedium,
@@ -355,60 +369,15 @@ private fun RefreshControls(
         ) {
             interval(it.removeSuffix("s").toInt())
         }
-        FilledTonalIconButton(pause) {
+        ShellyFilledIconButton(pause) {
             ShellIcon(
                 if (reading.paused) ShellIcons.PlayArrow else ShellIcons.Pause,
                 if (reading.paused) "Resume" else "Pause",
                 Modifier.size(18.dp),
             )
         }
-        FilledIconButton(refresh, enabled = !reading.refreshing) {
-            ShellIcon(ShellIcons.Refresh, "Refresh", Modifier.size(18.dp))
-        }
-    }
-}
-
-@Composable
-internal fun ChoiceMenu(
-    choice: String,
-    options: List<String>,
-    icon: ImageVector,
-    label: String,
-    select: (String) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        Surface(
-            { expanded = true },
-            shape = CircleShape,
-            color = ShellColors.Surface,
-            border = BorderStroke(1.dp, CardBorder),
-        ) {
-            Row(
-                Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ShellIcon(icon, label, Modifier.size(18.dp), ShellColors.Accent)
-                Text(choice, style = MaterialTheme.typography.labelLarge)
-                ShellIcon(ShellIcons.ExpandMore, null, Modifier.size(16.dp))
-            }
-        }
-        ShellMenu(expanded, { expanded = false }) {
-            Text(
-                label,
-                Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = ShellColors.TextLo,
-            )
-            for (option in options) ShellMenuItem(
-                { Text(option) },
-                {
-                    expanded = false
-                    select(option)
-                },
-                trailingIcon = { if (option == choice) ShellIcon(ShellIcons.Check, "Selected") },
-            )
+        ShellyFilledIconButton(refresh, enabled = !reading.refreshing) {
+            ShellIcon(ShellIcons.compact(ShellIcons.Refresh), "Refresh", Modifier.size(18.dp))
         }
     }
 }

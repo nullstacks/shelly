@@ -1,5 +1,7 @@
 package com.shelly.app.ui.hosts
 
+import com.shelly.app.ui.design.*
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -46,6 +48,13 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
     var error by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    val chipCounts = remember(all) { HostFilter.entries.associateWith { option -> all.count(option.matches) } }
+    val sortedGroups = remember(groups, recentFirst) {
+        groups.mapValues { (_, hosts) ->
+            val order = if (recentFirst) compareByDescending(Host::lastConnectedAt) else compareBy<Host, String>(String.CASE_INSENSITIVE_ORDER) { it.label }
+            hosts.sortedWith(compareByDescending<Host> { it.favorite }.then(order))
+        }
+    }
     // A single default group is just noise; only label groups when there is something to tell apart.
     val showGroupHeaders = groups.size > 1 || groups.keys.firstOrNull() != DefaultGroup
 
@@ -62,18 +71,18 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
         compact = true,
         navigationIcon = { WorkspaceBack { if (search) closeSearch() else onBack() } },
         titleContent = if (search) {
-            { SearchField(query, vm::setQuery, "Name, group or tag", Modifier.focusRequester(requestFocus), compact = true) }
+            { ShellySearchBar(query, vm::setQuery, "Name, group or tag", Modifier.focusRequester(requestFocus), compact = true) }
         } else null,
         actions = {
-            if (!search && all.isNotEmpty()) IconButton({ search = true }) {
+            if (!search && all.isNotEmpty()) ShellyIconButton({ search = true }) {
                 ShellIcon(ShellIcons.Search, "Search hosts")
             }
             Box {
-                IconButton({ sortMenu = true }) { ShellIcon(ShellIcons.Sort, "Sort hosts") { ClassicIcons.menuSort } }
-                ShellMenu(sortMenu, { sortMenu = false }) {
-                    ShellMenuItem({ Text("Name") }, { recentFirst = false; sortMenu = false },
+                ShellyIconButton({ sortMenu = true }) { ShellIcon(ShellIcons.Sort, "Sort hosts") }
+                ShellyMenu(sortMenu, { sortMenu = false }) {
+                    ShellyMenuItem({ Text("Name") }, { recentFirst = false; sortMenu = false },
                         trailingIcon = { if (!recentFirst) ShellIcon(ShellIcons.Check, "Selected") })
-                    ShellMenuItem({ Text("Last connected") }, { recentFirst = true; sortMenu = false },
+                    ShellyMenuItem({ Text("Last connected") }, { recentFirst = true; sortMenu = false },
                         trailingIcon = { if (recentFirst) ShellIcon(ShellIcons.Check, "Selected") })
                 }
             }
@@ -102,13 +111,13 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         HostFilter.entries.forEach { option ->
-                            FilterChip(filter == option, { vm.filter.value = option },
-                                { Text("${option.label}  ${all.count(option.matches)}") },
+                            ShellyFilter(filter == option, { vm.filter.value = option },
+                                { Text("${option.label}  ${chipCounts[option] ?: 0}") },
                                 shape = androidx.compose.foundation.shape.CircleShape)
                         }
                     }
                 }
-                groups.forEach { (group, hosts) ->
+                sortedGroups.forEach { (group, hosts) ->
                     if (showGroupHeaders) {
                         stickyHeader {
                             Row(
@@ -126,9 +135,7 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
                     } else {
                         item { Spacer(Modifier.height(8.dp)) }
                     }
-                    val order = if (recentFirst) compareByDescending(Host::lastConnectedAt) else compareBy<Host> { it.label.lowercase() }
-                    val sorted = hosts.sortedWith(compareByDescending<Host> { it.favorite }.then(order))
-                    items(sorted, key = { it.id }) { host ->
+                    items(hosts, key = { it.id }, contentType = { "host" }) { host ->
                         HostCard(
                             host, { onConnect(host.id) }, { onEdit(host.id) }, onDelete = { deleteHost = host },
                             onHistory = { onHistory(host.id) }, onFiles = { onFiles(host.id) },
@@ -147,7 +154,7 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
                 if (groups.isEmpty() && (query.isNotBlank() || filter != HostFilter.All)) {
                     item {
                         EmptyState(ShellIcons.SearchOff, "No matching hosts", "Try a different search or filter.") {
-                            TextButton({ closeSearch(); vm.filter.value = HostFilter.All }) { Text("Show all hosts") }
+                            ShellyTextButton({ closeSearch(); vm.filter.value = HostFilter.All }) { Text("Show all hosts") }
                         }
                     }
                 }
@@ -156,20 +163,20 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
     }
 
     deleteHost?.let { host ->
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Destructive,
             onDismissRequest = { deleteHost = null },
             title = { Text("Delete ${host.label}?") },
             text = { Text("This removes the saved host from Shelly.") },
-            confirmButton = { TextButton({
+            confirmButton = { ShellyTextButton({
                 deleteHost = null
                 runCatching { vm.delete(host.id) }.onFailure { error = it.message ?: "Could not delete the host." }
             }) { Text("Delete", color = ShellColors.Danger) } },
-            dismissButton = { TextButton({ deleteHost = null }) { Text("Cancel") } },
+            dismissButton = { ShellyTextButton({ deleteHost = null }) { Text("Cancel") } },
         )
     }
     error?.let { message ->
-        AlertDialog(onDismissRequest = { error = null }, title = { Text("Something went wrong") },
-            text = { Text(message) }, confirmButton = { TextButton({ error = null }) { Text("OK") } })
+        ShellyAlert(onDismissRequest = { error = null }, title = { Text("Something went wrong") },
+            text = { Text(message) }, confirmButton = { ShellyTextButton({ error = null }) { Text("OK") } })
     }
 }
 
@@ -193,33 +200,33 @@ private fun HostCard(
             Modifier.padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OsAvatar(host.os, online = host.online)
+            OsAvatar(host.displayOs, online = host.online)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(host.label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (host.favorite) ShellIcon(ShellIcons.PushPin, "Pinned", Modifier.size(15.dp), tint = ShellColors.Amber)
+                    if (host.favorite) ShellIcon(ShellIcons.compact(ShellIcons.PushPin), "Pinned", Modifier.size(15.dp), tint = ShellColors.Amber)
                 }
                 Text(host.endpoint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono), color = ShellColors.TextLo,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 HostMeta(host)
             }
             Box {
-                IconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
-                ShellMenu(menu, { menu = false }) {
-                    ShellMenuItem({ Text("Connect") }, { menu = false; onConnect() }, leadingIcon = { ShellIcon(ShellIcons.Terminal, null) })
-                    ShellMenuItem({ Text("Browse files") }, { menu = false; onFiles() },
+                ShellyIconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
+                ShellyMenu(menu, { menu = false }) {
+                    ShellyMenuItem({ Text("Connect") }, { menu = false; onConnect() }, leadingIcon = { ShellIcon(ShellIcons.Terminal, null) })
+                    ShellyMenuItem({ Text("Browse files") }, { menu = false; onFiles() },
                         leadingIcon = { ShellIcon(ShellIcons.FolderOpen, null) })
-                    ShellMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onFavorite() },
+                    ShellyMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onFavorite() },
                         leadingIcon = { ShellIcon(if (host.favorite) ShellIcons.Unpin else ShellIcons.PushPin, null,
                             tint = if (host.favorite) ShellColors.Amber else LocalContentColor.current) })
-                    ShellMenuItem({ Text("Command history") }, { menu = false; onHistory() },
+                    ShellyMenuItem({ Text("Command history") }, { menu = false; onHistory() },
                         leadingIcon = { ShellIcon(ShellIcons.History, null) })
                     HorizontalDivider(color = CardBorder)
-                    ShellMenuItem({ Text("Edit") }, { menu = false; onEdit() }, leadingIcon = { ShellIcon(ShellIcons.Edit, null) })
-                    ShellMenuItem({ Text("Duplicate") }, { menu = false; onDuplicate() }, leadingIcon = { ShellIcon(ShellIcons.ContentCopy, null) })
-                    ShellMenuItem({ Text("Delete", color = ShellColors.Danger) }, { menu = false; onDelete() },
+                    ShellyMenuItem({ Text("Edit") }, { menu = false; onEdit() }, leadingIcon = { ShellIcon(ShellIcons.Edit, null) })
+                    ShellyMenuItem({ Text("Duplicate") }, { menu = false; onDuplicate() }, leadingIcon = { ShellIcon(ShellIcons.ContentCopy, null) })
+                    ShellyMenuItem({ Text("Delete", color = ShellColors.Danger) }, { menu = false; onDelete() },
                         leadingIcon = { ShellIcon(ShellIcons.Delete, null, tint = ShellColors.Danger) })
                 }
             }

@@ -16,50 +16,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shelly.app.data.Host
+import com.shelly.app.data.readableSize
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
-
-@Composable
-internal fun HostSelector(hosts: List<Host>, active: Host?, select: (Host) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    if (hosts.isEmpty()) return
-    Surface(
-        { open = true },
-        Modifier.fillMaxWidth(),
-        shape = CardShape,
-        color = ShellColors.Surface,
-        border = BorderStroke(1.dp, CardBorder),
-    ) {
-        Row(
-            Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            IconTile(ShellIcons.Dns, ShellColors.Sky)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    active?.label ?: "Select a host",
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    active?.endpoint ?: "Choose a saved connection",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
-                    color = ShellColors.TextLo,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ShellIcon(ShellIcons.ExpandMore, "Change host", tint = ShellColors.TextLo)
-        }
-    }
-    if (open)
-        HostPicker(hosts, active?.id, { open = false }) {
-            open = false
-            select(it)
-        }
-}
 
 /** Compiled once; monitor output is split on every refresh. */
 internal val Whitespace = Regex("\\s+")
@@ -129,7 +88,7 @@ internal fun Overview(output: String, samples: List<Float>) {
                         style = MaterialTheme.typography.bodySmall,
                     )
                 } else {
-                    CpuChart(samples)
+                    HistoryChart(samples, ShellColors.Accent)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         val readings = samples.takeLast(60)
                         Text(
@@ -160,7 +119,7 @@ private fun ResourceGauge(metric: Usage, modifier: Modifier = Modifier) {
     val tint =
         when {
             metric.percent >= 90 -> ShellColors.Amber
-            memory -> ShellColors.Sky
+            memory -> ShellColors.Lilac
             else -> ShellColors.Online
         }
     val track = ShellColors.Raised
@@ -178,9 +137,9 @@ private fun ResourceGauge(metric: Usage, modifier: Modifier = Modifier) {
             ) {
                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.fillMaxSize().padding(3.dp)) {
-                        val stroke = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
-                        drawArc(track, 130f, 280f, false, style = stroke)
-                        drawArc(tint, 130f, 280f * progress, false, style = stroke)
+                        val stroke = Stroke(5.dp.toPx(), cap = StrokeCap.Round)
+                        drawArc(track, -90f, 360f, false, style = stroke)
+                        drawArc(tint, -90f, 360f * progress, false, style = stroke)
                     }
                     ShellIcon(
                         if (memory) ShellIcons.Ram else ShellIcons.Storage,
@@ -208,10 +167,25 @@ private fun ResourceGauge(metric: Usage, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CpuChart(samples: List<Float>) {
+internal fun TrafficChart(samples: List<NetworkRate>) {
+    val current = samples.lastOrNull() ?: return
+    val peak = samples.maxOf { maxOf(it.received, it.sent) }.coerceAtLeast(1L)
+    SurfaceCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Network", style = MaterialTheme.typography.titleMedium)
+            Text("All interfaces except loopback", style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+            Text("Received  ${current.received.readableSize()}/s", color = ShellColors.Sky)
+            HistoryChart(samples.map { it.received * 100f / peak }, ShellColors.Sky, compact = true)
+            Text("Sent  ${current.sent.readableSize()}/s", color = ShellColors.Lilac)
+            HistoryChart(samples.map { it.sent * 100f / peak }, ShellColors.Lilac, compact = true)
+        }
+    }
+}
+
+@Composable
+private fun HistoryChart(samples: List<Float>, color: androidx.compose.ui.graphics.Color, compact: Boolean = false) {
     val grid = ShellColors.Outline
-    val color = ShellColors.Accent
-    Canvas(Modifier.fillMaxWidth().height(76.dp).padding(vertical = 4.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(if (compact) 56.dp else 96.dp).padding(vertical = 4.dp)) {
         for (i in 0..4) {
             val y = size.height * i / 4
             drawLine(grid.copy(alpha = .6f), Offset(0f, y), Offset(size.width, y))
@@ -234,7 +208,7 @@ private fun CpuChart(samples: List<Float>) {
                 lineTo(start, size.height)
                 close()
             }
-        drawPath(area, Brush.verticalGradient(listOf(color.copy(.35f), color.copy(.02f))))
+        drawPath(area, Brush.verticalGradient(listOf(color.copy(.25f), color.copy(.02f))))
         drawPath(
             line,
             color,

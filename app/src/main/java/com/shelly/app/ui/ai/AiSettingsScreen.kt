@@ -1,5 +1,7 @@
 package com.shelly.app.ui.ai
 
+import com.shelly.app.ui.design.*
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
@@ -77,7 +79,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
     ScreenScaffold(
         "AI Assistant", compact = true, navigationIcon = { WorkspaceBack(::back) },
         actions = {
-            if (saved.enabled) TextButton({
+            if (saved.enabled) ShellyTextButton({
                 try {
                     vm.save(draft, key)
                     key = null
@@ -92,7 +94,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                 .padding(horizontal = PageGutter).padding(top = 16.dp, bottom = LocalDockInset.current + 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ListGroup {
+            ShellySection {
                 SwitchRow("Enable AI Assistant",
                     if (saved.enabled) "Available in Library and terminal tabs" else "Off. Nothing is sent anywhere.",
                     saved.enabled, {
@@ -107,7 +109,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
             }
             if (!saved.enabled) {
                 Intro()
-                if (vm.hasKey) OutlinedButton({
+                if (vm.hasKey) ShellySecondaryButton({
                     try { vm.save(saved, "") } catch (e: AiError) { failure = e.message }
                 }, Modifier.fillMaxWidth()) { Text("Remove saved key") }
                 return@Column
@@ -133,15 +135,24 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AiPresets.forEach { p ->
-                    FilterChip(preset == p.name, {
+                    ShellyFilter(preset == p.name, {
                         if (!busy && preset != p.name) {
                             key = null
                             draft = draft.copy(endpoint = p.url, model = "")
                             notice = null
                         }
-                    }, { Text(p.name) }, shape = CircleShape)
+                    }, { Text(p.name) }, leadingIcon = {
+                        val icon = when (p.name) {
+                            "OpenAI" -> BrandIcons.openai
+                            "Anthropic" -> BrandIcons.anthropic
+                            "Ollama" -> BrandIcons.ollama
+                            "OpenRouter" -> ShellIcons.Route
+                            else -> ShellIcons.Bolt
+                        }
+                        ShellIcon(ShellIcons.compact(icon), null, Modifier.size(18.dp))
+                    }, shape = CircleShape)
                 }
-                FilterChip(preset == "Custom", {
+                ShellyFilter(preset == "Custom", {
                     if (!busy && preset != "Custom") {
                         key = null
                         draft = draft.copy(endpoint = "https://", model = "")
@@ -166,7 +177,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
                         visualTransformation = PasswordVisualTransformation(),
                         trailingIcon = {
-                            if (storedKey || !key.isNullOrEmpty()) IconButton({ key = ""; notice = null }, enabled = !busy) {
+                            if (storedKey || !key.isNullOrEmpty()) ShellyIconButton({ key = ""; notice = null }, enabled = !busy) {
                                 ShellIcon(ShellIcons.DeleteOutline, "Remove API key")
                             }
                         },
@@ -177,20 +188,20 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii))
                     if (busy) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            LinearProgressIndicator(Modifier.weight(1f))
-                            TextButton(::stop) { Text("Cancel") }
+                            ShellyProgress(Modifier.weight(1f))
+                            ShellyTextButton(::stop) { Text("Cancel") }
                         }
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton({ probe(false) }, Modifier.weight(1f), enabled = address != null,
+                            ShellySecondaryButton({ probe(false) }, Modifier.weight(1f), enabled = address != null,
                                 contentPadding = PaddingValues(horizontal = 12.dp)) {
-                                ShellIcon(ShellIcons.Search, null, Modifier.size(18.dp))
+                                ShellIcon(ShellIcons.compact(ShellIcons.Search), null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Fetch models", maxLines = 1)
                             }
-                            OutlinedButton({ probe(true) }, Modifier.weight(1f), enabled = valid,
+                            ShellySecondaryButton({ probe(true) }, Modifier.weight(1f), enabled = valid,
                                 contentPadding = PaddingValues(horizontal = 12.dp)) {
-                                ShellIcon(ShellIcons.Bolt, null, Modifier.size(18.dp))
+                                ShellIcon(ShellIcons.compact(ShellIcons.Bolt), null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Test connection", maxLines = 1)
                             }
@@ -200,7 +211,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                 }
             }
 
-            ListGroup(title = "Chat") {
+            ShellySection(title = "Chat") {
                 SwitchRow("Stream responses", "Show replies as they're written", draft.stream,
                     { draft = draft.copy(stream = it); notice = null }, enabled = !busy, icon = ShellIcons.Bolt)
                 GroupDivider()
@@ -210,13 +221,13 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                 SwitchRow("Attach visible output", "Opening the assistant in a terminal attaches the current screen. You can review or remove it before sending.",
                     draft.autoAttach, { draft = draft.copy(autoAttach = it) }, enabled = !busy, icon = ShellIcons.AttachFile)
             }
-            OutlinedTextField(
+            ShellyField(
                 draft.instructions, { draft = draft.copy(instructions = it.take(4000)) },
                 Modifier.fillMaxWidth(), label = { Text("Custom instructions") }, minLines = 3,
                 placeholder = { Text("For example: prefer POSIX shell and explain flags.") }, shape = ControlShape,
             )
 
-            ListGroup(title = "Advanced") {
+            ShellySection(title = "Advanced") {
                 val count = remember(sheet) { runCatching { providers(storage).size }.getOrDefault(0) }
                 GroupRow("Saved providers", if (count == 0) "Switch models in one tap" else "$count saved",
                     ShellIcons.Layers, tint = ShellColors.Sky) { sheet = "providers" }
@@ -228,11 +239,11 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                     tint = ShellColors.Lilac) { sheet = "memory" }
             }
             Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShellIcon(ShellIcons.Lock, null, Modifier.size(16.dp), tint = ShellColors.TextLo)
+                ShellIcon(ShellIcons.compact(ShellIcons.Lock), null, Modifier.size(16.dp), tint = ShellColors.TextLo)
                 Text("Chats live in memory only. Tap Context in a chat to see exactly what will be sent.",
                     style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
             }
-            OutlinedButton({ clear = true }, Modifier.fillMaxWidth()) {
+            ShellySecondaryButton({ clear = true }, Modifier.fillMaxWidth()) {
                 Text("Clear conversations", color = ShellColors.Danger)
             }
         }
@@ -243,7 +254,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
         "memory" -> MemorySheet(vm) { sheet = null }
     }
     fetched?.let { models ->
-        ModalBottomSheet(onDismissRequest = { fetched = null }, sheetState = rememberModalBottomSheetState(true),
+        ShellySheet(onDismissRequest = { fetched = null }, sheetState = rememberModalBottomSheetState(true),
             containerColor = ShellColors.Surface) {
             var query by remember { mutableStateOf("") }
             Column(Modifier.fillMaxWidth().fillMaxHeight(.8f).imePadding().padding(horizontal = PageGutter)) {
@@ -251,14 +262,14 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                 Text("${models.size} available  ·  ${address?.host.orEmpty()}", color = ShellColors.TextLo,
                     style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(14.dp))
-                SearchField(query, { query = it }, "Search models")
+                ShellySearchBar(query, { query = it }, "Search models")
                 val matches = models.filter { it.contains(query.trim(), true) }
                 LazyColumn {
                     if (matches.isEmpty()) item {
                         Text("No matching models", Modifier.padding(16.dp), color = ShellColors.TextLo)
                     }
                     items(matches, key = { it }) { model ->
-                        ShellMenuItem(
+                        ShellyMenuItem(
                             text = { Text(model, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                             onClick = { draft = draft.copy(model = model); fetched = null; notice = null },
                             trailingIcon = { if (model == draft.model) ShellIcon(ShellIcons.Check, "Selected") },
@@ -269,21 +280,21 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
         }
     }
     failure?.let {
-        AlertDialog(onDismissRequest = { failure = null }, title = { Text("AI Assistant") },
-            text = { Text(it) }, confirmButton = { TextButton({ failure = null }) { Text("OK") } })
+        ShellyAlert(onDismissRequest = { failure = null }, title = { Text("AI Assistant") },
+            text = { Text(it) }, confirmButton = { ShellyTextButton({ failure = null }) { Text("OK") } })
     }
     if (clear || discard) {
         val dismiss = { clear = false; discard = false }
-        AlertDialog(onDismissRequest = dismiss,
+        ShellyAlert(presentation = Presentation.Destructive, onDismissRequest = dismiss,
             title = { Text(if (clear) "Clear all conversations?" else "Discard settings changes?") },
             text = { Text(if (clear) "This stops replies and clears Library and terminal chats on this device."
                 else "The enable switch takes effect immediately. Other edits will be lost.") },
             confirmButton = {
-                TextButton({ if (clear) vm.clearAll() else onBack(); dismiss() }) {
+                ShellyTextButton({ if (clear) vm.clearAll() else onBack(); dismiss() }) {
                     Text(if (clear) "Clear" else "Discard", color = ShellColors.Danger)
                 }
             },
-            dismissButton = { TextButton(dismiss) { Text("Cancel") } })
+            dismissButton = { ShellyTextButton(dismiss) { Text("Cancel") } })
     }
 }
 
@@ -311,7 +322,7 @@ private fun Intro() {
             Text("Explain errors, review commands and get help in any terminal.", color = ShellColors.TextLo,
                 style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
-        ListGroup {
+        ShellySection {
             IntroRow(ShellIcons.Route, "Your provider, your key", "OpenAI, Anthropic, OpenRouter, Groq, Ollama or any compatible API.")
             GroupDivider()
             IntroRow(ShellIcons.Visibility, "You see what's sent", "Nothing leaves the device until you send it, and secrets are masked.")

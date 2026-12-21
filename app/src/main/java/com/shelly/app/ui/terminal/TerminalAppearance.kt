@@ -13,7 +13,7 @@ internal enum class TerminalFont(val id: String, val label: String) {
     FiraCode("firacode", "Fira Code"),
     CascadiaCode("cascadiacode", "Cascadia Code");
 
-    val file: String? get() = if (this == System) null else "fonts/$id.ttf"
+    val file: String? get() = if (this == System) null else "fonts/$id.woff2"
 
     fun previewFamily(assets: AssetManager): FontFamily =
         file?.let { FontFamily(Font("terminal/$it", assets)) } ?: FontFamily.Monospace

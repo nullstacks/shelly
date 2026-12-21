@@ -1,11 +1,14 @@
 package com.shelly.app.ui.terminal
 
+import com.shelly.app.ui.components.ShellyTextPicker
+
+import com.shelly.app.ui.design.*
+
 import com.shelly.app.ui.components.ShellIcon
 import androidx.compose.ui.platform.testTag
 import com.shelly.app.ui.components.ShellIcons
 import android.content.ClipboardManager
-import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
+import com.shelly.app.ui.components.GlassSurface
 import androidx.compose.foundation.background
 import com.shelly.app.ui.components.ShellBuddy
 import com.shelly.app.ui.components.Pose
@@ -30,6 +33,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shelly.app.di.ServiceLocator
@@ -38,7 +43,6 @@ import com.shelly.app.data.*
 import com.shelly.app.data.CommandSource
 import com.shelly.app.data.Snippet
 import com.shelly.app.ui.components.historyTime
-import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.components.StatusDot
 import com.shelly.app.ui.theme.*
 
@@ -105,34 +109,46 @@ internal fun TerminalScreen(
     val settings by repo.settings.collectAsStateWithLifecycle()
     val hosts = com.shelly.app.ui.local.rememberShellHosts(repo.hosts.collectAsStateWithLifecycle().value, settings.workspace.localLinux)
     val snippets by repo.snippets.collectAsStateWithLifecycle()
-    val history by repo.history.collectAsStateWithLifecycle()
     val tabs by vm.tabs.collectAsStateWithLifecycle()
     val active by vm.active.collectAsStateWithLifecycle()
     val hostsById = remember(hosts) { hosts.associateBy { it.id } }
     val statuses = tabs.map { tab -> key(tab) { tab.status.collectAsStateWithLifecycle().value } }
-    // Only the active shell needs a renderer. Background tabs keep their transport
-    // and scrollback, without retaining a WebView or sending hidden rendering work.
+    // Keep the most recent inactive renderer while this workspace is visible.
     var generation by remember { mutableIntStateOf(0) }
     LaunchedEffect(tabs.isEmpty()) { if (tabs.isEmpty()) onBack() }
     val selectedIndex = tabs.indexOfFirst { it.id == active }
     val selectedStatus = statuses.getOrNull(selectedIndex)
     val activeTab = tabs.getOrNull(selectedIndex)
+    val hasHistory by remember(repo, activeTab) {
+        repo.history.map { records -> records.any { it.hostId == activeTab?.hostId } }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = remember(repo, activeTab) { repo.history.value.any { it.hostId == activeTab?.hostId } })
     val provider=remember(assistant.config, activeTab) { assistant.forHost(activeTab?.hostId) }
     fun saveFontSize(size: Float) {
         val normalized = terminalFontSize(size)
         val current = repo.settings.value
         if (normalized != current.fontSize) runCatching { repo.updateSettings(current.copy(fontSize = normalized)) }
     }
-    val activeBridge = remember(activeTab, generation) {
-        activeTab?.let { tab ->
-            TerminalBridge(tab, allowSessionPreview = { repo.settings.value.workspace.sessionPreviews }) { size ->
-                if (vm.tabs.value.firstOrNull { it.id == vm.active.value } === tab) saveFontSize(size.toFloat())
+    var recentTabs by remember { mutableStateOf(emptyList<TerminalTab>()) }
+    val renderTabs = remember(tabs, activeTab, recentTabs) {
+        (listOfNotNull(activeTab) + recentTabs.filter { it in tabs }).distinct().take(2)
+    }
+    SideEffect { if (recentTabs != renderTabs) recentTabs = renderTabs }
+    val bridges = renderTabs.associateWith { tab ->
+        key(tab, generation) {
+            remember {
+                TerminalBridge(tab, allowSessionPreview = { repo.settings.value.workspace.sessionPreviews }) { size ->
+                    if (vm.tabs.value.firstOrNull { it.id == vm.active.value } === tab) saveFontSize(size.toFloat())
+                }
             }
         }
     }
+    val activeBridge = activeTab?.let(bridges::get)
     val activeLabel = hostsById[activeTab?.hostId]?.label ?: "Host"
     val connected = selectedStatus?.connected == true
-    val imeVisible = WindowInsets.isImeVisible
+    val ime = WindowInsets.ime
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val imeVisible by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    val banner = LocalBanner.current
     val context = LocalContext.current
     var shortcutsVisible by rememberSaveable { mutableStateOf(true) }
     var keyboardLocked by rememberSaveable { mutableStateOf(false) }
@@ -171,10 +187,7 @@ internal fun TerminalScreen(
     }
     var query by remember(activeTab){mutableStateOf<String?>(null)}
     var confirmClose by remember(activeTab) { mutableStateOf(false) }
-    val availableHosts = remember(hosts, tabs) {
-
-        hosts
-    }
+    val availableHosts = hosts
     val root = LocalView.current
     val keepAwake = settings.keepAwake && statuses.any { it.connected }
     DisposableEffect(root, keepAwake) {
@@ -196,13 +209,13 @@ internal fun TerminalScreen(
 
     fun paste(text: String) {
         if (activeBridge?.paste(text) == false) {
-            Toast.makeText(context, "The terminal is still loading.", Toast.LENGTH_SHORT).show()
+            banner("The terminal is still loading.")
             return
         }
         // Lines that end in a line break run as soon as they are pasted. A trailing partial line is recorded on Enter.
         val lines = text.split("\r\n", "\n", "\r")
         val complete = if (text.endsWith("\n") || text.endsWith("\r")) lines else lines.dropLast(1)
-        complete.filter(String::isNotBlank).forEach { activeTab?.recordCommand(it, CommandSource.PASTE) }
+        activeTab?.recordCommands(complete.filter(String::isNotBlank), CommandSource.PASTE)
     }
 
     fun readClipboard() {
@@ -210,8 +223,8 @@ internal fun TerminalScreen(
             context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text?.toString()
         }.getOrNull()
         when {
-            text != null && text.length > 100_000 -> Toast.makeText(context, "Paste less than 100,000 characters at once.", Toast.LENGTH_SHORT).show()
-            text.isNullOrEmpty() -> Toast.makeText(context, "No text on the clipboard.", Toast.LENGTH_SHORT).show()
+            text != null && text.length > 100_000 -> banner("Paste less than 100,000 characters at once.")
+            text.isNullOrEmpty() -> banner("No text on the clipboard.")
             text.any { it.isISOControl() && it != '\t' } -> pendingPaste = text
             else -> paste(text)
         }
@@ -229,10 +242,9 @@ internal fun TerminalScreen(
                 if (joinBars) joinedTray.value?.let { tray ->
                     Box(Modifier.fillMaxWidth().padding(bottom = 6.dp), contentAlignment = Alignment.BottomStart) { tray() }
                 }
-                Surface(
-                    Modifier.fillMaxWidth(),
-                    color = ShellColors.Surface, shape = if (joinBars) JoinedTopShape else TerminalTrayShape,
-                    border = BorderStroke(1.dp, CardBorder),
+                GlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = if (joinBars) JoinedTopShape else TerminalTrayShape,
                 ) {
                     Row(Modifier.heightIn(min = TerminalControlHeight).padding(horizontal = 1.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -242,24 +254,24 @@ internal fun TerminalScreen(
                             }
                         } else if (activeBridge != null && activeBridge.hasSelection) {
                             BackHandler { activeBridge.clearSelection() }
-                            IconButton(activeBridge::clearSelection) { ShellIcon(ShellIcons.Close, "Clear selection") }
+                            ShellyIconButton(activeBridge::clearSelection) { ShellIcon(ShellIcons.Close, "Clear selection") }
                             val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 ||
                                 androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
-                            if (compact) IconButton(activeBridge::copySelection) {
+                            if (compact) ShellyIconButton(activeBridge::copySelection) {
                                 ShellIcon(ShellIcons.ContentCopy, "Copy", tint = ShellColors.Accent)
-                            } else TextButton(activeBridge::copySelection) {
-                                ShellIcon(ShellIcons.ContentCopy, null, Modifier.size(18.dp))
+                            } else ShellyTextButton(activeBridge::copySelection) {
+                                ShellIcon(ShellIcons.compact(ShellIcons.ContentCopy), null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Copy")
                             }
                             Spacer(Modifier.weight(1f))
-                            IconButton({activeBridge.readOutput(true){query=it.lineSequence().first().take(512)}}){ShellIcon(ShellIcons.Search,"Find selection")}
-                            IconButton(activeBridge::selectVisible) { ShellIcon(ShellIcons.SelectAll, "Select visible text") }
-                            IconButton({ activeBridge.clearSelection(); readClipboard() }, enabled = connected) {
+                            ShellyIconButton({activeBridge.readOutput(true){query=it.lineSequence().first().take(512)}}){ShellIcon(ShellIcons.Search,"Find selection")}
+                            ShellyIconButton(activeBridge::selectVisible) { ShellIcon(ShellIcons.SelectAll, "Select visible text") }
+                            ShellyIconButton({ activeBridge.clearSelection(); readClipboard() }, enabled = connected) {
                                 ShellIcon(ShellIcons.ContentPaste, "Paste from clipboard")
                             }
                             if (provider.enabled && provider.model.isNotBlank()) {
-                                IconButton(::askAssistant) {
+                                ShellyIconButton(::askAssistant) {
                                     ShellIcon(ShellIcons.AutoAwesome, "AI Assistant", tint = ShellColors.Accent)
                                 }
                             }
@@ -298,7 +310,7 @@ internal fun TerminalScreen(
                                         onFind = { query="" }, onLast={activeBridge?.lastOutput()},
                                         onSelect = { activeBridge?.selectVisible() },
                                         onSnippets = { snippetPicker = true },
-                                        hasHistory = history.any { it.hostId == activeTab.hostId },
+                                        hasHistory = hasHistory,
                                         onHistory = { historyPicker = true },
                                         onToggleShortcuts = { shortcutsVisible = !shortcutsVisible },
                                         onToggleKeyboard = ::toggleKeyboard,
@@ -328,16 +340,17 @@ internal fun TerminalScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("Terminal display stopped", style = MaterialTheme.typography.titleMedium)
                             Text("Reload the display without running your commands again.", style = MaterialTheme.typography.bodyMedium)
-                            Button({ generation++ }) { Text("Reload terminal") }
+                            ShellyButton({ generation++ }) { Text("Reload terminal") }
                         }
-                    } else key(activeBridge) {
-                        TerminalSurface(activeBridge, settings, true, Modifier.fillMaxSize())
                     }
+                }
+                for (bridge in bridges.values.reversed()) key(bridge) {
+                    if (!bridge.failed) TerminalSurface(bridge, settings, bridge === activeBridge, Modifier.fillMaxSize())
                 }
                 if (thisUpload != null) UploadStatus(thisUpload, vm.uploads::cancel, vm.uploads::dismiss,
                     Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp, vertical = 7.dp))
                 if (activeBridge?.awayFromBottom == true && (thisUpload == null || thisUpload is TerminalUploadState.Review)) {
-                    FilledTonalIconButton(
+                    ShellyFilledIconButton(
                         activeBridge::latestOutput,
                         Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp),
                     ) {
@@ -356,8 +369,8 @@ internal fun TerminalScreen(
                         terminalBackground = terminalPalette(settings.scheme).background, joined = joinBars, joinedTray = joinedTray,
                         keyboardLocked = keyboardLocked, onLockKeyboard = {
                             keyboardLocked = !keyboardLocked
-                            Toast.makeText(context, if (keyboardLocked) "Keyboard locked. Tap freely to scroll and select."
-                                else "Keyboard unlocked.", Toast.LENGTH_SHORT).show()
+                            banner(if (keyboardLocked) "Keyboard locked. Tap freely to scroll and select."
+                                else "Keyboard unlocked.")
                         }) { k ->
                         if (!connected || activeTab !== currentTab()) return@TerminalKeyBar
                         if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -406,63 +419,62 @@ internal fun TerminalScreen(
         }
     }
     if (snippetPicker) {
-        TerminalPicker("Run a snippet", "Search snippets", snippets, { it.id }, { it.title }, { it.command },
+        ShellyTextPicker("Run a snippet", "Search snippets", snippets, { it.id }, { it.title }, { it.command },
             onDismiss = { snippetPicker = false }, onSelect = { snippet -> snippetPicker = false; chosenSnippet = snippet })
     }
     if (historyPicker) {
+        val history by repo.history.collectAsStateWithLifecycle()
         // Newest first, one entry per distinct command.
         val recent = remember(history, active) {
             history.filter { it.hostId == activeTab?.hostId }.distinctBy { it.command }
         }
-        TerminalPicker("Run from history", "Search commands", recent, { it.id }, { it.command }, { "${it.source.label} · ${historyTime(it.at)}" },
+        ShellyTextPicker("Run from history", "Search commands", recent, { it.id }, { it.command }, { "${it.source.label} · ${historyTime(it.at)}" },
             onDismiss = { historyPicker = false }, onSelect = { record -> historyPicker = false; chosenCommand = record.command },
             sorted = false, monospaceTitle = true, emptyText = "Commands you run on $activeLabel appear here.")
     }
     chosenCommand?.let { command ->
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Action,
             onDismissRequest = { chosenCommand = null },
             title = { Text("Run on $activeLabel?") },
             text = { TerminalTextPreview(command) },
-            confirmButton = { TextButton({
+            confirmButton = { ShellyTextButton({
                 activeTab?.run(command, CommandSource.HISTORY)
                 chosenCommand = null
             }, enabled = connected) { Text("Run") } },
-            dismissButton = { TextButton({ chosenCommand = null }) { Text("Cancel") } },
+            dismissButton = { ShellyTextButton({ chosenCommand = null }) { Text("Cancel") } },
         )
     }
     chosenSnippet?.let { snippet ->
         val values=remember(snippet){mutableStateMapOf<String,String>()}
         val ready=runCatching{com.shelly.app.ui.library.resolve(snippet.command,values)}
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Action,
             onDismissRequest = { chosenSnippet = null },
             title = { Text("Run ${snippet.title}?") },
             text = { Column{com.shelly.app.ui.library.Inputs(snippet.command,values); TerminalTextPreview(ready.getOrNull()?:ready.exceptionOrNull()?.message.orEmpty())} },
-            confirmButton = { TextButton({
+            confirmButton = { ShellyTextButton({
                 activeTab?.run(ready.getOrThrow(), CommandSource.SNIPPET)
                 chosenSnippet = null
             }, enabled = connected&&ready.isSuccess) { Text("Run") } },
-            dismissButton = { TextButton({ chosenSnippet = null }) { Text("Cancel") } },
+            dismissButton = { ShellyTextButton({ chosenSnippet = null }) { Text("Cancel") } },
         )
     }
     pendingPaste?.let { text ->
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Action,
             onDismissRequest = { pendingPaste = null },
             title = { Text("Paste into $activeLabel?") },
             text = { TerminalTextPreview(text, "Line breaks and control characters can run input immediately.") },
-            confirmButton = { TextButton({ paste(text); pendingPaste = null }, enabled = connected) { Text("Paste") } },
-            dismissButton = { TextButton({ pendingPaste = null }) { Text("Cancel") } },
+            confirmButton = { ShellyTextButton({ paste(text); pendingPaste = null }, enabled = connected) { Text("Paste") } },
+            dismissButton = { ShellyTextButton({ pendingPaste = null }) { Text("Cancel") } },
         )
     }
     if (confirmClose && activeTab != null) {
-        AlertDialog(
-            onDismissRequest = { confirmClose = false },
-            title = { Text("Close $activeLabel?") },
-            text = { Text(if (thisUpload is TerminalUploadState.Sending)
+        ShellyConfirmation("Close $activeLabel?",
+            if (thisUpload is TerminalUploadState.Sending)
                 "Closing disconnects the shell and stops the upload. A partial file may remain in the temporary folder."
-                else "This disconnects the shell and removes its tab.") },
-            confirmButton = { TextButton({ confirmClose = false; vm.close(activeTab.id) }) { Text("Close session", color = ShellColors.Danger) } },
-            dismissButton = { TextButton({ confirmClose = false }) { Text("Cancel") } },
-        )
+            else "This disconnects the shell and removes its tab.",
+            { confirmClose = false }, label = "Close session", presentation = Presentation.Disconnect) {
+            vm.close(activeTab.id)
+        }
     }
 }
 
@@ -479,6 +491,6 @@ internal fun ConnectionBanner(status: TerminalStatus, onReconnect: () -> Unit) {
         else StatusDot(status.connected)
         Text(status.message, Modifier.weight(1f).padding(vertical = 8.dp), color = tint, maxLines = 3, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
-        TextButton(onReconnect) { Text(if(status.connecting)"Cancel" else "Reconnect") }
+        ShellyTextButton(onReconnect) { Text(if(status.connecting)"Cancel" else "Reconnect") }
     }
 }

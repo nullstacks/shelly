@@ -66,9 +66,13 @@ class MilestonesTest {
     fun healthParser() {
         val a = "· CPU counters\ncpu 2 0 3 5 0 0 0 0\n· Interfaces\neth0: 1 0 0 0 0 0 0 0 10"
         val b = a.replace("3 5", "8 10")
-        val delta = com.shelly.app.ui.navigation.deltaText(a, b, 5)
-        assertEquals(50f, delta.first, 0.1f)
-        assertTrue(delta.second.contains("eth0"))
+        val delta = com.shelly.app.ui.navigation.healthDelta(a, b, 5)
+        assertEquals(50f, delta.cpu, 0.1f)
+        assertTrue(delta.text.contains("eth0"))
+        val next = b.replace("eth0: 1", "eth0: 501").removeSuffix("10") + "1010"
+        val rate = com.shelly.app.ui.navigation.healthDelta(b, next, 5).network
+        assertEquals(com.shelly.app.ui.navigation.NetworkRate(100, 200), rate)
+        assertNull(com.shelly.app.ui.navigation.healthDelta(next, b, 5).network)
         assertTrue(com.shelly.app.ui.navigation.counters("no /proc").isEmpty())
     }
 

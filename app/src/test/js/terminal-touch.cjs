@@ -7,6 +7,8 @@ const assert = require('node:assert/strict')
     const page = await browser.newPage({hasTouch:true, isMobile:true, viewport:{width:420,height:420}})
     page.on('pageerror',e=>console.log(e.message))
     await page.addInitScript(()=>{
+      // xterm selects Windows line endings from the desktop browser's platform.
+      Object.defineProperty(navigator, 'platform', {value: 'Linux armv8l'})
       window.calls = []
       window.Shelly = new Proxy({}, {get:(_,name)=>(...args)=>calls.push([name,...args])})
       let original
@@ -17,10 +19,20 @@ const assert = require('node:assert/strict')
     })
     await page.route('**/*', route=>{
       const asset = new URL(route.request().url()).pathname.split('/').pop()
+      if (['cascadiacode','firacode','jetbrainsmono','sourcecodepro'].some(name=>asset===name+'.woff2'))
+        return route.fulfill({path:process.cwd()+'/app/src/main/assets/terminal/fonts/'+asset})
       return ['index.html','terminal.js','xterm.js','addon-fit.js','terminal-scroll.js','xterm.css','terminal.css'].includes(asset)
        ? route.fulfill({path:process.cwd()+'/app/src/main/assets/terminal/'+asset}) : route.abort()
     })
     await page.goto("https://appassets.androidplatform.net/assets/terminal/index.html")
+    for (const name of ['cascadiacode','firacode','jetbrainsmono','sourcecodepro']) {
+      const loaded = await page.evaluate(async font => {
+        await shellyConfigure(14,{background:'#10151d'},'fonts/'+font+'.woff2')
+        return term.options.fontFamily.startsWith('ShellyTerminal') &&
+          document.fonts.check('14px '+term.options.fontFamily, '┌──┐ != => λ 雪')
+      },name)
+      assert(loaded, name)
+    }
     await page.evaluate(()=>shellyConfigure(14,{background:'#10151d'}))
     const output = 'Hidden from the viewport'+ '\r\n'.repeat(50)+'Visible text\r\n'+ 'W'.repeat(95)+'\r\n$ '
     await page.evaluate(data=>shellyWrite(data,123,false),Buffer.from(output).toString('base64'))

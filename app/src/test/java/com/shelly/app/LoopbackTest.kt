@@ -77,6 +77,10 @@ class LoopbackTest {
             val trust: ConfirmHost = { it.fingerprint == pin }
             // Exercise an interactive PTY as well as the independent exec channel used by runbooks.
             repo.openTerminal(h.id, trust).use { terminal ->
+                withTimeout(8000) {
+                    while (repo.host(h.id)?.detectedOs == null) kotlinx.coroutines.delay(50)
+                }
+                assertEquals(repo.host(h.id)?.displayOs, store.hosts().single().detectedOs)
                 terminal.resize(80, 30, 800, 500)
                 terminal.send("printf 'shelly-%s-test\\n' interactive; exit\r".toByteArray())
                 val transcript = withTimeout(10000) {
@@ -84,6 +88,20 @@ class LoopbackTest {
                 }
                 assertTrue(transcript.contains("shelly-interactive-test"))
             }
+            repo.updateSettings(repo.settings.value.copy(recordHistory = true))
+            repo.recordCommands(h.id, listOf("first", " private", "", "second"), CommandSource.PASTE)
+            assertEquals(listOf("second", "first"), store.history().map { it.command })
+            val session = repo.sftp(h.id, trust) { this.session }
+            assertSame(session, repo.sftp(h.id, trust) { this.session })
+            val link = File(dir, "folder-link")
+            java.nio.file.Files.createSymbolicLink(link.toPath(), File(dir).toPath())
+            val entry = repo.browse(h.id, dir, trust).files.single { it.name == link.name }
+            assertTrue(entry.permissions.startsWith("l"))
+            assertFalse(entry.isDir)
+            assertTrue(repo.resolveLink(h.id, link.path, entry, trust).isDir)
+            link.delete()
+            store.note("proxy." + h.id, "")
+            assertNotSame(session, repo.sftp(h.id, trust) { this.session })
             val command = com.shelly.app.ui.library.resolve("printf '%s' {{word}}",mapOf("word" to "a'b"))
             assertEquals("a'b",repo.execute(h.id,command).output)
             val path = File(dir, "test-" + java.util.UUID.randomUUID()).path
@@ -108,9 +126,13 @@ class LoopbackTest {
                             s.getInputStream().bufferedReader().readLine().startsWith("SSH-")
                         )
                     }
+                    assertFalse(it.disconnected.isCompleted)
+                    it.session.disconnect()
+                    withTimeout(5000) { it.disconnected.await() }
                 }
             } finally {
                 repo.delete(h.id, dir, path, trust)
+                repo.fileConnections.invalidate()
             }
         }
     }

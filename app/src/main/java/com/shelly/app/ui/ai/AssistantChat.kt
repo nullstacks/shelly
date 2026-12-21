@@ -1,6 +1,7 @@
 package com.shelly.app.ui.ai
 
-import android.widget.Toast
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,7 +32,7 @@ internal fun LibraryAssistant(vm: AssistantViewModel, onSettings: () -> Unit, on
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
             WorkspaceBack(onBack)
             AssistantHeading(vm.forHost(vm.monitorHost).let { it.model + " · " + it.endpoint.substringAfter("://").substringBefore("/") })
-            IconButton(onSettings) { ShellIcon(ShellIcons.Tune, "Assistant settings") }
+            ShellyIconButton(onSettings) { ShellIcon(ShellIcons.Tune, "Assistant settings") }
         }
         HorizontalDivider(color = CardBorder)
         ConstrainedContent {
@@ -59,7 +60,7 @@ internal fun TerminalAssistant(
     outputReview: MutableState<String?>, onClose: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ShellySheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = ShellColors.Ink, dragHandle = null) {
         Column(Modifier.fillMaxWidth().imePadding().fillMaxHeight(if (expanded) .97f else .76f)) {
             Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
@@ -69,11 +70,11 @@ internal fun TerminalAssistant(
                 ShellIcon(ShellIcons.AutoAwesome, null, tint = ShellColors.Accent)
                 Spacer(Modifier.width(12.dp))
                 AssistantHeading("$host · $model")
-                IconButton({ expanded = !expanded }) {
+                ShellyIconButton({ expanded = !expanded }) {
                     ShellIcon(if (expanded) ShellIcons.FullscreenExit else ShellIcons.Fullscreen,
                         if (expanded) "Collapse assistant" else "Expand assistant")
                 }
-                IconButton(onClose) { ShellIcon(ShellIcons.Close, "Close assistant") }
+                ShellyIconButton(onClose) { ShellIcon(ShellIcons.Close, "Close assistant") }
             }
             HorizontalDivider(color = CardBorder)
             Chat(chat, host, readOutput, insert, onRun, outputReview)
@@ -87,7 +88,7 @@ internal fun Chat(
     onRun: ((String) -> Boolean)? = null,
     outputReview: MutableState<String?> = remember { mutableStateOf(null) },
 ) {
-    val context = LocalContext.current
+    val banner = LocalBanner.current
     val focus = LocalFocusManager.current
     val state = rememberLazyListState()
     var inspect by remember(chat, chat.generation) { mutableStateOf<Boolean?>(null) }
@@ -97,7 +98,7 @@ internal fun Chat(
     var saving by remember { mutableStateOf<String?>(null) }
     var review by remember { mutableStateOf<String?>(null) }
     var clear by remember { mutableStateOf(false) }
-    fun notify(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    fun notify(message: String) = banner(message)
     inspect?.let { retry ->
         ContextInspector(chat, retry) { inspect = null }
         return
@@ -135,11 +136,12 @@ internal fun Chat(
             items(size) { index ->
                 val turn = chat.turns[index]
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.align(Alignment.End).background(ShellColors.AccentSurface, CardShape)
+                    Column(Modifier.align(Alignment.End).widthIn(max = 460.dp)
+                        .background(ShellColors.Accent, androidx.compose.foundation.shape.RoundedCornerShape(21.dp, 21.dp, 6.dp, 21.dp))
                         .padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        SelectionContainer { Text(turn.question, style = MaterialTheme.typography.bodyLarge) }
+                        SelectionContainer { Text(turn.question, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimary) }
                         if (turn.attachment.isNotEmpty()) Text("Terminal output attached",
-                            style = MaterialTheme.typography.labelMedium, color = ShellColors.Accent)
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary)
                     }
                     if (turn.answer.isNotEmpty()) {
                         ReplyHeading(turn, ::notify)
@@ -153,17 +155,17 @@ internal fun Chat(
                     if (index == size - 1 && chat.busy) {
                         if (turn.answer.isEmpty()) Text("Waiting for the model…",
                             style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        ShellyProgress(Modifier.fillMaxWidth())
                     }
                     if (index == size - 1 && !chat.busy) {
                         chat.error?.let { StatusBanner(it, failed = true) }
                         if (turn.complete) FollowUps(chat, turn.mode)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton({ focus.clearFocus(); inspect = true }) {
-                                ShellIcon(ShellIcons.Refresh, null, Modifier.size(18.dp))
+                            ShellyTextButton({ focus.clearFocus(); inspect = true }) {
+                                ShellIcon(ShellIcons.compact(ShellIcons.Refresh), null, Modifier.size(18.dp))
                                 Text(if (turn.complete) " Regenerate" else " Retry")
                             }
-                            TextButton({ clear = true }) { Text("Clear chat") }
+                            ShellyTextButton({ clear = true }) { Text("Clear chat") }
                         }
                     }
                 }
@@ -181,10 +183,10 @@ internal fun Chat(
             },
         )
     }
-    if (clear) AlertDialog(onDismissRequest = { clear = false }, title = { Text("Clear this chat?") },
-        confirmButton = { TextButton({ chat.clear(); clear = false }) { Text("Clear") } },
-        dismissButton = { TextButton({ clear = false }) { Text("Cancel") } })
-    if (showAttach && readOutput != null) AlertDialog(
+    if (clear) ShellyAlert(presentation = Presentation.Destructive, onDismissRequest = { clear = false }, title = { Text("Clear this chat?") },
+        confirmButton = { ShellyTextButton({ chat.clear(); clear = false }) { Text("Clear") } },
+        dismissButton = { ShellyTextButton({ clear = false }) { Text("Cancel") } })
+    if (showAttach && readOutput != null) ShellyAlert(presentation = Presentation.Action,
         onDismissRequest = { showAttach = false },
         title = { Text("Attach terminal output") },
         text = {
@@ -192,7 +194,7 @@ internal fun Chat(
                 Text("Choose what to review before sending.", color = ShellColors.TextLo)
                 Spacer(Modifier.height(12.dp))
                 for (selected in listOf(true, false)) {
-                    ShellMenuItem(
+                    ShellyMenuItem(
                         text = { Text(if (selected) "Selected text" else "Visible output") },
                         leadingIcon = { ShellIcon(if (selected) ShellIcons.TextFields else ShellIcons.Terminal, null) },
                         onClick = {
@@ -206,10 +208,10 @@ internal fun Chat(
                 }
             }
         },
-        confirmButton = { TextButton({ showAttach = false }) { Text("Cancel") } },
+        confirmButton = { ShellyTextButton({ showAttach = false }) { Text("Cancel") } },
     )
     review?.let { code ->
-        AlertDialog(onDismissRequest = { review = null }, title = { Text("Insert into $host?") },
+        ShellyAlert(presentation = Presentation.Action, ownsScroll = true, onDismissRequest = { review = null }, title = { Text("Insert into $host?") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Check the command and the active prompt. Shelly will paste the text without pressing Enter.")
@@ -217,11 +219,11 @@ internal fun Chat(
                 }
             },
             confirmButton = {
-                TextButton({
+                ShellyTextButton({
                     review = null
                     if (canInsert(code) && insert?.invoke(code) != true) notify("Terminal unavailable.")
                 }, enabled = insert != null && canInsert(code)) { Text("Insert command") }
-            }, dismissButton = { TextButton({ review = null }) { Text("Cancel") } })
+            }, dismissButton = { ShellyTextButton({ review = null }) { Text("Cancel") } })
     }
     saving?.let { code -> SaveAnswer(code, { saving = null }) { notify("Snippet saved") } }
 }
@@ -232,7 +234,7 @@ private fun SaveAnswer(code: String, close: () -> Unit, onSaved: () -> Unit) {
     var title by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text("Save as snippet") },
+    ShellyAlert(presentation = Presentation.Form, ownsScroll = true, onDismissRequest = { if (!busy) close() }, title = { Text("Save as snippet") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ShellTextField(title, { title = it.take(80) }, "Name", enabled = !busy)
@@ -240,7 +242,7 @@ private fun SaveAnswer(code: String, close: () -> Unit, onSaved: () -> Unit) {
                 if (failed) Text("Could not save snippet.", color = ShellColors.Danger)
             }
         }, confirmButton = {
-            TextButton({
+            ShellyTextButton({
                 busy = true
                 scope.launch {
                     try {
@@ -255,5 +257,5 @@ private fun SaveAnswer(code: String, close: () -> Unit, onSaved: () -> Unit) {
                     }
                 }
             }, enabled = !busy && title.isNotBlank()) { Text("Save") }
-        }, dismissButton = { TextButton(close, enabled = !busy) { Text("Cancel") } })
+        }, dismissButton = { ShellyTextButton(close, enabled = !busy) { Text("Cancel") } })
 }

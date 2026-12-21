@@ -1,5 +1,7 @@
 package com.shelly.app.ui.terminal
 
+import com.shelly.app.ui.design.*
+
 import com.shelly.app.ui.components.ShellIcon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -36,10 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shelly.app.data.*
 import com.shelly.app.ui.components.CardBorder
-import com.shelly.app.ui.components.SearchField
 import com.shelly.app.ui.components.ShellIcons
-import com.shelly.app.ui.components.ShellMenu
-import com.shelly.app.ui.components.ShellMenuItem
+import com.shelly.app.ui.components.ShellyMenu
+import com.shelly.app.ui.components.ShellyMenuItem
 import com.shelly.app.ui.theme.ControlShape
 import com.shelly.app.ui.theme.Mono
 import com.shelly.app.ui.theme.ShellColors
@@ -69,7 +70,7 @@ internal fun TerminalActions(
     var expanded by remember { mutableStateOf(false) }
     Box {
         DockIcon(ShellIcons.MoreVert, "Terminal actions", { expanded = true })
-        ShellMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        ShellyMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             Row(
                 Modifier.padding(start = 12.dp, end = 4.dp).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -80,7 +81,7 @@ internal fun TerminalActions(
                     Modifier.padding(start = 12.dp).weight(1f, fill = false).widthIn(min = 80.dp),
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                IconButton(
+                ShellyIconButton(
                     { onFontSize((fontSize - 1).coerceAtLeast(MinTerminalFont)) },
                     enabled = fontSize > MinTerminalFont,
                 ) {
@@ -92,7 +93,7 @@ internal fun TerminalActions(
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono),
                 )
-                IconButton(
+                ShellyIconButton(
                     { onFontSize((fontSize + 1).coerceAtMost(MaxTerminalFont)) },
                     enabled = fontSize < MaxTerminalFont,
                 ) {
@@ -100,7 +101,7 @@ internal fun TerminalActions(
                 }
             }
             HorizontalDivider(color = CardBorder)
-            ShellMenuItem(
+            ShellyMenuItem(
                 { Text("Find output") },
                 {
                     expanded = false
@@ -108,7 +109,7 @@ internal fun TerminalActions(
                 },
                 leadingIcon = { ShellIcon(ShellIcons.Search, null) },
             )
-            ShellMenuItem(
+            ShellyMenuItem(
                 { Text("Select last output") },
                 {
                     expanded = false
@@ -116,7 +117,7 @@ internal fun TerminalActions(
                 },
                 leadingIcon = { ShellIcon(ShellIcons.Terminal, null) },
             )
-            ShellMenuItem(
+            ShellyMenuItem(
                 text = { Text("Select visible text") },
                 leadingIcon = { ShellIcon(ShellIcons.SelectAll, null) },
                 onClick = {
@@ -124,7 +125,7 @@ internal fun TerminalActions(
                     onSelect()
                 },
             )
-            ShellMenuItem(
+            ShellyMenuItem(
                 text = { Text("Paste from clipboard") },
                 leadingIcon = { ShellIcon(ShellIcons.ContentPaste, null) },
                 enabled = connected,
@@ -134,7 +135,7 @@ internal fun TerminalActions(
                 },
             )
             if (hasSnippets) {
-                ShellMenuItem(
+                ShellyMenuItem(
                     text = { Text("Run a snippet") },
                     leadingIcon = { ShellIcon(ShellIcons.DataObject, null) },
                     enabled = connected,
@@ -145,7 +146,7 @@ internal fun TerminalActions(
                 )
             }
             if (hasHistory) {
-                ShellMenuItem(
+                ShellyMenuItem(
                     text = { Text("Run from history") },
                     leadingIcon = { ShellIcon(ShellIcons.History, null) },
                     enabled = connected,
@@ -155,7 +156,7 @@ internal fun TerminalActions(
                     },
                 )
             }
-            ShellMenuItem(
+            ShellyMenuItem(
                 text = {
                     Text(if (shortcutsVisible) "Hide shortcut keys" else "Show shortcut keys")
                 },
@@ -166,7 +167,7 @@ internal fun TerminalActions(
                 },
             )
             if (!shortcutsVisible) {
-                ShellMenuItem(
+                ShellyMenuItem(
                     text = { Text(keyboardLabel(imeVisible)) },
                     leadingIcon = { ShellIcon(keyboardIcon(imeVisible), null) },
                     onClick = {
@@ -176,7 +177,7 @@ internal fun TerminalActions(
                 )
             }
             HorizontalDivider(color = CardBorder)
-            ShellMenuItem(
+            ShellyMenuItem(
                 text = { Text("Close session", color = ShellColors.Danger) },
                 leadingIcon = { ShellIcon(ShellIcons.Close, null, tint = ShellColors.Danger) },
                 onClick = {
@@ -251,7 +252,7 @@ internal fun TerminalKeyBar(
                 first = {
                     Box {
                         if (selected.isNotEmpty() && quick.none(::armed)) {
-                        IconButton({ expanded = !expanded }, Modifier.size(44.dp)) {
+                        ShellyIconButton({ expanded = !expanded }, Modifier.size(44.dp)) {
                             Box(Modifier.size(34.dp).clip(TerminalKeyShape).background(ShellColors.AccentSurface),
                                 contentAlignment = Alignment.Center) {
                                 Text(selected, Modifier.semantics { contentDescription = "More keys, $selected armed" },
@@ -264,14 +265,12 @@ internal fun TerminalKeyBar(
                         if (expanded && !inline) {
                             val width = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 28)
                                 .coerceIn(200, 340).dp
-                            DropdownMenu(
+                            ShellyMenu(
                                 expanded = true, onDismissRequest = { expanded = false },
                                 modifier = Modifier.width(width).heightIn(max = 234.dp),
-                                shape = TerminalTrayShape, border = BorderStroke(1.dp, CardBorder),
-                                containerColor = ShellColors.Surface,
                                 properties = androidx.compose.ui.window.PopupProperties(focusable = false),
                             ) {
-                                ShellMenuItem({ Text("Customize shortcut keys") }, {
+                                ShellyMenuItem({ Text("Customize shortcut keys") }, {
                                     expanded = false
                                     customize()
                                 }, leadingIcon = { ShellIcon(ShellIcons.Tune, null) })
@@ -334,7 +333,7 @@ private fun MoreKeysTray(
                     .clickable(role = Role.Button, onClick = customize).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ShellIcon(ShellIcons.Tune, null, Modifier.size(17.dp), tint = ShellColors.Accent)
+                    ShellIcon(ShellIcons.compact(ShellIcons.Tune), null, Modifier.size(17.dp), tint = ShellColors.Accent)
                     Text("Customize shortcut keys", Modifier.weight(1f),
                         style = MaterialTheme.typography.labelLarge, color = ShellColors.TextHi)
                 }
@@ -419,10 +418,7 @@ private fun ShortcutRail(
     last: @Composable () -> Unit,
     content: @Composable (Shortcut) -> Unit,
 ) {
-    Surface(
-        modifier.fillMaxWidth(),
-        color = ShellColors.Surface, shape = shape, border = BorderStroke(1.dp, CardBorder),
-    ) {
+    com.shelly.app.ui.components.GlassSurface(modifier = modifier.fillMaxWidth(), shape = shape) {
         Row(Modifier.fillMaxWidth().heightIn(min = TerminalControlHeight).padding(horizontal = 1.dp),
             verticalAlignment = Alignment.CenterVertically) {
             first()
@@ -443,12 +439,12 @@ internal fun ShortcutPreview(layout: ShortcutLayout, modifier: Modifier = Modifi
             layout.inArea(KeyArea.Bar),
             first = {
                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    ShellIcon(ShellIcons.MoreHoriz, "More keys preview", Modifier.size(18.dp), tint = ShellColors.TextLo)
+                    ShellIcon(ShellIcons.compact(ShellIcons.MoreHoriz), "More keys preview", Modifier.size(18.dp), tint = ShellColors.TextLo)
                 }
             },
             last = {
                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    ShellIcon(ShellIcons.Keyboard, null, Modifier.size(18.dp), tint = ShellColors.Accent)
+                    ShellIcon(ShellIcons.compact(ShellIcons.Keyboard), null, Modifier.size(18.dp), tint = ShellColors.Accent)
                 }
             },
         ) { key ->
@@ -513,7 +509,7 @@ internal fun KeyFace(k: Shortcut, modifier: Modifier = Modifier, selected: Boole
                     else -> null
                 }
         if (rotation != null)
-            ShellIcon(ShellIcons.ArrowUpward, null, Modifier.size(17.dp).rotate(rotation), tint)
+            ShellIcon(ShellIcons.compact(ShellIcons.ArrowUpward), null, Modifier.size(17.dp).rotate(rotation), tint)
         else {
             k.symbol.image()?.let { ShellIcon(it, null, Modifier.size(16.dp), tint) }
             Text(
@@ -569,101 +565,6 @@ private fun keyboardIcon(visible: Boolean) =
     if (visible) ShellIcons.KeyboardHide else ShellIcons.Keyboard
 
 private fun keyboardLabel(visible: Boolean) = if (visible) "Hide keyboard" else "Show keyboard"
-
-@Composable
-internal fun <T> TerminalPicker(
-    title: String,
-    searchLabel: String,
-    entries: List<T>,
-    entryKey: (T) -> String,
-    entryTitle: (T) -> String,
-    entryDetail: (T) -> String,
-    onDismiss: () -> Unit,
-    onSelect: (T) -> Unit,
-    sorted: Boolean = true,
-    monospaceTitle: Boolean = false,
-    emptyText: String = "No matches",
-) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val ordered =
-        remember(entries, sorted) {
-            if (sorted) entries.sortedBy { entryTitle(it).lowercase() } else entries
-        }
-    val results =
-        remember(ordered, query) {
-            val term = query.trim()
-            ordered.filter {
-                entryTitle(it).contains(term, ignoreCase = true) ||
-                    entryDetail(it).contains(term, ignoreCase = true)
-            }
-        }
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-            Surface(
-                modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
-                color = ShellColors.Surface,
-                shape = com.shelly.app.ui.theme.CardShape,
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            title,
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        IconButton(onDismiss) { ShellIcon(ShellIcons.Close, "Close picker") }
-                    }
-                    SearchField(query, { query = it }, searchLabel)
-                    if (results.isEmpty()) {
-                        Text(
-                            if (entries.isEmpty()) emptyText else "No matches",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ShellColors.TextLo,
-                            modifier = Modifier.padding(8.dp),
-                        )
-                    } else {
-                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
-                            items(results, key = entryKey) { entry ->
-                                Column(
-                                    Modifier.fillMaxWidth()
-                                        .clip(ControlShape)
-                                        .clickable(role = Role.Button) { onSelect(entry) }
-                                        .heightIn(min = 52.dp)
-                                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                                ) {
-                                    Text(
-                                        entryTitle(entry),
-                                        style =
-                                            if (monospaceTitle)
-                                                MaterialTheme.typography.bodyMedium.copy(
-                                                    fontFamily = Mono
-                                                )
-                                            else MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        entryDetail(entry),
-                                        color = ShellColors.TextLo,
-                                        style =
-                                            MaterialTheme.typography.bodySmall.copy(
-                                                fontFamily = Mono
-                                            ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 internal fun TerminalTextPreview(text: String, note: String? = null) {

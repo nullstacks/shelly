@@ -1,9 +1,12 @@
 package com.shelly.app.ui.connections
 
+import com.shelly.app.ui.design.*
+
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -104,7 +107,7 @@ fun ConnectionsScreen(
     fun LazyGridScope.hostRows(title: String, rows: List<Host>) {
         if (rows.isEmpty()) return
         item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel(title, topPadding = 10.dp, bottomPadding = 0.dp) }
-        items(rows, key = { "host-${it.id}" }) { host ->
+        items(rows, key = { "host-${it.id}" }, contentType = { "host" }) { host ->
             ConnectionRow(host, { openMatch(host.id) }, { onFiles(host.id) }, { onEdit(host.id) }) {
                 runCatching { onFavorite(host.id, !host.favorite) }
                     .onFailure { error = it.message ?: "Could not update the host." }
@@ -116,13 +119,17 @@ fun ConnectionsScreen(
     val showShortcuts = listOf(Feature.HomeHosts, Feature.HomeFiles, Feature.HomeSnippets, Feature.HomeHistory)
         .any(workspace::shows)
     ConstrainedContent(Modifier.statusBarsPadding().imePadding()) {
+        val openFileIds = openFiles.keys.toList()
+        val grid = rememberLazyGridState()
+        val collapsed by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 24 } }
         LazyVerticalGrid(
+            state = grid,
             columns = GridCells.Adaptive(280.dp),
             contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = LocalDockInset.current + 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) { ConnectionHeading { onConfigure(null) } }
+            item(span = { GridItemSpan(maxLineSpan) }) { ConnectionHeading(collapsed) { onConfigure(null) } }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 QuickConnect(
                     input, ::updateInput,
@@ -150,7 +157,7 @@ fun ConnectionsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (workspace.shows(Feature.HomeHosts)) Shortcut("Hosts", ShellIcons.Dns, ShellColors.Sky, onHosts)
-                        if (workspace.shows(Feature.HomeFiles)) Shortcut("Files", ShellIcons.FolderOpen, ShellColors.Amber) { onFiles(null) }
+                        if (workspace.shows(Feature.HomeFiles)) Shortcut("Files", ShellIcons.FolderOpen, ShellColors.Accent) { onFiles(null) }
                         if (workspace.shows(Feature.HomeSnippets)) Shortcut("Snippets", ShellIcons.DataObject, ShellColors.Lilac, onSnippets)
                         if (workspace.shows(Feature.HomeHistory)) Shortcut("History", ShellIcons.History, ShellColors.Online, onHistory)
                     }
@@ -166,7 +173,7 @@ fun ConnectionsScreen(
                 if (tabs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     SectionLabel("Open sessions", topPadding = 10.dp, bottomPadding = 0.dp)
                 }
-                items(tabs, key = { "session-${it.id}" }) { tab ->
+                items(tabs, key = { "session-${it.id}" }, contentType = { "session" }) { tab ->
                     val status by tab.status.collectAsStateWithLifecycle()
                     byId[tab.hostId]?.let { host ->
                         val row=host.copy(id=tab.id,label=(host.label+" "+tab.title).trim())
@@ -176,7 +183,7 @@ fun ConnectionsScreen(
                 if (openFiles.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     SectionLabel("Open files", topPadding = 10.dp, bottomPadding = 0.dp)
                 }
-                items(openFiles.keys.toList(), key = { "files-$it" }) { id ->
+                items(openFileIds, key = { "files-$it" }, contentType = { "file" }) { id ->
                     val browser = openFiles[id]
                     val host = browser?.hostId?.let(byId::get)
                     if (browser != null && host != null) {
@@ -189,23 +196,18 @@ fun ConnectionsScreen(
                 hostRows("Pinned", pinned)
                 hostRows(if (recent.all { it.lastConnected != null }) "Recent hosts" else "Saved hosts", recent)
                 if (available.size > pinned.size + recent.size) item(span = { GridItemSpan(maxLineSpan) }) {
-                    TextButton(onClick = onHosts) { Text("View all hosts (${hosts.size})") }
+                    ShellyTextButton(onClick = onHosts) { Text("View all hosts (${hosts.size})") }
                 }
             }
         }
     }
     closing?.let { host ->
-        AlertDialog(
-            onDismissRequest = { closing = null },
-            title = { Text("Close ${host.label}?") },
-            text = { Text("This will disconnect the shell. Running commands may stop.") },
-            confirmButton = { TextButton({ closing = null; onClose(host.id) }) { Text("Disconnect", color = ShellColors.Danger) } },
-            dismissButton = { TextButton({ closing = null }) { Text("Cancel") } },
-        )
+        ShellyConfirmation("Close ${host.label}?", "This will disconnect the shell. Running commands may stop.",
+            { closing = null }, label = "Disconnect", presentation = Presentation.Disconnect) { onClose(host.id) }
     }
     error?.let { message ->
-        AlertDialog(onDismissRequest = { error = null }, text = { Text(message) },
-            confirmButton = { TextButton({ error = null }) { Text("OK") } })
+        ShellyAlert(onDismissRequest = { error = null }, text = { Text(message) },
+            confirmButton = { ShellyTextButton({ error = null }) { Text("OK") } })
     }
 }
 
@@ -221,7 +223,7 @@ private fun FileSessionCard(host: Host, browser: SftpViewModel, resume: () -> Un
         border = BorderStroke(1.dp, CardBorder)) {
         Row(Modifier.heightIn(min = 56.dp).padding(start = 10.dp, end = 3.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            IconTile(if (preview != null) ShellIcons.Description else ShellIcons.FolderOpen, ShellColors.Amber, 34.dp)
+            IconTile(if (preview != null) ShellIcons.Description else ShellIcons.FolderOpen, ShellColors.Accent, 34.dp)
             Column(Modifier.weight(1f)) {
                 Text(preview?.file?.name ?: host.label, style = MaterialTheme.typography.titleSmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -233,16 +235,16 @@ private fun FileSessionCard(host: Host, browser: SftpViewModel, resume: () -> Un
                 }.let { "SFTP · " + it }, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (dirty) ShellColors.Amber else ShellColors.TextLo)
             }
-            IconButton({ if (dirty) confirm = true else close() }, enabled = !busy) {
+            ShellyIconButton({ if (dirty) confirm = true else close() }, enabled = !busy) {
                 ShellIcon(ShellIcons.Close, "Close files for " + host.label)
             }
         }
     }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false },
+    if (confirm) ShellyAlert(presentation = Presentation.Destructive, onDismissRequest = { confirm = false },
         title = { Text("Discard unsaved edits?") },
         text = { Text("Closing Files will discard your changes to " + preview?.file?.name + ".") },
-        confirmButton = { TextButton(close, enabled = !busy) { Text("Discard", color = ShellColors.Danger) } },
-        dismissButton = { TextButton({ confirm = false }) { Text("Keep open") } })
+        confirmButton = { ShellyTextButton(close, enabled = !busy) { Text("Discard", color = ShellColors.Danger) } },
+        dismissButton = { ShellyTextButton({ confirm = false }) { Text("Keep open") } })
 }
 
 private fun SshTarget.displayName() = buildString {
@@ -258,27 +260,23 @@ internal fun matchingHosts(hosts: List<Host>, query: String, target: SshTarget?)
     if ('@' in query || ':' in query || query.startsWith("ssh ", true)) {
         return if (target != null) hosts.filter(target::matches) else emptyList()
     }
-    return hosts.filter { it.label.contains(query, true) || it.address.contains(query, true) || it.endpoint.contains(query, true) }
+    return hosts.filter { it.matchesHost(query) }
 }
 
 @Composable
-private fun ConnectionHeading(onNew: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 4.dp, top = 20.dp, bottom = 8.dp)) {
-        val compact = maxWidth < 302.dp * LocalDensity.current.fontScale
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BrandMark(size = 34.dp)
-            Spacer(Modifier.width(12.dp))
-            Text("Shelly", Modifier.weight(1f).semantics { heading() },
-                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
-            // Secondary weight: the empty state and quick connect own the primary action.
-            if (compact) {
-                FilledTonalIconButton(onNew) { ShellIcon(ShellIcons.Add, "New host") }
-            } else {
-                FilledTonalButton(onNew, shape = ControlShape, contentPadding = ActionPadding) {
-                    ShellIcon(ShellIcons.Add, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("New host")
-                }
+private fun ConnectionHeading(collapsed: Boolean, onNew: () -> Unit) {
+    val inset by animateDpAsState(if (collapsed) 4.dp else 18.dp, label = "Title inset")
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, top = inset, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        BrandMark(size = 32.dp)
+        Text("Shelly", Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.headlineLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        GlassSurface {
+            ShellyIconButton(onNew, Modifier.size(48.dp)) {
+                ShellIcon(ShellIcons.Add, "New host", Modifier.size(26.dp), tint = ShellColors.Accent)
             }
         }
     }
@@ -289,28 +287,47 @@ private fun RowScope.Shortcut(label: String, icon: ImageVector, color: Color, ac
     val interaction = remember { MutableInteractionSource() }
     Column(
         Modifier.weight(1f).pressFeedback(interaction).clip(CardShape)
-            .background(ShellColors.Surface).border(1.dp, CardBorder, CardShape)
-            .clickable(interactionSource = interaction, indication = ripple(), onClick = action).padding(vertical = 14.dp),
+            .clickable(interactionSource = interaction, indication = ripple(), onClick = action).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        IconTile(icon, color, 40.dp)
+        IconTile(icon, color, 48.dp)
         Text(label, style = MaterialTheme.typography.labelLarge, color = ShellColors.TextHi,
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, onEdit: () -> Unit, onPin: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    Surface(
-        onOpen, Modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
-        border = BorderStroke(1.dp, CardBorder),
-    ) {
+    val pin by rememberUpdatedState(onPin)
+    val files by rememberUpdatedState(onFiles)
+    val swipe = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
+        when (value) {
+            SwipeToDismissBoxValue.StartToEnd -> pin()
+            SwipeToDismissBoxValue.EndToStart -> files()
+            SwipeToDismissBoxValue.Settled -> Unit
+        }
+        false
+    })
+    SwipeToDismissBox(swipe, modifier = Modifier.clip(CardShape), backgroundContent = {
+        val start = swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+        Box(Modifier.fillMaxSize().background(ShellColors.AccentSurface).padding(horizontal = 20.dp),
+            contentAlignment = if (start) Alignment.CenterStart else Alignment.CenterEnd) {
+            ShellIcon(when {
+                !start -> ShellIcons.FolderOpen
+                host.favorite -> ShellIcons.Unpin
+                else -> ShellIcons.PushPin
+            }, null, tint = ShellColors.Accent)
+        }
+    }) {
         Row(
-            Modifier.heightIn(min = 76.dp).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().clip(CardShape).background(ShellColors.Surface)
+                .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "Host options")
+                .heightIn(min = 72.dp).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OsAvatar(host.os, 44.dp, host.online)
+            OsAvatar(host.displayOs, 44.dp, host.online)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(host.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -320,15 +337,15 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
                     Text(it,style=MaterialTheme.typography.labelSmall,color=ShellColors.Online)
                 }
             }
-            IconButton(onFiles) { ShellIcon(ShellIcons.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
+            ShellyIconButton(onFiles) { ShellIcon(ShellIcons.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
             Box {
-                IconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
-                ShellMenu(menu, { menu = false }) {
-                    ShellMenuItem({ Text("Browse files") }, { menu = false; onFiles() },
+                ShellyIconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
+                ShellyMenu(menu, { menu = false }) {
+                    ShellyMenuItem({ Text("Browse files") }, { menu = false; onFiles() },
                         leadingIcon = { ShellIcon(ShellIcons.FolderOpen, null) })
-                    ShellMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onPin() },
+                    ShellyMenuItem({ Text(if (host.favorite) "Unpin" else "Pin to Connections") }, { menu = false; onPin() },
                         leadingIcon = { ShellIcon(if (host.favorite) ShellIcons.Unpin else ShellIcons.PushPin, null) })
-                    ShellMenuItem({ Text("Edit host") }, { menu = false; onEdit() },
+                    ShellyMenuItem({ Text("Edit host") }, { menu = false; onEdit() },
                         leadingIcon = { ShellIcon(ShellIcons.Edit, null) })
                 }
             }
@@ -354,7 +371,7 @@ private fun SessionCard(host: Host, status: TerminalStatus, scheme: String, onOp
         Row(Modifier.heightIn(min = 72.dp).padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box {
-                IconTile(ShellIcons.Terminal, if (status.connected) tint else ShellColors.Accent, 40.dp)
+                OsAvatar(host.displayOs, 40.dp)
                 if (status.connected) StatusBadge(Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -368,8 +385,8 @@ private fun SessionCard(host: Host, status: TerminalStatus, scheme: String, onOp
                     Text(state, color = tint, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
-            IconButton(onFiles) { ShellIcon(ShellIcons.FolderOpen, "Browse files on ${host.label}", tint = ShellColors.TextLo) }
-            IconButton(onClose) { ShellIcon(ShellIcons.Close, "Close session for ${host.label}", tint = ShellColors.TextLo) }
+            ShellyIconButton(onFiles) { ShellIcon(ShellIcons.FolderOpen, "Browse files on ${host.label}", tint = ShellColors.TextLo) }
+            ShellyIconButton(onClose) { ShellIcon(ShellIcons.Close, "Close session for ${host.label}", tint = ShellColors.TextLo) }
         }
     }
 }
@@ -379,14 +396,14 @@ private fun LocalLinuxCard(host: Host, onOpen: () -> Unit, onFiles: () -> Unit) 
         border = BorderStroke(1.dp, CardBorder)) {
         Row(Modifier.heightIn(min = 72.dp).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            IconTile(ShellIcons.Terminal, ShellColors.Online, 40.dp)
+            OsAvatar(host.displayOs, 40.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(host.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Local shell · no server needed", color = ShellColors.TextLo,
                     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             TagChip("Local")
-            IconButton(onFiles) { ShellIcon(ShellIcons.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
+            ShellyIconButton(onFiles) { ShellIcon(ShellIcons.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
         }
     }
 }

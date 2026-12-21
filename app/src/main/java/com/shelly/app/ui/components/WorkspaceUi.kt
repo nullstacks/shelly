@@ -1,5 +1,7 @@
 package com.shelly.app.ui.components
 
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -51,7 +53,7 @@ fun WorkspaceRow(
     }
 }
 
-/** A navigation row inside a [ListGroup]: it shares the group's surface and only owns its ripple. */
+/** A navigation row inside a [ShellySection]: it shares the group's surface and only owns its ripple. */
 @Composable
 fun GroupRow(
     title: String,
@@ -69,18 +71,32 @@ fun GroupRow(
 
 @Composable
 private fun WorkspaceRowContent(title: String, detail: String?, icon: ImageVector, tint: Color, trailing: String? = null) {
-    Row(
-        Modifier.heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        IconTile(icon, tint, 36.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
+    ShellyListRow(title, detail, padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        leading = { IconTile(icon, tint, 32.dp) }) {
         if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelLarge, color = ShellColors.TextLo, maxLines = 1)
         ShellIcon(ShellIcons.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo.copy(alpha = .7f))
+    }
+}
+
+@Composable
+internal fun ShellyListRow(
+    title: String, detail: String?, modifier: Modifier = Modifier,
+    padding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    monospaceTitle: Boolean = false, monospaceDetail: Boolean = false,
+    enabled: Boolean = true, lineLimit: Int = 2,
+    leading: (@Composable () -> Unit)? = null, trailing: @Composable () -> Unit = {},
+) {
+    Row(modifier.fillMaxWidth().heightIn(min = 60.dp).padding(padding),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        leading?.invoke()
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = if (monospaceTitle) MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono)
+                else MaterialTheme.typography.titleMedium, color = if (enabled) ShellColors.TextHi else ShellColors.TextLo,
+                maxLines = lineLimit, overflow = TextOverflow.Ellipsis)
+            if (detail != null) Text(detail, style = if (monospaceDetail) MaterialTheme.typography.bodySmall.copy(fontFamily = Mono)
+                else MaterialTheme.typography.bodySmall, color = ShellColors.TextLo, maxLines = lineLimit, overflow = TextOverflow.Ellipsis)
+        }
+        trailing()
     }
 }
 
@@ -109,7 +125,7 @@ private fun EmptyWorkspaceContent(title: String, description: String, modifier: 
 
 @Composable
 fun WorkspaceBack(onBack: () -> Unit) {
-    IconButton(onBack) { ShellIcon(ShellIcons.ArrowBack, "Back") { ClassicIcons.navigateBack } }
+    ShellyIconButton(onBack) { ShellIcon(ShellIcons.ArrowBack, "Back", tint = ShellColors.Accent) }
 }
 
 /** Entry point for workspaces that need a saved host. */

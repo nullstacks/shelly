@@ -8,6 +8,8 @@ import java.time.format.DateTimeFormatter
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 private val dayAndClock = DateTimeFormatter.ofPattern("MMM d, HH:mm")
 private val fullDate = DateTimeFormatter.ofPattern("MMM d, yyyy")
+private val weekdayDay = DateTimeFormatter.ofPattern("EEEE, MMM d")
+private val monthDayYear = DateTimeFormatter.ofPattern("MMM d, yyyy")
 
 /** "Today, 14:02", "Yesterday, 09:15", "Nov 25, 18:40", or "Nov 25, 2025" for older years. */
 fun historyTime(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
@@ -27,6 +29,6 @@ fun historyDay(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String
     return when (day) {
         today -> "Today"
         today.minusDays(1) -> "Yesterday"
-        else -> day.format(DateTimeFormatter.ofPattern(if (day.year == today.year) "EEEE, MMM d" else "MMM d, yyyy"))
+        else -> day.format(if (day.year == today.year) weekdayDay else monthDayYear)
     }
 }

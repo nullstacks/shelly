@@ -49,6 +49,11 @@ internal class LocalFiles(private val root: File) {
 
     private fun stat(file: File) = runCatching { Os.lstat(file.path) }.getOrNull()
 
+    fun resolveLink(path: String, entry: RemoteFile): RemoteFile {
+        val target = file(path)
+        return entry.copy(isDir = target.isDirectory, sizeBytes = target.length())
+    }
+
     fun browse(path: String): RemoteDirectory {
         val (guest, folder) = resolve(path.ifEmpty { "/root" })
         require(folder.isDirectory) { "This folder does not exist." }
@@ -59,13 +64,11 @@ internal class LocalFiles(private val root: File) {
         val entries = folder.list().orEmpty().mapNotNull { name ->
             val entry = File(folder, name)
             val info = stat(entry) ?: return@mapNotNull null
-            val link = OsConstants.S_ISLNK(info.st_mode)
-            val target = if (link) runCatching { file("$guest/$name") }.getOrNull() else entry
-            val directory = OsConstants.S_ISDIR(info.st_mode) || (link && target?.isDirectory == true)
+            val directory = OsConstants.S_ISDIR(info.st_mode)
             val modified = Instant.ofEpochSecond(info.st_mtime)
             val time = modified.atZone(zone)
             RemoteFile(
-                name, directory, if (directory) 0 else if (link) target?.length() ?: 0 else info.st_size,
+                name, directory, if (directory) 0 else info.st_size,
                 if (time.toLocalDate() == today) "Today, ${time.format(clock)}" else time.format(format),
                 permissions(info.st_mode), modified.toEpochMilli(),
             )

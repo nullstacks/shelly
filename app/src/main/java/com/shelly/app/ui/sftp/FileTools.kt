@@ -1,5 +1,7 @@
 package com.shelly.app.ui.sftp
 
+import com.shelly.app.ui.design.*
+
 import com.shelly.app.ui.components.ShellIcon
 import com.shelly.app.ui.components.ShellSwitch
 import android.content.ContentResolver
@@ -9,6 +11,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import com.shelly.app.ui.components.FileIcon
+import com.shelly.app.ui.theme.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -23,38 +35,64 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 
-internal class Transfer(val name: String, val work: suspend Transfer.() -> Unit) {
-    var status by mutableStateOf("Waiting")
-    @Volatile var paused = false
+internal enum class TransferKind { Upload, Download, Operation }
+
+internal class Transfer(val name: String, val kind: TransferKind, val work: suspend Transfer.() -> Unit) {
+    var status by mutableStateOf("Queued")
+    var paused by mutableStateOf(false)
+    var active by mutableStateOf(false)
+    var fraction by mutableStateOf<Float?>(null)
+    var currentFile by mutableStateOf<String?>(null)
     @Volatile var canceled = false
     var job: Job? = null
-    private var started = System.currentTimeMillis()
 
-    fun progress(total: Long) = TransferProgress { n ->
-        while (paused && !canceled) Thread.sleep(120)
-        val speed = n * 1000 / (System.currentTimeMillis() - started).coerceAtLeast(1)
-        val eta = if (speed > 0 && total > n) " · ${(total-n)/speed}s left" else ""
-        status = "${n.readableSize()} · ${speed.readableSize()}/s$eta"
-        !canceled
+    fun progress(total: Long, file: String = name): TransferProgress {
+        currentFile = file
+        fraction = if (total > 0) 0f else null
+        status = if (total > 0) "0 B of ${total.readableSize()}" else "Starting…"
+        var started = android.os.SystemClock.elapsedRealtime()
+        return TransferProgress { n ->
+            val before = android.os.SystemClock.elapsedRealtime()
+            while (paused && !canceled) { TransferWatchdog.progress(); Thread.sleep(120) }
+            val elapsed = (before - started).coerceAtLeast(250)
+            started += android.os.SystemClock.elapsedRealtime() - before
+            val speed = n * 1000 / elapsed
+            fraction = if (total > 0) (n.toFloat() / total).coerceIn(0f, 1f) else null
+            val seconds = if (speed > 0 && total > n) (total - n + speed - 1) / speed else 0
+            status = buildString {
+                append(n.readableSize())
+                if (total > 0) append(" of ${total.readableSize()}")
+                if (speed > 0) append(" · ${speed.readableSize()}/s")
+                if (seconds > 0) append(if (seconds < 60) " · ${seconds}s left" else " · ${(seconds + 59) / 60}m left")
+            }
+            !canceled
+        }
     }
-
     fun start() {
         Transfers.running = true
         canceled = false
         paused = false
+        active = true
+        fraction = null
+        currentFile = null
         status = "Queued"
         job =
             Transfers.scope.launch {
                 try {
                     Transfers.lock.withLock {
-                        started = System.currentTimeMillis()
                         status = "Working"
                         work()
+                        ensureActive()
                         status = "Done"
                     }
                 } catch (e: Exception) {
                     status = if (canceled) "Canceled" else e.message ?: "Failed"
                 } finally {
+                    active = false
+                    paused = false
+                    // Keep retry actions available without retaining every past transfer.
+                    Transfers.items.filter { it.job?.isCompleted == true }.dropLast(9)
+                        .forEach { Transfers.items.remove(it) }
                     Transfers.running =
                         Transfers.items.any { it !== this@Transfer && it.job?.isActive == true }
                 }
@@ -69,43 +107,90 @@ internal object Transfers {
     var running by mutableStateOf(false)
     val items = mutableStateListOf<Transfer>()
 
-    fun add(name: String, work: suspend Transfer.() -> Unit) {
+    fun add(name: String, kind: TransferKind = TransferKind.Operation, work: suspend Transfer.() -> Unit) {
         running = true
-        val t = Transfer(name, work)
+        val t = Transfer(name, kind, work)
         items.add(t)
         t.start()
     }
 }
 
 @Composable
-internal fun QueueView() {
-    Transfers.items.toList().forEach { t ->
-        Panel(t.name, t.status) {
-            Actions {
-                if (t.job?.isCompleted == false) {
-                    var hold by remember(t) { mutableStateOf(false) }
-                    TextButton({
-                        hold = !hold
-                        t.paused = hold
-                    }) {
-                        Text(if (hold) "Resume" else "Pause")
+internal fun QueueView(modifier: Modifier = Modifier) {
+    if (Transfers.items.isEmpty()) return
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Transfers.items.forEach { t -> key(t) { TransferCard(t) } }
+    }
+}
+
+@Composable
+internal fun TransferCard(t: Transfer) {
+    val done = !t.active && t.status == "Done"
+    val failed = !t.active && !done && !t.canceled
+    val tone = when {
+        done -> ShellColors.Online
+        failed -> ShellColors.Danger
+        t.paused || t.canceled -> ShellColors.TextLo
+        else -> ShellColors.Accent
+    }
+    val symbol = when {
+        done -> ShellIcons.Check
+        failed -> ShellIcons.Warning
+        t.kind == TransferKind.Upload -> ShellIcons.FileUpload
+        t.kind == TransferKind.Download -> ShellIcons.FileDownload
+        else -> ShellIcons.Refresh
+    }
+    val value = t.fraction
+    val label = when {
+        t.paused -> "Paused"
+        !t.active -> if (failed) "Failed" else t.status
+        t.status == "Queued" -> "Queued"
+        t.kind == TransferKind.Upload -> "Uploading"
+        t.kind == TransferKind.Download -> "Downloading"
+        else -> "Working"
+    }
+    Surface(shape = CardShape, color = ShellColors.Surface, modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, tone.copy(alpha = .16f))) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(38.dp).background(tone.copy(alpha = .13f), CircleShape), contentAlignment = Alignment.Center) {
+                    ShellIcon(symbol, null, Modifier.size(21.dp), tint = tone)
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Text(if (t.active && value != null) "$label · ${(value * 100).toInt()}%" else label,
+                        style = MaterialTheme.typography.labelMedium, color = tone, fontWeight = FontWeight.SemiBold)
+                    Text(if (t.active) t.currentFile ?: t.name else t.name, maxLines = 1,
+                        overflow = TextOverflow.MiddleEllipsis, style = MaterialTheme.typography.titleSmall, color = ShellColors.TextHi)
+                }
+                if (t.active && t.kind != TransferKind.Operation && t.status != "Queued") {
+                    ShellyIconButton({ t.paused = !t.paused }) {
+                        ShellIcon(if (t.paused) ShellIcons.PlayArrow else ShellIcons.Pause,
+                            if (t.paused) "Resume" else "Pause", Modifier.size(19.dp))
                     }
-                    TextButton({
+                } else if (!t.active && !done) {
+                    ShellyIconButton({ t.start() }) { ShellIcon(ShellIcons.Refresh, "Retry") }
+                }
+                ShellyIconButton({
+                    if (t.active) {
                         t.canceled = true
                         t.job?.cancel()
-                        t.status = "Canceled"
-                    }) {
-                        Text("Cancel")
-                    }
-                } else {
-                    if (t.status != "Done") TextButton({ t.start() }) { Text("Retry") }
-                    TextButton({ Transfers.items.remove(t) }) { Text("Dismiss") }
-                }
+                    } else Transfers.items.remove(t)
+                }) { ShellIcon(ShellIcons.Close, if (t.active) "Cancel" else "Dismiss", Modifier.size(20.dp), tint = ShellColors.TextLo) }
+            }
+            if (t.active && t.status != "Queued") {
+                ShellyProgress(
+                    progress = if (value == null && !t.paused) null else ({ value ?: 0f }),
+                    modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
+                    color = tone, trackColor = ShellColors.TextLo.copy(alpha = .16f),
+                )
+            }
+            if (failed || (t.active && t.currentFile != null)) {
+                Text(if (t.paused) t.status.substringBefore(" · ") else t.status, Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
             }
         }
     }
 }
-
 private val trust = ServiceLocator.hostTrust::confirm
 
 private fun root(uri: Uri) = Docs.buildDocumentUriUsingTree(uri, Docs.getTreeDocumentId(uri))
@@ -135,7 +220,7 @@ private suspend fun Transfer.sendTree(
                         path,
                         { checkNotNull(r.openInputStream(child)) },
                         trust,
-                        progress(c.getLong(3)),
+                        progress(c.getLong(3), c.getString(1)),
                     )
                     .getOrThrow()
         }
@@ -178,7 +263,7 @@ private suspend fun Transfer.fetchTree(
                     path,
                     { checkNotNull(r.openOutputStream(child)) },
                     trust,
-                    progress(f.sizeBytes),
+                    progress(f.sizeBytes, f.name),
                 )
             } catch (e: Exception) {
                 runCatching { Docs.deleteDocument(r, child) }
@@ -187,6 +272,7 @@ private suspend fun Transfer.fetchTree(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun FileTools(
     vm: SftpViewModel,
@@ -210,7 +296,7 @@ internal fun FileTools(
     val upload =
         rememberLauncherForActivityResult(OpenDocumentTree()) { uri ->
             if (uri != null)
-                Transfers.add("Upload to ${loc.folder}") {
+                Transfers.add("Upload to ${loc.folder}", TransferKind.Upload) {
                     withContext(Dispatchers.IO) { this@add.sendTree(resolver, root(uri), loc) }
                     vm.refresh()
                 }
@@ -219,7 +305,7 @@ internal fun FileTools(
         rememberLauncherForActivityResult(OpenDocumentTree()) { uri ->
             val copy = picked.toList()
             if (uri != null)
-                Transfers.add("Download ${copy.size} items") {
+                Transfers.add(copy.singleOrNull()?.name ?: "${copy.size} items", TransferKind.Download) {
                     withContext(Dispatchers.IO) {
                         this@add.fetchTree(resolver, root(uri), loc, copy)
                     }
@@ -228,18 +314,20 @@ internal fun FileTools(
     // File tools and Shell here live in the Files toolbar; only resumable documents stay here.
     if (vm.documents.isNotEmpty()) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Actions {
-            for ((path, f) in vm.documents) OutlinedButton({ vm.resume(path) }) {
+            for ((path, f) in vm.documents) ShellySecondaryButton({ vm.resume(path) }) {
                 Text(f.file.name + if (f.position.draft != null) " •" else "")
             }
         }
     }
-    QueueView()
-    if (open)
-        AlertDialog(
-            onDismissRequest = { setOpen(false) },
-            title = { Text("File tools") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+    QueueView(Modifier.padding(horizontal = PageGutter, vertical = 4.dp))
+    if (open) {
+        ShellySheet({ setOpen(false) }) {
+            SheetHeader("File tools", "Done") { setOpen(false) }
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f, fill = false).imePadding(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+            ) {
+                item {
                     Text(loc.folder)
                     var follow by
                         remember(loc.hostId) {
@@ -248,7 +336,7 @@ internal fun FileTools(
                                     .getOrDefault(false)
                             )
                         }
-                    Actions {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         ShellSwitch(
                             follow,
                             {
@@ -265,7 +353,7 @@ internal fun FileTools(
                         )
                         Text("Follow shell folder (OSC 7)")
                     }
-                    TextButton({
+                    ShellyTextButton({
                         val l = (0 until paths.length()).map { paths.getString(it) }
                         val next =
                             JSONArray(if (loc.folder in l) l - loc.folder else l + loc.folder)
@@ -273,46 +361,47 @@ internal fun FileTools(
                             .onSuccess { paths = next }
                             .onFailure { vm.showError("Could not save favorites.") }
                     }) {
-                        Text("Toggle favorite")
+                        Text(if ((0 until paths.length()).any { paths.optString(it) == loc.folder }) "Remove favorite" else "Add favorite")
                     }
-                    for (i in 0 until paths.length()) TextButton({
+                    for (i in 0 until paths.length()) ShellyTextButton({
                         vm.open(paths.getString(i))
                         setOpen(false)
                     }) {
-                        ShellIcon(ShellIcons.Star, "Favorite", Modifier.size(18.dp))
+                        ShellIcon(ShellIcons.compact(ShellIcons.Star), "Favorite", Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(paths.getString(i))
                     }
-                    for (path in vm.recent) TextButton({
+                    for (path in vm.recent) ShellyTextButton({
                         vm.open(path)
                         setOpen(false)
                     }) {
                         Text("Recent · $path")
                     }
-                    OutlinedTextField(
+                    ShellyField(
                         dest,
                         { dest = it },
+                        Modifier.fillMaxWidth(),
                         label = { Text("Name, absolute folder or mode") },
                     )
-                    Actions {
-                        TextButton({
+                    FlowRow(Modifier.fillMaxWidth()) {
+                        ShellyTextButton({
                             setOpen(false)
                             newFolder()
                         }) {
                             Text("New folder")
                         }
-                        TextButton({ action = "Create" }, enabled = isRemoteEntryName(dest)) {
+                        ShellyTextButton({ action = "Create" }, enabled = isRemoteEntryName(dest)) {
                             Text("New file")
                         }
-                        TextButton({
+                        ShellyTextButton({
                             upload.launch(null)
                             setOpen(false)
                         }) {
                             Text("Upload folder")
                         }
                     }
-                    Actions {
-                        for (a in listOf("Copy", "Move", "Permissions")) TextButton(
+                    FlowRow(Modifier.fillMaxWidth()) {
+                        for (a in listOf("Copy", "Move", "Permissions")) ShellyTextButton(
                             { action = a },
                             enabled =
                                 picked.isNotEmpty() &&
@@ -321,7 +410,7 @@ internal fun FileTools(
                         ) {
                             Text(a)
                         }
-                        TextButton(
+                        ShellyTextButton(
                             {
                                 download.launch(null)
                                 setOpen(false)
@@ -331,17 +420,27 @@ internal fun FileTools(
                             Text("Download")
                         }
                     }
-                    for (f in files) Actions {
-                        Checkbox(f in picked, { if (it) picked.add(f) else picked.remove(f) })
-                        Text(f.name)
+                    HorizontalDivider()
+                }
+                items(files, key = { it.name }) { file ->
+                    val checked = file in picked
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(checked, role = Role.Checkbox) {
+                            if (it) picked.add(file) else picked.remove(file)
+                        }.padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        ShellyCheck(checked, null)
+                        FileIcon(file, 28.dp)
+                        Text(file.name, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-            },
-            confirmButton = { TextButton({ setOpen(false) }) { Text("Done") } },
-        )
+            }
+        }
+    }
     if (action != "") {
         val op = action
-        Ask("$op?", picked.joinToString { it.name } + " → " + dest, { action = "" }) {
+        ShellyConfirmation("$op?", picked.joinToString { it.name } + " → " + dest, { action = "" }) {
             val batch = picked.toList()
             val target = dest
             setOpen(false)

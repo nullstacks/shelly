@@ -1,5 +1,7 @@
 package com.shelly.app.ui.components
 
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,7 +19,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -41,7 +45,7 @@ import com.shelly.app.ui.theme.*
 /** Reserved at the end of scrolling content, never around the viewport. */
 val LocalDockInset = compositionLocalOf { 0.dp }
 
-val CardBorder: Color @Composable get() = ShellColors.Outline.copy(alpha = if (ShellColors.dark) .9f else .75f)
+val CardBorder: Color @Composable get() = ShellColors.Outline.copy(alpha = .56f)
 
 // region Status & identity
 
@@ -61,29 +65,20 @@ fun StatusBadge(modifier: Modifier = Modifier) {
 
 @Composable
 fun OsAvatar(os: OsType, size: Dp = 44.dp, online: Boolean = false) {
-    val icon = when (os) {
-        OsType.UBUNTU -> ShellIcons.Dns
-        OsType.DEBIAN -> ShellIcons.Storage
-        OsType.LINUX -> ShellIcons.Terminal
-        OsType.MACOS -> ShellIcons.LaptopMac
-        OsType.WINDOWS -> ShellIcons.DesktopWindows
-        OsType.RASPI -> ShellIcons.Memory
-    }
     Box {
-        val tint = if (ShellColors.dark) os.tint else when (os) {
-            OsType.UBUNTU, OsType.DEBIAN -> ShellColors.Danger
-            OsType.RASPI -> ShellColors.Online
-            else -> ShellColors.Sky
-        }
-        IconTile(icon, tint, size)
+        OsIcon(os, size)
         if (online) StatusBadge(Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp))
     }
 }
 
 @Composable
 fun IconTile(icon: ImageVector, tint: Color, size: Dp = 40.dp) {
-    Box(Modifier.size(size).background(tint.copy(alpha = if (ShellColors.dark) .14f else .09f), RoundedCornerShape(28)), contentAlignment = Alignment.Center) {
-        ShellIcon(icon, null, tint = tint, modifier = Modifier.size(size * .61f))
+    val fill = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(
+        androidx.compose.ui.graphics.lerp(tint, Color.White, .14f), tint,
+    ))
+    val ink = if (tint.luminance() > .38f) Color.Black else Color.White
+    Box(Modifier.size(size).background(fill, IconTokens.tile), contentAlignment = Alignment.Center) {
+        ShellIcon(if (size <= 32.dp) ShellIcons.compact(icon) else icon, null, tint = ink, modifier = Modifier.size(size * .58f))
     }
 }
 
@@ -114,7 +109,7 @@ fun ConstrainedContent(modifier: Modifier = Modifier, content: @Composable BoxSc
 }
 
 /**
- * Top-level screen frame: a Material medium top app bar that collapses as the content scrolls,
+ * Top-level screen frame: a large top app bar that collapses as the content scrolls,
  * with slots for the screen's single FAB and snackbars.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -140,19 +135,19 @@ fun ScreenScaffold(
         topBar = {
             val colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = Color.Transparent, scrolledContainerColor = ShellColors.Surface,
-                navigationIconContentColor = ShellColors.TextHi, titleContentColor = ShellColors.TextHi,
-                actionIconContentColor = ShellColors.TextLo,
+                navigationIconContentColor = ShellColors.Accent, titleContentColor = ShellColors.TextHi,
+                actionIconContentColor = ShellColors.Accent,
             )
             val heading: @Composable () -> Unit = titleContent ?: {
                 Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (compact) {
                 Column {
-                    TopAppBar(title = heading, navigationIcon = navigationIcon, actions = actions, colors = colors)
+                    CenterAlignedTopAppBar(title = heading, navigationIcon = navigationIcon, actions = actions, colors = colors)
                     HorizontalDivider(color = CardBorder)
                 }
             } else {
-                MediumTopAppBar(title = heading, navigationIcon = navigationIcon, actions = actions, colors = colors, scrollBehavior = scroll)
+                LargeTopAppBar(title = heading, navigationIcon = navigationIcon, actions = actions, colors = colors, scrollBehavior = scroll)
             }
         },
         // This empty slot positions the FAB and snackbar above the floating navigation.
@@ -169,16 +164,16 @@ fun ScreenScaffold(
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, topPadding: Dp = 20.dp, bottomPadding: Dp = 8.dp) {
     Text(
-        text, modifier.padding(start = 4.dp, top = topPadding + 4.dp, bottom = bottomPadding)
-            .semantics { heading() }.sectionMarker(ShellColors.Accent),
-        color = ShellColors.TextLo, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+        text, modifier.padding(start = 10.dp, top = topPadding + 4.dp, bottom = bottomPadding)
+            .semantics { heading() },
+        color = ShellColors.TextHi, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
         maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 
 @Composable
 fun SurfaceCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface, border = BorderStroke(1.dp, CardBorder)) {
+    Surface(modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface, border = BorderStroke(Dp.Hairline, CardBorder)) {
         Column(content = content)
     }
 }
@@ -188,17 +183,17 @@ fun SurfaceCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.
  * carrying its own card and border.
  */
 @Composable
-fun ListGroup(modifier: Modifier = Modifier, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun ShellySection(modifier: Modifier = Modifier, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth()) {
         if (title != null) SectionLabel(title, topPadding = 12.dp)
         SurfaceCard(content = content)
     }
 }
 
-/** Hairline between rows of a [ListGroup], aligned with the row text rather than the icon. */
+/** Hairline between rows of a [ShellySection], aligned with the row text rather than the icon. */
 @Composable
 fun GroupDivider(startInset: Dp = 64.dp) =
-    HorizontalDivider(Modifier.padding(start = startInset), thickness = 1.dp, color = CardBorder)
+    HorizontalDivider(Modifier.padding(start = startInset), thickness = Dp.Hairline, color = ShellColors.Outline)
 
 // endregion
 
@@ -207,11 +202,11 @@ fun GroupDivider(startInset: Dp = 64.dp) =
 @Composable
 fun PrimaryAction(label: String, icon: ImageVector, onClick: () -> Unit, enabled: Boolean = true) {
     val interaction = remember { MutableInteractionSource() }
-    Button(
-        onClick, Modifier.pressFeedback(interaction), enabled = enabled, shape = ControlShape,
+    ShellyButton(
+        onClick, Modifier, enabled = enabled, shape = androidx.compose.foundation.shape.CircleShape,
         contentPadding = ActionPadding, interactionSource = interaction,
     ) {
-        ShellIcon(icon, null, Modifier.size(18.dp))
+        ShellIcon(ShellIcons.compact(icon), null, Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(label)
     }
@@ -224,7 +219,7 @@ fun ShellFab(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Mo
         onClick = onClick,
         modifier = modifier,
         expanded = expanded,
-        shape = ControlShape,
+        shape = androidx.compose.foundation.shape.CircleShape,
         containerColor = ShellColors.Accent,
         contentColor = ShellColors.Ink,
         icon = { ShellIcon(icon, contentDescription = if (expanded) null else label) },
@@ -253,7 +248,7 @@ fun ShellTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     val textStyle = MaterialTheme.typography.bodyLarge
-    OutlinedTextField(
+    ShellyField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
@@ -269,18 +264,12 @@ fun ShellTextField(
         keyboardActions = keyboardActions,
         visualTransformation = visualTransformation,
         shape = ControlShape,
-        colors = OutlinedTextFieldDefaults.colors(
-            unfocusedContainerColor = ShellColors.Surface,
-            focusedContainerColor = ShellColors.Surface,
-            errorContainerColor = ShellColors.Surface,
-            unfocusedBorderColor = ShellColors.FieldOutline,
-        ),
     )
 }
 
 /** Filled, fully rounded search field with its own clear affordance. */
 @Composable
-fun SearchField(
+fun ShellySearchBar(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
@@ -288,19 +277,20 @@ fun SearchField(
     /** A 48 dp field for dense toolbars; the default matches Material's 56 dp text field. */
     compact: Boolean = false,
 ) {
-    if (compact) {
-        CompactSearchField(value, onValueChange, placeholder, modifier)
-        return
-    }
-    TextField(
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val focused = remember { androidx.compose.runtime.mutableStateOf(false) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    val fieldModifier = Modifier.weight(1f).onFocusChanged { focused.value = it.hasFocus }
+    if (compact) CompactSearchField(value, onValueChange, placeholder, fieldModifier)
+    else ShellyField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = fieldModifier,
         singleLine = true,
         placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { ShellIcon(ShellIcons.Search, null) },
         trailingIcon = {
-            if (value.isNotEmpty()) IconButton({ onValueChange("") }) { ShellIcon(ShellIcons.Close, "Clear search") }
+            if (value.isNotEmpty()) ShellyIconButton({ onValueChange("") }) { ShellIcon(ShellIcons.Close, "Clear search") }
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         shape = CardShape,
@@ -313,6 +303,11 @@ fun SearchField(
             errorIndicatorColor = Color.Transparent,
         ),
     )
+    if (focused.value && !compact) ShellyTextButton({
+        onValueChange("")
+        focus.clearFocus()
+    }) { Text("Cancel") }
+    }
 }
 
 @Composable
@@ -322,17 +317,7 @@ internal fun ShellSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Switch(
-        checked, onCheckedChange, modifier = modifier, enabled = enabled,
-        thumbContent = {
-            ShellIcon(if (checked) ShellIcons.Check else ShellIcons.Remove, null, Modifier.size(16.dp))
-        },
-        colors = SwitchDefaults.colors(
-            uncheckedThumbColor = ShellColors.TextLo,
-            uncheckedTrackColor = ShellColors.Raised,
-            uncheckedBorderColor = ShellColors.FieldOutline,
-        ),
-    )
+    ShellyToggle(checked, onCheckedChange, modifier, enabled)
 }
 
 /** The row owns the touch target and the switch reflects its state. */
@@ -347,20 +332,12 @@ fun SwitchRow(
     enabled: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
 ) {
-    Row(
-        modifier.fillMaxWidth()
-            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
-            .heightIn(min = 64.dp).padding(contentPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (icon != null) IconTile(icon, if (enabled) ShellColors.Accent else ShellColors.Offline, 36.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = if (enabled) ShellColors.TextHi else ShellColors.TextLo)
-            if (subtitle != null) Text(subtitle, color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
-        }
-        ShellSwitch(checked, null, enabled = enabled)
-    }
+    ShellyListRow(title, subtitle,
+        modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .heightIn(min = 64.dp),
+        padding = contentPadding, enabled = enabled, lineLimit = Int.MAX_VALUE,
+        leading = if (icon == null) null else ({ IconTile(icon, if (enabled) ShellColors.Accent else ShellColors.Offline, 36.dp) }),
+    ) { ShellSwitch(checked, null, enabled = enabled) }
 }
 
 // endregion
@@ -440,8 +417,8 @@ private fun CompactSearchField(value: String, onValueChange: (String) -> Unit, p
                     field()
                 }
                 if (value.isNotEmpty()) {
-                    IconButton({ onValueChange("") }, Modifier.size(48.dp)) {
-                        ShellIcon(ShellIcons.Close, "Clear search", Modifier.size(18.dp), tint = ShellColors.TextLo)
+                    ShellyIconButton({ onValueChange("") }, Modifier.size(48.dp)) {
+                        ShellIcon(ShellIcons.compact(ShellIcons.Close), "Clear search", Modifier.size(18.dp), tint = ShellColors.TextLo)
                     }
                 }
             }

@@ -4,9 +4,12 @@ import androidx.compose.ui.graphics.Color
 
 enum class AuthType { PASSWORD, KEY }
 
-enum class OsType(val glyph: String, val tint: Color) {
-    UBUNTU("U", Color(0xFFFF8A5B)), DEBIAN("D", Color(0xFFFF5C8A)), LINUX("L", Color(0xFFFFC857)),
-    MACOS("M", Color(0xFF9AA5B8)), WINDOWS("W", Color(0xFF4DA3FF)), RASPI("R", Color(0xFF5EEAD4))
+enum class OsType(val label: String) {
+    AUTO("Automatic"), UBUNTU("Ubuntu"), DEBIAN("Debian"), ARCH("Arch Linux"), FEDORA("Fedora"),
+    KALI("Kali Linux"), ALPINE("Alpine Linux"), RASPI("Raspberry Pi OS"), MINT("Linux Mint"),
+    CENTOS("CentOS"), ROCKY("Rocky Linux"), ALMA("AlmaLinux"), RHEL("Red Hat Enterprise Linux"),
+    SUSE("openSUSE"), LINUX("Linux"), WINDOWS("Windows"), MACOS("macOS"), FREEBSD("FreeBSD"),
+    UNKNOWN("Other system"),
 }
 
 data class Host(
@@ -19,7 +22,7 @@ data class Host(
     val keyId: String? = null,
     val group: String = "Ungrouped",
     val tags: List<String> = emptyList(),
-    val os: OsType = OsType.LINUX,
+    val os: OsType = OsType.AUTO,
     val online: Boolean = false,
     val lastConnected: String? = null,
     val lastConnectedAt: Long = 0,
@@ -30,7 +33,9 @@ data class Host(
     val favorite: Boolean = false,
     /** The on-device Alpine environment, not a remote server. Never persisted. */
     val local: Boolean = false,
+    val detectedOs: OsType? = null,
 ) {
+    val displayOs: OsType get() = if (os == OsType.AUTO) detectedOs ?: OsType.UNKNOWN else os
     val endpoint: String
         get() {
             if (local) return "alpine · this device"

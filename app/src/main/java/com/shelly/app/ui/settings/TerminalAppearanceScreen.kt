@@ -1,12 +1,15 @@
 package com.shelly.app.ui.settings
 
+import com.shelly.app.ui.design.*
+
 import com.shelly.app.ui.components.ShellIcon
 import com.shelly.app.ui.components.ShellSwitch
-import com.shelly.app.ui.components.ShellMenu
-import com.shelly.app.ui.components.ShellMenuItem
+import com.shelly.app.ui.components.ShellyMenu
+import com.shelly.app.ui.components.ShellyMenuItem
 import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -101,8 +104,8 @@ internal fun TerminalAppearanceScreen(repo: ShellRepository, onBack: () -> Unit)
         }
     }
     error?.let { message ->
-        AlertDialog(onDismissRequest = { error = null }, title = { Text("Terminal appearance") },
-            text = { Text(message) }, confirmButton = { TextButton({ error = null }) { Text("OK") } })
+        ShellyAlert(onDismissRequest = { error = null }, title = { Text("Terminal appearance") },
+            text = { Text(message) }, confirmButton = { ShellyTextButton({ error = null }) { Text("OK") } })
     }
 }
 
@@ -151,14 +154,20 @@ private fun FontControls(
 
 @Composable
 private fun FontSizeControl(size: Float, onSize: (Float) -> Unit) {
-    Surface(shape = ControlShape, color = ShellColors.Surface, border = BorderStroke(1.dp, ShellColors.FieldOutline)) {
+    var picking by remember { mutableStateOf(false) }
+    if (picking) FontSizeWheel(size.toInt(), MinTerminalFont.toInt()..MaxTerminalFont.toInt(), { picking = false }) {
+        onSize(it.toFloat())
+        picking = false
+    }
+    Surface(shape = ControlShape, color = ShellColors.Raised) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ onSize((size - 1).coerceAtLeast(MinTerminalFont)) }, enabled = size > MinTerminalFont) {
+            ShellyIconButton({ onSize((size - 1).coerceAtLeast(MinTerminalFont)) }, enabled = size > MinTerminalFont) {
                 ShellIcon(ShellIcons.Remove, "Decrease font size")
             }
-            Text("${size.toInt()} sp", style = MaterialTheme.typography.labelLarge,
+            Text("${size.toInt()} sp", Modifier.clickable(onClickLabel = "Choose font size") { picking = true }
+                .padding(vertical = 14.dp), style = MaterialTheme.typography.labelLarge, color = ShellColors.Accent,
                 fontFamily = FontFamily.Monospace)
-            IconButton({ onSize((size + 1).coerceAtMost(MaxTerminalFont)) }, enabled = size < MaxTerminalFont) {
+            ShellyIconButton({ onSize((size + 1).coerceAtMost(MaxTerminalFont)) }, enabled = size < MaxTerminalFont) {
                 ShellIcon(ShellIcons.Add, "Increase font size")
             }
         }
@@ -170,7 +179,7 @@ private fun FontPicker(selected: TerminalFont, family: FontFamily, modifier: Mod
     val assets = LocalContext.current.assets
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
-        OutlinedButton(
+        ShellySecondaryButton(
             onClick = { expanded = true },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             shape = ControlShape,
@@ -181,9 +190,9 @@ private fun FontPicker(selected: TerminalFont, family: FontFamily, modifier: Mod
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             ShellIcon(ShellIcons.ExpandMore, "Choose terminal font", tint = ShellColors.TextLo)
         }
-        ShellMenu(expanded, { expanded = false }) {
+        ShellyMenu(expanded, { expanded = false }) {
             TerminalFont.entries.forEach { font ->
-                ShellMenuItem(
+                ShellyMenuItem(
                     text = { Text(font.label, fontFamily = remember(font, assets) { font.previewFamily(assets) }) },
                     onClick = { expanded = false; onFont(font) },
                     trailingIcon = if (font == selected) {
@@ -218,7 +227,7 @@ private fun PaletteOption(palette: TerminalPalette, selected: Boolean, family: F
             }
             Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(palette.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                if (selected) ShellIcon(ShellIcons.Check, null, Modifier.size(16.dp), tint = ShellColors.Accent)
+                if (selected) ShellIcon(ShellIcons.compact(ShellIcons.Check), null, Modifier.size(16.dp), tint = ShellColors.Accent)
             }
         }
     }

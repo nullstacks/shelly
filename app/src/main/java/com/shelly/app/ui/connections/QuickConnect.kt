@@ -1,6 +1,7 @@
 package com.shelly.app.ui.connections
 
-import com.shelly.app.ui.components.ClassicIcons
+import com.shelly.app.ui.design.*
+
 import com.shelly.app.ui.components.ShellIcon
 import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.foundation.BorderStroke
@@ -14,11 +15,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
@@ -43,14 +41,14 @@ internal fun QuickConnect(
     val message = if (pasteError) "Copy an SSH command or host address first." else error
     Surface(
         shape = CardShape, color = ShellColors.Surface,
-        border = BorderStroke(1.dp, com.shelly.app.ui.components.CardBorder),
+        border = BorderStroke(androidx.compose.ui.unit.Dp.Hairline, com.shelly.app.ui.components.CardBorder),
     ) {
         Column(
-            Modifier.fillMaxWidth().shellContours(accent, ShellColors.Sky).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShellIcon(ShellIcons.Terminal, null, Modifier.size(18.dp), tint = accent) { ClassicIcons.quickConnect }
+                ShellIcon(ShellIcons.compact(ShellIcons.Bolt), null, Modifier.size(18.dp), tint = accent)
                 Text("Quick connect", style = MaterialTheme.typography.titleMedium,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             }
@@ -69,7 +67,7 @@ internal fun QuickConnect(
                     val border = when {
                         message != null -> ShellColors.Danger
                         focused -> accent
-                        else -> ShellColors.Outline
+                        else -> Color.Transparent
                     }
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 52.dp).background(ShellColors.Ink, ControlShape)
@@ -91,14 +89,14 @@ internal fun QuickConnect(
                             field()
                         }
                         if (input.isEmpty()) {
-                            IconButton({
+                            ShellyIconButton({
                                 val text = runCatching { clipboard.getText()?.text.orEmpty().trim() }.getOrDefault("")
                                 if (parseSshTarget(text) != null && text.none { it.isISOControl() }) update(text)
                                 else pasteError = true
                             }) { ShellIcon(ShellIcons.ContentPaste, "Paste SSH address", Modifier.size(20.dp), tint = ShellColors.TextLo) }
                         } else {
-                            IconButton({ update("") }) { ShellIcon(ShellIcons.Close, "Clear connection input", Modifier.size(18.dp)) }
-                            FilledIconButton(connect, enabled = input.isNotBlank(), shape = ControlShape) {
+                            ShellyIconButton({ update("") }) { ShellIcon(ShellIcons.compact(ShellIcons.Close), "Clear connection input", Modifier.size(18.dp)) }
+                            ShellyFilledIconButton(connect, enabled = input.isNotBlank(), shape = androidx.compose.foundation.shape.CircleShape) {
                                 ShellIcon(ShellIcons.ArrowForward, action, Modifier.size(22.dp))
                             }
                         }
@@ -109,24 +107,4 @@ internal fun QuickConnect(
                 color = ShellColors.Danger, style = MaterialTheme.typography.bodySmall)
         }
     }
-}
-
-/** The shell motif is decorative and cached. Keep it away from the text and touch targets. */
-private fun Modifier.shellContours(accent: Color, sky: Color) = drawWithCache {
-    val radius = minOf(size.width * .25f, 100.dp.toPx())
-    val pivot = Offset(size.width - radius * .55f, radius * .74f)
-    val paths = (0..26).map { i ->
-        val t = i / 26f
-        val r = radius * (.38f + .92f * t)
-        val shift = Offset(-radius * t * .38f, radius * .24f * t)
-        Path().apply {
-            addOval(androidx.compose.ui.geometry.Rect(pivot + shift, r))
-        }
-    }
-    val brush = Brush.horizontalGradient(
-        listOf(Color.Transparent, accent.copy(alpha = .14f), sky.copy(alpha = .32f)),
-        size.width - radius * 2.1f, size.width,
-    )
-    val stroke = Stroke(width = 1.dp.toPx())
-    onDrawBehind { paths.forEach { drawPath(it, brush, style = stroke) } }
 }

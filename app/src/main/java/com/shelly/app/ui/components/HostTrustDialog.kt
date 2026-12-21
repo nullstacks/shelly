@@ -1,15 +1,15 @@
 package com.shelly.app.ui.components
 
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -42,7 +42,7 @@ fun HostTrustDialog(prompts: HostTrustPrompts) {
     val request = requests.firstOrNull() ?: return
     val host = request.host
     val changed = host.previousFingerprint != null
-    AlertDialog(
+    ShellyAlert(presentation = Presentation.Form, ownsScroll = true,
         onDismissRequest = { request.decision.complete(false) },
         icon = {
             ShellIcon(
@@ -69,12 +69,12 @@ fun HostTrustDialog(prompts: HostTrustPrompts) {
             }
         },
         confirmButton = {
-            TextButton(
+            ShellyTextButton(
                 { request.decision.complete(true) },
                 colors = if (changed) ButtonDefaults.textButtonColors(contentColor = ShellColors.Danger) else ButtonDefaults.textButtonColors(),
             ) { Text(if (changed) "Replace trusted key" else "Trust and connect") }
         },
-        dismissButton = { TextButton({ request.decision.complete(false) }) { Text("Cancel") } },
+        dismissButton = { ShellyTextButton({ request.decision.complete(false) }) { Text("Cancel") } },
     )
 }
 

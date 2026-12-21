@@ -61,11 +61,14 @@ internal fun aiBaseUrl(value: String): HttpUrl {
 }
 
 internal class AiClient(
-    private val http: OkHttpClient = OkHttpClient.Builder()
+    private val http: OkHttpClient = sharedHttpClient.newBuilder()
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(75, TimeUnit.SECONDS)
         .callTimeout(3, TimeUnit.MINUTES).build(),
 ) {
+    // Discovery is idempotent. Never replay a potentially billable chat POST.
+    private val discovery by lazy { http.newBuilder().retryOnConnectionFailure(true).build() }
+
     private fun request(config: AiConfig, key: String, path: String): Request.Builder {
         if (!config.enabled) throw AiError("Enable AI Assistant in Settings first.")
         val url = aiBaseUrl(config.endpoint).newBuilder().addPathSegments(path).build()
@@ -174,7 +177,7 @@ internal class AiClient(
 
     // Tie the underlying socket to the collector, even if a provider is idle between tokens.
     private fun <T> exchange(request: Request, read: (Response, (T) -> Unit) -> Unit): Flow<T> = callbackFlow {
-        val call = http.newCall(request)
+        val call = (if (request.method == "GET") discovery else http).newCall(request)
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) { close(e) }
             override fun onResponse(call: Call, response: Response) {

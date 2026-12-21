@@ -1,11 +1,12 @@
 package com.shelly.app.ui.sftp
 
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import com.shelly.app.ui.theme.ShellPalette
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.input.*
 import com.shelly.app.data.*
@@ -29,41 +30,45 @@ internal fun changes(a: String, b: String): String {
         .ifEmpty { "No differences" }
 }
 
-private val tokens =
-    Regex(
-        """#[^\n]*|//[^\n]*|"[^"\n]*"|'[^'\n]*'|\b(def|fun|class|function|return|const|let|var|val|import|from|if|elif|then|fi|else|sudo|echo|server|location|listen|proxy_pass|true|false|null|None|[0-9]+)\b|</?[a-zA-Z-]+|(?<![\w.-])[\w.-]++(?=[:=])"""
-    )
-internal fun codeColors(palette: ShellPalette) = VisualTransformation { input ->
-    val transformed = TabsAsSpaces.filter(input)
-    val s = transformed.text.text
-    val result = buildAnnotatedString {
-        append(s)
-        if (s.length <= 131072)
-            for (m in tokens.findAll(s)) {
-                val color =
-                    when (m.value.first()) {
-                        '#',
-                        '/' -> palette.Offline
-                        '"',
-                        '\'' -> palette.Online
-                        else -> palette.Lilac
-                    }
-                addStyle(SpanStyle(color = color), m.range.first, m.range.last + 1)
-            }
-    }
-    TransformedText(result, transformed.offsetMapping)
-}
-
 internal class UndoBuffer {
-    val back = ArrayDeque<TextFieldValue>()
-    val next = ArrayDeque<TextFieldValue>()
+    private val back = ArrayDeque<(TextFieldValue) -> TextFieldValue>()
+    private val next = ArrayDeque<TextFieldValue>()
     var spaces by mutableIntStateOf(4)
 
+    fun clear() { back.clear(); next.clear() }
+
+    private fun add(length: Int, restore: (TextFieldValue) -> TextFieldValue) {
+        while (back.size >= (if (length > 128 * 1024) 10 else 30)) back.removeFirst()
+        back.addLast(restore)
+    }
+
     fun push(value: TextFieldValue) {
-        if (back.size >= 30) back.removeFirst()
-        back.addLast(value)
+        add(value.text.length) { value }
         next.clear()
     }
+
+    fun delta(start: Int, removed: String, inserted: Int, selection: TextRange) {
+        add(removed.length) { current ->
+            TextFieldValue(current.text.replaceRange(start, start + inserted, removed), selection)
+        }
+        next.clear()
+    }
+
+    fun undo(current: TextFieldValue): TextFieldValue? {
+        val restore = back.removeLastOrNull() ?: return null
+        next.addLast(current)
+        return restore(current)
+    }
+
+    fun redo(current: TextFieldValue): TextFieldValue? {
+        val restored = next.removeLastOrNull() ?: return null
+        add(current.text.length) { current }
+        return restored
+    }
+
+    fun indentation(line: String): String =
+        line.takeWhile { it == ' ' || it == '\t' } +
+            if (line.trimEnd().lastOrNull() in listOf(':', '{', '[')) " ".repeat(spaces) else ""
 
     fun input(prev: TextFieldValue, edit: TextFieldValue): TextFieldValue {
         if (prev.text == edit.text) return edit
@@ -71,10 +76,9 @@ internal class UndoBuffer {
         val end = edit.selection.start
         if (end == 0 || edit.text.length != prev.text.length + 1 || edit.text[end - 1] != '\n')
             return edit
-        val line = edit.text.substring(0, end - 1).substringAfterLast('\n')
-        val pad =
-            line.takeWhile { it == ' ' || it == '\t' } +
-                if (line.trimEnd().lastOrNull() in listOf(':', '{', '[')) " ".repeat(spaces) else ""
+        val line = edit.text.substring(edit.text.lastIndexOf('\n', end - 2) + 1, end - 1)
+        val pad = indentation(line)
+        if (pad.isEmpty()) return edit
         return TextFieldValue(
             edit.text.substring(0, end) + pad + edit.text.substring(end),
             TextRange(end + pad.length),
@@ -85,43 +89,30 @@ internal class UndoBuffer {
 @Composable
 internal fun EditTools(preview: FilePreviewState, original: String) {
     val pos = preview.position
-    val current = pos.draft ?: return
+    if (pos.seed == null) return
     val history = pos.undo
     var tool by remember(pos) { mutableStateOf("") }
     var find by remember(pos) { mutableStateOf("") }
     var replace by remember(pos) { mutableStateOf("") }
-    val key =
-        "revision." +
-            preview.draftKey(
-                com.shelly.app.di.ServiceLocator.repo
-                    .host(preview.location.hostId)
-                    ?.endpoint
-                    .orEmpty()
-            )
     Actions {
-        TextButton({
-            history.back.removeLastOrNull()?.let {
-                history.next.addLast(current)
-                pos.draft = it
-            }
+        ShellyTextButton({
+            pos.draft?.let(history::undo)?.let { pos.draft = it }
         }) {
             Text("Undo")
         }
-        TextButton({
-            history.next.removeLastOrNull()?.let {
-                history.back.addLast(current)
-                pos.draft = it
-            }
+        ShellyTextButton({
+            pos.draft?.let(history::redo)?.let { pos.draft = it }
         }) {
             Text("Redo")
         }
-        for (t in listOf("Find", "Line", "Changes", "Revisions")) TextButton({ tool = t }) {
+        for (t in listOf("Find", "Line", "Changes", "Revisions")) ShellyTextButton({ tool = t }) {
             Text(t)
         }
-        TextButton({ history.spaces = if (history.spaces == 4) 2 else 4 }) {
+        ShellyTextButton({ history.spaces = if (history.spaces == 4) 2 else 4 }) {
             Text("Indent ${history.spaces}")
         }
-        TextButton({
+        ShellyTextButton({
+            val current = pos.draft ?: return@ShellyTextButton
             val i = current.selection.start
             history.push(current)
             pos.draft =
@@ -134,14 +125,19 @@ internal fun EditTools(preview: FilePreviewState, original: String) {
         }
     }
     if (tool.isNotEmpty())
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Form, ownsScroll = true,
             onDismissRequest = { tool = "" },
             title = { Text(tool) },
             text = {
+                val current = pos.draft ?: return@ShellyAlert
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     when (tool) {
                         "Changes" -> Text(changes(original, current.text))
                         "Revisions" -> {
+                            val key = remember(pos) {
+                                val host = com.shelly.app.di.ServiceLocator.repo.host(preview.location.hostId)
+                                "revision." + preview.draftKey(host?.endpoint.orEmpty())
+                            }
                             val saved =
                                 runCatching { JSONArray(storage.note(key)) }
                                     .getOrDefault(JSONArray())
@@ -149,7 +145,7 @@ internal fun EditTools(preview: FilePreviewState, original: String) {
                             if (saved.length() == 0) Text("No saved versions yet.")
                             for (i in saved.length() - 1 downTo 0) {
                                 val rev = saved.getJSONObject(i)
-                                TextButton({
+                                ShellyTextButton({
                                     history.push(current)
                                     pos.draft = TextFieldValue(rev.getString("text"))
                                     tool = ""
@@ -159,18 +155,18 @@ internal fun EditTools(preview: FilePreviewState, original: String) {
                             }
                         }
                         else -> {
-                            OutlinedTextField(
+                            ShellyField(
                                 find,
                                 { find = it },
                                 label = { Text(if (tool == "Line") "Line number" else "Search") },
                             )
                             if (tool == "Find") {
-                                OutlinedTextField(
+                                ShellyField(
                                     replace,
                                     { replace = it },
                                     label = { Text("Replace with") },
                                 )
-                                TextButton(
+                                ShellyTextButton(
                                     {
                                         history.push(current)
                                         pos.draft =
@@ -182,7 +178,7 @@ internal fun EditTools(preview: FilePreviewState, original: String) {
                                     Text("Replace all")
                                 }
                             }
-                            Button({
+                            ShellyButton({
                                 val s = current.text
                                 val start =
                                     if (tool == "Line") {
@@ -214,6 +210,6 @@ internal fun EditTools(preview: FilePreviewState, original: String) {
                     }
                 }
             },
-            confirmButton = { TextButton({ tool = "" }) { Text("Close") } },
+            confirmButton = { ShellyTextButton({ tool = "" }) { Text("Close") } },
         )
 }

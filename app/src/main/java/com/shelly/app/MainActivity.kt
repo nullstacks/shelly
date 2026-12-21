@@ -1,5 +1,7 @@
 package com.shelly.app
 
+import com.shelly.app.ui.design.*
+
 import com.shelly.app.ui.components.ShellIcon
 import com.shelly.app.ui.components.ShellIcons
 import android.os.Build
@@ -7,6 +9,11 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
+import androidx.compose.ui.MotionDurationScale
+import android.provider.Settings
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -20,7 +27,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -88,6 +94,11 @@ class MainActivity : FragmentActivity() {
         loadWorkspace()
     }
 
+    override fun onStop() {
+        ServiceLocator.releaseIdleConnections()
+        super.onStop()
+    }
+
     private fun loadWorkspace() {
         lifecycleScope.launch {
             try {
@@ -107,7 +118,7 @@ class MainActivity : FragmentActivity() {
                                 BrandMark(size=48.dp)
                                 Text("Couldn’t open your workspace", style=MaterialTheme.typography.titleLarge)
                                 Text("Shelly couldn’t read its saved data. Unlock your device and try again. Your saved profiles have been kept.",textAlign=TextAlign.Center,color=ShellColors.TextLo)
-                                Button(onClick=::loadWorkspace) { Text("Try again") }
+                                ShellyButton(onClick=::loadWorkspace) { Text("Try again") }
                             }
                         }
                     }
@@ -119,10 +130,31 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun showContent() {
-        setContent {
+        // Combine Android's accessibility preference with the app's transition speed.
+        val setting = Settings.Global.ANIMATOR_DURATION_SCALE
+        fun systemScale() = Settings.Global.getFloat(contentResolver, setting, 1f).coerceAtLeast(0f)
+        val system = mutableStateOf(systemScale())
+        val observer = object : android.database.ContentObserver(android.os.Handler(mainLooper)) {
+            override fun onChange(selfChange: Boolean) { system.value = systemScale() }
+        }
+        contentResolver.registerContentObserver(Settings.Global.getUriFor(setting), false, observer)
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) {
+                contentResolver.unregisterContentObserver(observer)
+            }
+        })
+        val speed = mutableStateOf(ServiceLocator.repo.settings.value.appMotion.scale)
+        val motion = object : MotionDurationScale {
+            override val scaleFactor: Float get() = system.value * speed.value
+        }
+        val parent = window.decorView.createLifecycleAwareWindowRecomposer(motion, lifecycle)
+        setContent(parent = parent) {
             val settings by ServiceLocator.repo.settings.collectAsStateWithLifecycle()
-            SideEffect { applyCapturePolicy(settings.biometric, sessionPreviewProtected) }
-            ShellyTheme(settings.accent, settings.appearance, settings.iconStyle) {
+            SideEffect {
+                speed.value = settings.appMotion.scale
+                applyCapturePolicy(settings.biometric, sessionPreviewProtected)
+            }
+            ShellyTheme(settings.accent, settings.appearance, settings.reduceTransparency, settings.haptics) {
                 val light = !ShellColors.dark
                 SideEffect {
                     val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
@@ -181,9 +213,9 @@ class MainActivity : FragmentActivity() {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                BrandMark(size = 72.dp)
+                BrandMark(size = 84.dp)
                 Spacer(Modifier.height(24.dp))
-                Text("Shelly is locked", style = MaterialTheme.typography.headlineSmall)
+                Text("Shelly is locked", style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(8.dp))
                 Text("Authenticate to continue.", color = ShellColors.TextLo,
                     style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
@@ -192,7 +224,7 @@ class MainActivity : FragmentActivity() {
                         style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
                 }
                 Spacer(Modifier.height(32.dp))
-                Button(onClick = {
+                ShellyButton(onClick = {
                     authenticate(allowDeviceCredential = true) { success, message ->
                         unlocked = success
                         unlockError = message

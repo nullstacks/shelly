@@ -1,5 +1,7 @@
 package com.shelly.app.ui.terminal
 
+import com.shelly.app.ui.design.*
+
 import com.shelly.app.ui.components.ShellIcon
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -204,10 +206,10 @@ internal fun rememberUploadPicker(
 
 @Composable
 internal fun UploadReview(state: TerminalUploadState.Review, host: String, confirm: () -> Unit, dismiss: () -> Unit) {
-    AlertDialog(
+    ShellyAlert(presentation = Presentation.Action,
         onDismissRequest = dismiss,
         title = { Text("Upload to this server?") },
-        icon = { ShellIcon(ShellIcons.FileUpload, null) },
+        icon = { com.shelly.app.ui.components.FileIcon(com.shelly.app.data.RemoteFile(state.draft.originalName, false)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(state.draft.originalName, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -217,8 +219,8 @@ internal fun UploadReview(state: TerminalUploadState.Review, host: String, confi
                     color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { Button(confirm) { Text("Upload file") } },
-        dismissButton = { TextButton(dismiss) { Text("Cancel") } },
+        confirmButton = { ShellyButton(confirm) { Text("Upload file") } },
+        dismissButton = { ShellyTextButton(dismiss) { Text("Cancel") } },
     )
 }
 
@@ -233,33 +235,34 @@ internal fun UploadStatus(state: TerminalUploadState, onCancel: () -> Unit, onDi
         when (state) {
             is TerminalUploadState.Sending -> Row(Modifier.padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                com.shelly.app.ui.components.FileIcon(com.shelly.app.data.RemoteFile(state.draft.originalName, false), 24.dp)
                 val fraction = state.draft.size?.takeIf { it > 0 }?.let { (state.bytes.toDouble()/it).coerceIn(0.0, .99).toFloat() }
                 Column(Modifier.weight(1f).padding(vertical = 9.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(if (state.stopping) "Canceling upload…" else "Uploading ${state.draft.originalName}",
                         style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                    if (fraction == null) ShellyProgress(Modifier.fillMaxWidth())
+                    else ShellyProgress(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                 }
                 if (fraction != null && !state.stopping) Text("${(fraction*100).roundToInt()}%",
                     style = MaterialTheme.typography.labelMedium, color = ShellColors.TextLo)
-                IconButton(onCancel, enabled = !state.stopping) { ShellIcon(ShellIcons.Close, "Cancel upload") }
+                ShellyIconButton(onCancel, enabled = !state.stopping) { ShellIcon(ShellIcons.Close, "Cancel upload") }
             }
             is TerminalUploadState.Complete -> {
                 val context = LocalContext.current
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ShellIcon(ShellIcons.CheckCircle, null, Modifier.size(18.dp), tint = ShellColors.Online)
+                        ShellIcon(ShellIcons.compact(ShellIcons.CheckCircle), null, Modifier.size(18.dp), tint = ShellColors.Online)
                         Text("Uploaded", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        IconButton(onDismiss, Modifier.size(36.dp)) { ShellIcon(ShellIcons.Close, "Dismiss upload result") }
+                        ShellyIconButton(onDismiss, Modifier.size(36.dp)) { ShellIcon(ShellIcons.Close, "Dismiss upload result") }
                     }
                     SelectionContainer { Text(state.path, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-                    TextButton({
+                    ShellyTextButton({
                         context.getSystemService(ClipboardManager::class.java)
                             .setPrimaryClip(ClipData.newPlainText("Remote file path", state.path))
                         onDismiss()
                     }, Modifier.align(Alignment.End)) {
-                        ShellIcon(ShellIcons.ContentCopy, null, Modifier.size(16.dp))
+                        ShellIcon(ShellIcons.compact(ShellIcons.ContentCopy), null, Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("Copy remote path")
                     }
@@ -269,7 +272,7 @@ internal fun UploadStatus(state: TerminalUploadState, onCancel: () -> Unit, onDi
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(state.message, modifier = Modifier.weight(1f).padding(vertical = 8.dp),
                     style = MaterialTheme.typography.bodyMedium)
-                IconButton(onDismiss) { ShellIcon(ShellIcons.Close, "Dismiss upload message") }
+                ShellyIconButton(onDismiss) { ShellIcon(ShellIcons.Close, "Dismiss upload message") }
             }
             is TerminalUploadState.Review -> Unit
         }

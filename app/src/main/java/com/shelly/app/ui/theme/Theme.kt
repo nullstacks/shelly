@@ -14,14 +14,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.Font
-import com.shelly.app.R
-import com.shelly.app.data.IconStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 enum class AppAccent(val color: Color, val light: Color, val container: Color) {
+    Blue(Color(0xFF0A84FF), Color(0xFF0062D6), Color(0xFF082C54)),
     Violet(Color(0xFFC4ADFF), Color(0xFF6240BB), Color(0xFF403260)),
     Sky(Color(0xFF92D4FF), Color(0xFF006398), Color(0xFF203B50)),
     Mint(Color(0xFF79E3C6), Color(0xFF006955), Color(0xFF173F39)),
@@ -44,10 +42,10 @@ fun wallpaperScheme(dark: Boolean): ColorScheme? {
 class ShellPalette(val dark: Boolean, accent: AppAccent, dynamic: ColorScheme? = null) {
     // Neutral, low-chroma surfaces: each elevation step is a small, even lift so cards read
     // as layers without heavy outlines.
-    val Ink = if (dark) Color(0xFF101016) else Color(0xFFF6F5FB)
-    val Surface = if (dark) Color(0xFF1D1D28) else Color.White
-    val Raised = if (dark) Color(0xFF292936) else Color(0xFFEFEDF7)
-    val Outline = if (dark) Color(0xFF353543) else Color(0xFFE5E1F0)
+    val Ink = if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
+    val Surface = if (dark) Color(0xFF1C1C1E) else Color.White
+    val Raised = if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+    val Outline = if (dark) Color(0xFF38383A) else Color(0xFFD1D1D6)
     val FieldOutline = if (dark) Color(0xFF6E7689) else Color(0xFF7A8093)
     val Accent = dynamic?.primary ?: if (dark) accent.color else accent.light
     val AccentSurface = if (dark && dynamic == null) accent.container
@@ -55,14 +53,14 @@ class ShellPalette(val dark: Boolean, accent: AppAccent, dynamic: ColorScheme? =
     val Lilac = if (dark) AppAccent.Violet.color else AppAccent.Violet.light
     val Sky = if (dark) AppAccent.Sky.color else AppAccent.Sky.light
     val Amber = if (dark) Color(0xFFFFCA83) else Color(0xFF874F02)
-    val Online = if (dark) AppAccent.Mint.color else AppAccent.Mint.light
+    val Online = if (dark) Color(0xFF30D158) else Color(0xFF1B7734)
     val Offline = if (dark) Color(0xFFA5AFC5) else Color(0xFF555E75)
-    val Danger = if (dark) Color(0xFFFFA59F) else Color(0xFFA82A30)
-    val TextHi = if (dark) Color(0xFFF2F3F7) else Color(0xFF14161E)
-    val TextLo = if (dark) Color(0xFFA7ADBD) else Color(0xFF5A6072)
+    val Danger = if (dark) Color(0xFFFF453A) else Color(0xFFD70015)
+    val TextHi = if (dark) Color(0xFFFFFFFF) else Color(0xFF000000)
+    val TextLo = if (dark) Color(0xFFAEAEB2) else Color(0xFF636366)
 }
 
-private val LocalPalette = staticCompositionLocalOf { ShellPalette(true, AppAccent.Violet) }
+private val LocalPalette = staticCompositionLocalOf { ShellPalette(true, AppAccent.Blue) }
 val ShellColors: ShellPalette @Composable get() = LocalPalette.current
 
 /** Horizontal inset for the app's content. */
@@ -70,8 +68,8 @@ val PageGutter = 16.dp
 val DetailTopInset = 16.dp
 /** Lists and forms stop growing here so they stay readable on tablets. */
 val ContentMaxWidth = 680.dp
-val CardShape = RoundedCornerShape(20.dp)
-val ControlShape = RoundedCornerShape(15.dp)
+val CardShape = RoundedCornerShape(18.dp)
+val ControlShape = RoundedCornerShape(13.dp)
 val ActionPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
 val Mono = FontFamily.Monospace
 
@@ -94,30 +92,30 @@ private fun ShellPalette.scheme(dynamic: ColorScheme?): ColorScheme {
     )
 }
 
-private val displayFace = FontFamily(Font(R.font.space_grotesk, FontWeight.SemiBold))
+private val displayFace = FontFamily.SansSerif
 
 private val type = Typography(
-    headlineLarge = TextStyle(fontFamily = displayFace, fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp),
+    headlineLarge = TextStyle(fontFamily = displayFace, fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.85).sp),
     headlineMedium = TextStyle(fontFamily = displayFace, fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp),
     headlineSmall = TextStyle(fontFamily = displayFace, fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp),
     titleLarge = TextStyle(fontFamily = displayFace, fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.1).sp),
-    titleMedium = TextStyle(fontFamily = displayFace, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
+    titleMedium = TextStyle(fontFamily = displayFace, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
     titleSmall = TextStyle(fontFamily = displayFace, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = .05.sp),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = .15.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = .1.sp),
-    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = .1.sp),
-    labelLarge = TextStyle(fontFamily = displayFace, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = .1.sp),
+    bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 23.sp, letterSpacing = (-.25).sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp),
+    labelLarge = TextStyle(fontFamily = displayFace, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
     labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = .3.sp),
-    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = .1.sp),
+    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
 )
 
-internal val LocalIconStyle = androidx.compose.runtime.compositionLocalOf { IconStyle.Pixel }
 
 @Composable
 fun ShellyTheme(
-    accentName: String = "Violet",
-    appearance: String = "Dark",
-    iconStyle: IconStyle = IconStyle.Pixel,
+    accentName: String = "Blue",
+    appearance: String = "System",
+    reduceTransparency: Boolean = false,
+    haptics: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val dark = when (appearance) {
@@ -138,10 +136,15 @@ fun ShellyTheme(
     ) {
         CompositionLocalProvider(
             LocalPalette provides palette,
-            LocalIconStyle provides iconStyle,
+            com.shelly.app.ui.design.LocalTactile provides haptics,
+            com.shelly.app.ui.components.LocalSolidControls provides reduceTransparency,
             LocalContentColor provides palette.TextHi,
             LocalTextSelectionColors provides TextSelectionColors(palette.Accent, palette.Accent.copy(alpha = .28f)),
-            content = content,
+            content = {
+                com.shelly.app.ui.design.ActionSheetHost {
+                    com.shelly.app.ui.design.BannerHost(content)
+                }
+            },
         )
     }
 }

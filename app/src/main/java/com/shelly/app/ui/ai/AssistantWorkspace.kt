@@ -1,5 +1,7 @@
 package com.shelly.app.ui.ai
 
+import com.shelly.app.ui.design.*
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -111,12 +113,12 @@ internal fun Welcome(chat: Conversation, sample: () -> Unit) {
                             Text("Explore a backup error on this device.", color = colors.TextLo,
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                        ShellIcon(ShellIcons.FileOpen, null, Modifier.size(18.dp), tint = colors.Accent)
+                        ShellIcon(ShellIcons.compact(ShellIcons.FileOpen), null, Modifier.size(18.dp), tint = colors.Accent)
                     }
                 }
             }
             Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                ShellIcon(ShellIcons.Lock, null, Modifier.size(16.dp), tint = colors.TextLo)
+                ShellIcon(ShellIcons.compact(ShellIcons.Lock), null, Modifier.size(16.dp), tint = colors.TextLo)
                 Text("Only the text in Context goes to your model. No commands run automatically.",
                     style = MaterialTheme.typography.bodySmall, color = colors.TextLo)
             }
@@ -140,21 +142,22 @@ internal fun Composer(
     val privateDraft = likelySecret || chat.attachment.contains("[redacted]")
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 10.dp),
-        color = ShellColors.Surface, shape = CardShape,
+        color = ShellColors.Surface, shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+        shadowElevation = 4.dp,
         border = BorderStroke(1.dp, if (privateDraft) ShellColors.Amber else CardBorder),
     ) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Box(Modifier.weight(1f, fill = false)) {
-                    TextButton({ menu = true }, contentPadding = PaddingValues(horizontal = 10.dp)) {
+                    ShellyTextButton({ menu = true }, contentPadding = PaddingValues(horizontal = 10.dp)) {
                         ShellIcon(mode.icon, null, Modifier.size(18.dp), tint = color)
                         Spacer(Modifier.width(7.dp))
                         Text(mode.title, maxLines = 1, color = color, overflow = TextOverflow.Ellipsis)
-                        ShellIcon(ShellIcons.ExpandMore, null, Modifier.size(16.dp), tint = color)
+                        ShellIcon(ShellIcons.compact(ShellIcons.ExpandMore), null, Modifier.size(16.dp), tint = color)
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    ShellyMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         for (item in AssistantMode.entries) {
-                            DropdownMenuItem(
+                            ShellyMenuItem(
                                 text = { Text(item.title) },
                                 leadingIcon = { ShellIcon(item.icon, null, tint = item.tint()) },
                                 trailingIcon = { if (item == mode) ShellIcon(ShellIcons.Check, null) },
@@ -170,7 +173,7 @@ internal fun Composer(
                         }
                     }
                 }
-                TextButton(inspect, enabled = !chat.busy,
+                ShellyTextButton(inspect, enabled = !chat.busy,
                     contentPadding = PaddingValues(horizontal = 10.dp)) {
                     ShellIcon(if (privateDraft) ShellIcons.GppGood else ShellIcons.Layers, null,
                         Modifier.size(17.dp))
@@ -185,17 +188,17 @@ internal fun Composer(
                     Row(Modifier.weight(1f).clickable(onClick = reviewAttachment).padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ShellIcon(ShellIcons.AttachFile, null, Modifier.size(17.dp), tint = ShellColors.Accent)
+                        ShellIcon(ShellIcons.compact(ShellIcons.AttachFile), null, Modifier.size(17.dp), tint = ShellColors.Accent)
                         Text("Review attached output", color = ShellColors.Accent,
                             style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    IconButton({ chat.attachment = "" }) { ShellIcon(ShellIcons.Close, "Remove attachment", Modifier.size(19.dp)) }
+                    ShellyIconButton({ chat.attachment = "" }) { ShellIcon(ShellIcons.Close, "Remove attachment", Modifier.size(19.dp)) }
                 }
             }
             if (likelySecret) Text("Possible secrets hidden. Review before sending.",
                 style = MaterialTheme.typography.bodySmall, color = ShellColors.Amber,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
-            TextField(
+            ShellyField(
                 value = chat.draft, onValueChange = { chat.touched(); chat.draft = it.bounded(16_000) },
                 modifier = Modifier.fillMaxWidth(), maxLines = 4,
                 placeholder = { Text(mode.placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -204,12 +207,12 @@ internal fun Composer(
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                 ),
                 leadingIcon = if (attach == null) null else ({
-                    IconButton(attach) { ShellIcon(ShellIcons.Add, "Attach terminal output") }
+                    ShellyIconButton(attach) { ShellIcon(ShellIcons.Add, "Attach terminal output") }
                 }),
                 trailingIcon = {
-                    if (chat.busy) FilledTonalIconButton(chat::stop) {
+                    if (chat.busy) ShellyFilledIconButton(chat::stop) {
                         ShellIcon(ShellIcons.Stop, "Stop response")
-                    } else FilledIconButton(send, enabled = chat.draft.isNotBlank()) {
+                    } else ShellyFilledIconButton(send, enabled = chat.draft.isNotBlank()) {
                         ShellIcon(ShellIcons.ArrowUpward, "Send question")
                     }
                 },
@@ -241,7 +244,7 @@ internal fun OutputReview(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Review output", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            if (existing) IconButton(onRemove) {
+            if (existing) ShellyIconButton(onRemove) {
                 ShellIcon(ShellIcons.DeleteOutline, "Remove attachment", tint = ShellColors.Danger)
             }
         }
@@ -262,25 +265,25 @@ internal fun OutputReview(
         if (excerpt != null || undo != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (undo != null) {
-                    TextButton({ text = undo.orEmpty(); undo = null }) { Text("Restore lines") }
+                    ShellyTextButton({ text = undo.orEmpty(); undo = null }) { Text("Restore lines") }
                     Text("Matching lines and nearby context.", Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
                 } else if (excerpt != null) {
-                    FilledTonalButton({ undo = text; text = excerpt.text }) { Text("Focus errors") }
+                    ShellySecondaryButton({ undo = text; text = excerpt.text }) { Text("Focus errors") }
                     Text("Keep ${excerpt.kept} of ${excerpt.total} lines", Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
                 }
             }
         }
-        OutlinedTextField(
+        ShellyField(
             text, { text = it.bounded(12_000); undo = null }, Modifier.fillMaxWidth().weight(1f),
             shape = ControlShape, textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onDismiss) { Text("Cancel") }
+            ShellyTextButton(onDismiss) { Text("Cancel") }
             Text("${safe.length} chars", style = MaterialTheme.typography.labelMedium, color = ShellColors.TextLo)
-            Button({ onAttach(safe) }, enabled = safe.isNotBlank()) { Text("Attach") }
+            ShellyButton({ onAttach(safe) }, enabled = safe.isNotBlank()) { Text("Attach") }
         }
     }
 }
@@ -298,7 +301,7 @@ internal fun ContextInspector(chat: Conversation, retry: Boolean, close: () -> U
     val maximum = if (retry) minOf(chat.maxHistory, chat.turns.lastOrNull()?.historyCount ?: 0) else chat.maxHistory
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(close) { ShellIcon(ShellIcons.Close, "Close context") }
+            ShellyIconButton(close) { ShellIcon(ShellIcons.Close, "Close context") }
             Text("Request preview", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Text("${data.characters} chars", style = MaterialTheme.typography.labelMedium, color = ShellColors.TextLo)
         }
@@ -324,7 +327,7 @@ internal fun ContextInspector(chat: Conversation, retry: Boolean, close: () -> U
                 Text("Previous exchanges", style = MaterialTheme.typography.titleSmall)
                 if (maximum > 0) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (n in listOf(0, 1, maximum).distinct()) FilterChip(
+                        for (n in listOf(0, 1, maximum).distinct()) ShellyFilter(
                             selected = minOf(limit, maximum) == n,
                             onClick = { chat.useHistory(n) },
                             label = { Text(when (n) { 0 -> "None"; 1 -> "Last only"; else -> "Up to $n" }) },
@@ -375,8 +378,8 @@ internal fun ContextInspector(chat: Conversation, retry: Boolean, close: () -> U
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(close) { Text(if (retry) "Cancel" else "Edit") }
-            Button({
+            ShellyTextButton(close) { Text(if (retry) "Cancel" else "Edit") }
+            ShellyButton({
                 if (chat.submit(data, retry)) { focus.clearFocus(); close() }
             }, enabled = canSend) { Text(if (retry) "Send again" else "Send") }
         }
@@ -392,10 +395,10 @@ internal fun ReplyHeading(turn: Exchange, notify: (String) -> Unit) {
         ShellIcon(mode.icon, null, Modifier.size(19.dp), tint = mode.tint())
         Text(if (mode == AssistantMode.Ask) "Shelly" else "Shelly  ·  ${mode.title}",
             Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = mode.tint())
-        if (turn.complete) IconButton({
+        if (turn.complete) ShellyIconButton({
             clipboard.setText(AnnotatedString(turn.answer))
             notify("Reply copied")
-        }) { ShellIcon(ShellIcons.ContentCopy, "Copy reply", Modifier.size(18.dp), tint = ShellColors.TextLo) }
+        }) { ShellIcon(ShellIcons.compact(ShellIcons.ContentCopy), "Copy reply", Modifier.size(18.dp), tint = ShellColors.TextLo) }
     }
 }
 

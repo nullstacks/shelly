@@ -4,7 +4,9 @@ import kotlinx.coroutines.flow.StateFlow
 import java.io.InputStream
 import java.io.OutputStream
 
-enum class IconStyle { Pixel, Classic }
+
+
+enum class AppMotion(val scale: Float) { Off(0f), Fast(.56f), Smooth(1f) }
 
 data class AppSettings(
     val biometric: Boolean = false,
@@ -18,12 +20,13 @@ data class AppSettings(
     val backgroundSessions: Boolean = true,
     /** Save commands run in terminal sessions, encrypted on this device. */
     val recordHistory: Boolean = true,
-    val accent: String = "Wallpaper",
+    val accent: String = "Blue",
     val appearance: String = "System",
     val workspace: WorkspaceSettings = WorkspaceSettings(),
     val background: AppBackground = AppBackground.Default,
     val backgroundIntensity: Int = AppBackground.InitialIntensity,
-    val iconStyle: IconStyle = IconStyle.Pixel,
+    val reduceTransparency: Boolean = false,
+    val appMotion: AppMotion = AppMotion.Smooth,
 )
 
 data class HostTrust(
@@ -45,6 +48,9 @@ interface ShellRepository {
     val history: StateFlow<List<CommandRecord>>
     /** Adds a command to the history unless recording is off. Blank commands and ones that start with a space are skipped. */
     suspend fun recordCommand(hostId: String, command: String, source: CommandSource)
+    suspend fun recordCommands(hostId: String, commands: List<String>, source: CommandSource) {
+        commands.forEach { recordCommand(hostId, it, source) }
+    }
     suspend fun deleteCommand(id: String)
     /** Clears the history for one host, or for every host when [hostId] is null. */
     suspend fun clearHistory(hostId: String? = null)

@@ -1,5 +1,7 @@
 package com.shelly.app.ui.hosts
 
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -54,14 +56,14 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
         topBar = {
             // The divider has to share a Column with the bar: Scaffold places every topBar child at the same origin.
             Column {
-                TopAppBar(
+                CenterAlignedTopAppBar(
                     title = { Text(if (hostId == null) "New host" else "Edit host") },
                     navigationIcon = { WorkspaceBack(onBack) },
                     actions = {
-                        Button(
+                        ShellyButton(
                             onClick = vm::save,
                             modifier = Modifier.padding(end = 8.dp),
-                            shape = ControlShape,
+                            shape = androidx.compose.foundation.shape.CircleShape,
                             enabled = valid && !vm.saving && vm.savedHostId == null,
                         ) { Text(if (vm.saving) "Saving…" else if (target != null) "Save & connect" else "Save") }
                     },
@@ -101,27 +103,14 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
                 }
 
                 SectionLabel("Authentication", topPadding = 12.dp, bottomPadding = 0.dp)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    AuthType.entries.forEachIndexed { index, type ->
-                        SegmentedButton(
-                            selected = h.authType == type,
-                            onClick = { h = h.copy(authType = type) },
-                            shape = SegmentedButtonDefaults.itemShape(index, AuthType.entries.size),
-                            colors = SegmentedButtonDefaults.colors(
-                                activeContainerColor = ShellColors.AccentSurface, activeContentColor = ShellColors.Accent,
-                                activeBorderColor = ShellColors.Accent,
-                                inactiveContainerColor = ShellColors.Ink, inactiveContentColor = ShellColors.TextLo,
-                                inactiveBorderColor = ShellColors.FieldOutline,
-                            ),
-                        ) { Text(if (type == AuthType.KEY) "SSH key" else "Password") }
-                    }
-                }
+                ShellySegments(AuthType.entries.map { if (it == AuthType.KEY) "SSH key" else "Password" },
+                    AuthType.entries.indexOf(h.authType)) { h = h.copy(authType = AuthType.entries[it]) }
                 if (h.authType == AuthType.PASSWORD) {
                     ShellTextField(
                         password, { password = it }, if (hasSavedPassword) "Password saved · enter to replace" else "Password",
                         leadingIcon = ShellIcons.Lock,
                         trailingIcon = {
-                            IconButton({ showPassword = !showPassword }) {
+                            ShellyIconButton({ showPassword = !showPassword }) {
                                 ShellIcon(if (showPassword) ShellIcons.VisibilityOff else ShellIcons.Visibility,
                                     if (showPassword) "Hide password" else "Show password")
                             }
@@ -135,10 +124,10 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         FieldLabel("Key", Modifier.weight(1f))
-                        TextButton(onClick = onKeys) { Text("Manage keys") }
+                        ShellyTextButton(onClick = onKeys) { Text("Manage keys") }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        keys.forEach { k -> FilterChip(h.keyId == k.id, { h = h.copy(keyId = k.id) }, { Text(k.name) }) }
+                        keys.forEach { k -> ShellyFilter(h.keyId == k.id, { h = h.copy(keyId = k.id) }, { Text(k.name) }) }
                     }
                 }
 
@@ -153,19 +142,14 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
                     keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
                 )
                 FieldLabel("System")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OsType.entries.forEach { FilterChip(h.os == it, { h = h.copy(os = it) }, { Text(when (it) {
-                        OsType.MACOS -> "macOS"
-                        OsType.RASPI -> "Raspberry Pi"
-                        else -> it.name.lowercase().replaceFirstChar(Char::uppercase)
-                    }) }) }
-                }
+                SystemPicker(h) { h = h.copy(os = it, detectedOs = null) }
 
                 SectionLabel("Advanced", topPadding = 12.dp, bottomPadding = 0.dp)
                 FieldLabel("Jump host")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(h.jumpHostId == null, { h = h.copy(jumpHostId = null) }, { Text("None") })
-                    allHosts.filter { it.id != h.id }.forEach { o -> FilterChip(h.jumpHostId == o.id, { h = h.copy(jumpHostId = o.id) }, { Text(o.label) }) }
+                val candidates = remember(allHosts, h.id) { allHosts.filter { it.id != h.id } }
+                HostSelector(candidates, candidates.firstOrNull { it.id == h.jumpHostId },
+                    title = "Jump host", clear = { h = h.copy(jumpHostId = null) }) {
+                    h = h.copy(jumpHostId = it.id)
                 }
                 ShellTextField(
                     h.startupCommand, { h = h.copy(startupCommand = it) }, "Startup command (optional)", monospace = true,
@@ -180,7 +164,7 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
                             style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono),
                         )
                     }
-                    Slider(h.keepAliveSec.toFloat(), { h = h.copy(keepAliveSec = it.toInt()) }, valueRange = 0f..120f)
+                    ShellySlider(h.keepAliveSec.toFloat(), { h = h.copy(keepAliveSec = it.toInt()) }, valueRange = 0f..120f)
                 }
                 val keyAuth = h.authType == AuthType.KEY
                 SwitchRow(

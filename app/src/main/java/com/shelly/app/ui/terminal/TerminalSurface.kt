@@ -2,7 +2,6 @@ package com.shelly.app.ui.terminal
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.widget.Toast
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -41,6 +40,11 @@ private class OutputBatch : ByteArrayOutputStream(1024) {
 
 @Composable
 internal fun TerminalSurface(bridge: TerminalBridge, settings: AppSettings, active: Boolean, modifier: Modifier) {
+    val banner = com.shelly.app.ui.design.LocalBanner.current
+    DisposableEffect(bridge, banner) {
+        bridge.banner = banner
+        onDispose { bridge.banner = {} }
+    }
     AndroidView(
         factory = bridge::create,
         modifier = modifier,
@@ -154,10 +158,10 @@ internal class TerminalBridge(
         }
 
         @JavascriptInterface
-        fun input(text: String) { main.post { if (view != null) tab.input(text.toByteArray()) } }
+        fun input(text: String) { main.post { if (active && view != null) tab.input(text.toByteArray()) } }
 
         @JavascriptInterface
-        fun binary(text: String) { main.post { if (view != null) tab.input(ByteArray(text.length) { text[it].code.toByte() }) } }
+        fun binary(text: String) { main.post { if (active && view != null) tab.input(ByteArray(text.length) { text[it].code.toByte() }) } }
 
         @JavascriptInterface
         fun resize(columns: Int, rows: Int, width: Int, height: Int) {
@@ -206,7 +210,7 @@ internal class TerminalBridge(
         fun modifier(value: String) { main.post { modifier = value } }
 
         @JavascriptInterface
-        fun command(text: String) { main.post { if (view != null) tab.recordCommand(text, CommandSource.TYPED) } }
+        fun command(text: String) { main.post { if (active && view != null) tab.recordCommand(text, CommandSource.TYPED) } }
     }
 
     fun find(query: String, direction: Int, receive: (SearchHits?) -> Unit) {
@@ -324,6 +328,8 @@ internal class TerminalBridge(
         if (configured.isCompleted) view?.evaluateJavascript("shellyClearSelection()", null)
     }
 
+    var banner: (String) -> Unit = {}
+
     fun copySelection() {
         val terminal = view ?: return
         if (!active || !hasSelection) return
@@ -339,7 +345,7 @@ internal class TerminalBridge(
                     if (text.length > 100_000 || runCatching {
                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Terminal", text))
                     }.isFailure) {
-                        Toast.makeText(context, "Select less text to copy.", Toast.LENGTH_SHORT).show()
+                        banner("Select less text to copy.")
                         return@evaluateJavascript
                     }
                     clearSelection()
@@ -347,7 +353,7 @@ internal class TerminalBridge(
                     "Copied to clipboard."
                 }
             }
-            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+            banner(message)
         }
     }
 

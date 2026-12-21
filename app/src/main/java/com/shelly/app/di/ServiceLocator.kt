@@ -20,8 +20,13 @@ object ServiceLocator {
         if (!::repo.isInitialized) reload(context)
     }
 
+    internal fun releaseIdleConnections() {
+        if (::repo.isInitialized) (repo as? DeviceShellRepository)?.fileConnections?.invalidate()
+    }
+
     @Synchronized
     internal fun reload(context: Context) {
+        releaseIdleConnections()
         repo = DeviceShellRepository(context.applicationContext).also { aiStore = it.aiStore }
     }
 }

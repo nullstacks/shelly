@@ -75,8 +75,15 @@ class TerminalTab(val id: String, val hostId: String = id, val mux: String? = nu
     /** Saves a command to history. Set by [TerminalViewModel] when the tab opens. */
     internal var recorder: (String, CommandSource) -> Unit = { _, _ -> }
 
+    internal var batchRecorder: ((List<String>, CommandSource) -> Unit)? = null
+
+    fun recordCommands(commands: List<String>, source: CommandSource) {
+        if (!currentStatus.value.connected || commands.isEmpty()) return
+        batchRecorder?.invoke(commands, source) ?: commands.forEach { recorder(it, source) }
+    }
+
     fun recordCommand(command: String, source: CommandSource) {
-        if (currentStatus.value.connected) recorder(command, source)
+        recordCommands(listOf(command), source)
     }
 
     /** Queue one input event including Enter. Only accepted commands belong in history. */
@@ -84,7 +91,7 @@ class TerminalTab(val id: String, val hostId: String = id, val mux: String? = nu
         val text = if (source == CommandSource.AI) command else command.replace("\r\n", "\n").trimEnd()
         if (text.isBlank() || !currentStatus.value.connected) return false
         if (!commands.trySend(Command.Input((text + "\r").toByteArray())).isSuccess) return false
-        text.lines().filter(String::isNotBlank).forEach { recordCommand(it, source) }
+        recordCommands(text.lines().filter(String::isNotBlank), source)
         return true
     }
 
@@ -93,8 +100,9 @@ class TerminalTab(val id: String, val hostId: String = id, val mux: String? = nu
     }
 
     fun resize(value: TerminalSize) {
-        if (value == size) return
+        val previous = size
         size = value
+        if (previous?.columns == value.columns && previous.rows == value.rows) return
         if (currentStatus.value.connected) commands.trySend(Command.Resize(value))
     }
 
@@ -202,10 +210,10 @@ class TerminalViewModel(
 
     private fun start(id:String,key:String,mux:String?,name:String,initial:Boolean,attempt:Int=0,folder:String?=null): TerminalTab {
         val tab = TerminalTab(key,id,mux,name, repo.host(id)?.endpoint)
-        tab.recorder = { command, source ->
+        tab.batchRecorder = { commands, source ->
             viewModelScope.launch {
                 try {
-                    repo.recordCommand(id, command, source)
+                    repo.recordCommands(id, commands, source)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {

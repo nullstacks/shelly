@@ -1,18 +1,19 @@
 package com.shelly.app.ui.terminal
 
+import com.shelly.app.ui.components.ShellyHostPicker
+
+import com.shelly.app.ui.design.*
+
 import com.shelly.app.ui.components.ShellIcon
-import androidx.compose.foundation.BorderStroke
+import com.shelly.app.ui.components.GlassSurface
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,10 +26,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shelly.app.data.Host
-import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.components.ShellIcons
-import com.shelly.app.ui.components.ShellMenu
-import com.shelly.app.ui.components.ShellMenuItem
+import com.shelly.app.ui.components.ShellyMenu
+import com.shelly.app.ui.components.ShellyMenuItem
 import com.shelly.app.ui.theme.ShellColors
 
 internal enum class WorkspaceTabType { Terminal, Files }
@@ -72,26 +72,25 @@ internal fun WorkspaceDockTabs(
                         if (item.type == WorkspaceTabType.Files) contentDescription =
                             listOf("Files tab", item.title, item.subtitle).filter { it.isNotEmpty() }.joinToString(", ")
                     }
-                    .padding(vertical = 6.dp).heightIn(min = 35.dp).clip(TerminalKeyShape)
+                    .padding(vertical = 6.dp).heightIn(min = 35.dp).clip(androidx.compose.foundation.shape.CircleShape)
                     .background(if (selected) ShellColors.AccentSurface else ShellColors.Raised)
-                    .border(1.dp, tint.copy(alpha = if (selected) .35f else .1f), TerminalKeyShape)
                     .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (item.type == WorkspaceTabType.Files)
-                        ShellIcon(ShellIcons.FolderOpen, null, Modifier.size(16.dp), tint = ShellColors.Amber)
+                        ShellIcon(ShellIcons.compact(ShellIcons.FolderOpen), null, Modifier.size(16.dp), tint = ShellColors.Sky)
                     else Box(Modifier.size(8.dp).background(when {
                         item.connected -> ShellColors.Online
                         item.connecting -> ShellColors.Amber
                         else -> ShellColors.Offline
-                    }, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
+                    }, androidx.compose.foundation.shape.RoundedCornerShape(50)))
                     val compact = item.compactTitle?.takeIf { title ->
                         entries.count { it.type == WorkspaceTabType.Files && it.compactTitle == title } == 1
                     }
                     Text(compact ?: item.title, Modifier.widthIn(max = labelWidth), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelLarge, color = tint)
                     if (selected && closeFits && onCloseActive != null) {
-                        IconButton({ onCloseActive(item) }, Modifier.size(27.dp)) {
+                        ShellyIconButton({ onCloseActive(item) }, Modifier.size(27.dp)) {
                             ShellIcon(ShellIcons.Close, if (item.type == WorkspaceTabType.Files) "Close active files tab" else "Close active session",
                                 Modifier.size(15.dp), tint = tint)
                         }
@@ -107,12 +106,12 @@ internal fun NewConnectionButton(onChoice: (WorkspaceTabType) -> Unit, enabled: 
     var expanded by remember { mutableStateOf(false) }
     Box {
         DockIcon(ShellIcons.Add, "Open new tab", { expanded = true }, enabled = enabled)
-        ShellMenu(expanded, { expanded = false }) {
-            ShellMenuItem({ Text("New terminal") }, {
+        ShellyMenu(expanded, { expanded = false }) {
+            ShellyMenuItem({ Text("New terminal") }, {
                 expanded = false
                 onChoice(WorkspaceTabType.Terminal)
             }, leadingIcon = { ShellIcon(ShellIcons.Terminal, null) })
-            ShellMenuItem({ Text("New files tab") }, {
+            ShellyMenuItem({ Text("New files tab") }, {
                 expanded = false
                 onChoice(WorkspaceTabType.Files)
             }, leadingIcon = { ShellIcon(ShellIcons.FolderOpen, null) })
@@ -126,9 +125,8 @@ internal fun ConnectionHostPicker(
     hosts: List<Host>,
     onDismiss: () -> Unit,
     onSelect: (Host) -> Unit,
-) = TerminalPicker(
-    if (type == WorkspaceTabType.Terminal) "New terminal tab" else "New files tab",
-    "Search hosts", hosts, { it.id }, { it.label }, { it.endpoint },
+) = ShellyHostPicker(
+    hosts, null, title = if (type == WorkspaceTabType.Terminal) "New terminal tab" else "New files tab",
     onDismiss = onDismiss, onSelect = onSelect,
 )
 
@@ -143,8 +141,7 @@ internal fun FilesConnectionBar(
     onNew: (WorkspaceTabType) -> Unit,
 ) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp)) {
-        Surface(Modifier.fillMaxWidth(), color = ShellColors.Surface, shape = TerminalTrayShape,
-            border = BorderStroke(1.dp, CardBorder)) {
+        GlassSurface(modifier = Modifier.fillMaxWidth(), shape = TerminalTrayShape) {
             Row(Modifier.heightIn(min = TerminalControlHeight).padding(horizontal = 1.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 DockIcon(ShellIcons.ArrowBack, "Back to workspace", onBack)

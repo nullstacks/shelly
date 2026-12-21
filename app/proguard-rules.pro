@@ -2,5 +2,31 @@
 -keep,allowoptimization class com.jcraft.jsch.** extends com.jcraft.jsch.KeyExchange { <init>(); }
 -keep,allowoptimization class com.jcraft.jsch.** extends com.jcraft.jsch.UserAuth { <init>(); }
 -keep,allowoptimization class com.jcraft.jsch.CipherNone { <init>(); }
--keep,allowoptimization class com.jcraft.jsch.jce.**,com.jcraft.jsch.bc.**,com.jcraft.jsch.jbcrypt.**,com.jcraft.jsch.jzlib.** { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.jce.** { <init>(); }
 -keep class com.shelly.app.data.Pty { *; }
+
+# Configured by string in JSch 2.28.8. Refresh with JSch upgrades.
+-keep,allowoptimization class com.jcraft.jsch.bc.Argon2 { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.CAST128CBC { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.CAST128CTR { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.ChaCha20Poly1305 { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.HMACRIPEMD160 { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.HMACRIPEMD160ETM { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.HMACRIPEMD160OpenSSH { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.KeyPairGenEdDSA { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.MLKEM1024 { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.MLKEM768 { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.SCrypt { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.SEEDCBC { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.SNTRUP761 { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.SignatureEd25519 { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.SignatureEd448 { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.Twofish128CBC { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.Twofish128CTR { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.Twofish192CBC { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.Twofish192CTR { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.Twofish256CBC { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.Twofish256CTR { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.bc.XDH { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.jbcrypt.JBCrypt { <init>(); }
+-keep,allowoptimization class com.jcraft.jsch.jzlib.Compression { <init>(); }

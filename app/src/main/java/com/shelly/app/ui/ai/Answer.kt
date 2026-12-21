@@ -1,5 +1,7 @@
 package com.shelly.app.ui.ai
 
+import com.shelly.app.ui.design.*
+
 import com.shelly.app.ui.components.ShellIcon
 import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.foundation.background
@@ -123,10 +125,10 @@ internal fun Answer(
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     color = ShellColors.TextLo, style = MaterialTheme.typography.labelMedium)
                                 if (actions) {
-                                    IconButton({ clipboard.setText(AnnotatedString(code)); notify("Code copied") }) {
+                                    ShellyIconButton({ clipboard.setText(AnnotatedString(code)); notify("Code copied") }) {
                                         ShellIcon(ShellIcons.ContentCopy, "Copy code", Modifier.size(19.dp))
                                     }
-                                    IconButton({ onSave(code) }, enabled = code.isNotBlank()) {
+                                    ShellyIconButton({ onSave(code) }, enabled = code.isNotBlank()) {
                                         ShellIcon(ShellIcons.BookmarkAdd, "Save as snippet", Modifier.size(21.dp))
                                     }
                                 }
@@ -157,13 +159,13 @@ internal fun Answer(
 
 @Composable
 private fun CommandActions(code: String, insert: (String) -> Unit, run: ((String) -> Unit)?) {
-    TextButton({ insert(code) }) { Text("Insert") }
+    ShellyTextButton({ insert(code) }) { Text("Insert") }
     if (run != null) {
-        FilledTonalButton(
+        ShellySecondaryButton(
             { run(code) }, Modifier.padding(start = 4.dp, end = 8.dp),
             contentPadding = PaddingValues(horizontal = 12.dp),
         ) {
-            ShellIcon(ShellIcons.PlayArrow, null, Modifier.size(18.dp))
+            ShellIcon(ShellIcons.compact(ShellIcons.PlayArrow), null, Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
             Text("Run")
         }

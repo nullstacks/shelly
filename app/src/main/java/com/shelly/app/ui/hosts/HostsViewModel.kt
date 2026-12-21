@@ -3,6 +3,7 @@ package com.shelly.app.ui.hosts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.shelly.app.data.Host
+import com.shelly.app.ui.components.matchesHost
 import com.shelly.app.data.ShellRepository
 import kotlinx.coroutines.flow.*
 
@@ -16,7 +17,7 @@ class HostsViewModel(private val repo: ShellRepository) : ViewModel() {
     val grouped: StateFlow<Map<String, List<Host>>> = combine(repo.hosts, query, filter) { hosts, input, selected ->
         val q = input.trim()
         hosts.filter { h ->
-            selected.matches(h) && (q.isEmpty() || h.label.contains(q, true) || h.endpoint.contains(q, true) ||
+            selected.matches(h) && (h.matchesHost(q) ||
                 h.group.contains(q, true) || h.tags.any { it.contains(q, true) })
         }.groupBy { it.group }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())

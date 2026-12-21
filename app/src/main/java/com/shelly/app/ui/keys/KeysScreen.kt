@@ -1,5 +1,7 @@
 package com.shelly.app.ui.keys
 
+import com.shelly.app.ui.design.*
+
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -90,19 +92,19 @@ fun KeysScreen(onBack: () -> Unit) {
         compact = true,
         navigationIcon = { WorkspaceBack(onBack) },
         actions = {
-            IconButton({ searching = !searching; if (!searching) query = "" }) {
+            ShellyIconButton({ searching = !searching; if (!searching) query = "" }) {
                 ShellIcon(if (searching) ShellIcons.Close else ShellIcons.Search,
                     if (searching) "Close search" else "Search keys")
             }
             Box {
-                IconButton({ sortMenu = true }) { ShellIcon(ShellIcons.Sort, "Sort keys") { ClassicIcons.menuSort } }
-                ShellMenu(sortMenu, { sortMenu = false }) {
-                    ShellMenuItem({ Text("Name") }, { byName = true; sortMenu = false })
-                    ShellMenuItem({ Text("Newest first") }, { byName = false; sortMenu = false })
+                ShellyIconButton({ sortMenu = true }) { ShellIcon(ShellIcons.Sort, "Sort keys") }
+                ShellyMenu(sortMenu, { sortMenu = false }) {
+                    ShellyMenuItem({ Text("Name") }, { byName = true; sortMenu = false })
+                    ShellyMenuItem({ Text("Newest first") }, { byName = false; sortMenu = false })
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { ShellySnackbarHost(snackbar) },
         floatingActionButton = {
             if (keys.isNotEmpty()) ShellFab("Add key", ShellIcons.Add, { sheet = true }, expanded = fabExpanded)
         },
@@ -116,7 +118,7 @@ fun KeysScreen(onBack: () -> Unit) {
                     SurfaceCard(Modifier.padding(horizontal = PageGutter)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Installing key on $label…", style = MaterialTheme.typography.bodyMedium)
-                            LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = ShellColors.Raised)
+                            ShellyProgress(Modifier.fillMaxWidth(), trackColor = ShellColors.Raised)
                         }
                     }
                 }
@@ -129,12 +131,12 @@ fun KeysScreen(onBack: () -> Unit) {
                 }
             }
             if (searching && keys.isNotEmpty()) item {
-                SearchField(query, { query = it }, "Search keys", Modifier.padding(horizontal = PageGutter, vertical = 6.dp))
+                ShellySearchBar(query, { query = it }, "Search keys", Modifier.padding(horizontal = PageGutter, vertical = 6.dp))
             }
             if (keys.isNotEmpty() && shownKeys.isEmpty()) item {
                 WorkspaceEmpty(ShellIcons.SearchOff, "No matching keys", "Try a different key name or type.")
             }
-            items(shownKeys, key = SshKey::id) { key ->
+            items(shownKeys, key = SshKey::id, contentType = { "key" }) { key ->
                 WorkspaceRow(
                     key.name, "${key.type} · ${key.bits} bit", ShellIcons.VpnKey,
                     Modifier.padding(horizontal = PageGutter), tint = ShellColors.Lilac,
@@ -144,7 +146,7 @@ fun KeysScreen(onBack: () -> Unit) {
     }
 
     keys.firstOrNull { it.id == selectedId }?.let { key ->
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Form,
             onDismissRequest = { selectedId = null },
             title = { Text(key.name) },
             text = {
@@ -161,35 +163,35 @@ fun KeysScreen(onBack: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton({
+                        ShellySecondaryButton({
                             context.getSystemService(ClipboardManager::class.java)
                                 .setPrimaryClip(ClipData.newPlainText(key.name, key.publicKey))
                             selectedId = null
                             scope.launch { snackbar.showSnackbar("Public key copied.") }
                         }, Modifier.weight(1f), shape = ControlShape, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            ShellIcon(ShellIcons.ContentCopy, null, Modifier.size(18.dp))
+                            ShellIcon(ShellIcons.compact(ShellIcons.ContentCopy), null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Copy", maxLines = 1)
                         }
-                        OutlinedButton({ selectedId = null; installing = key }, Modifier.weight(1f), shape = ControlShape,
+                        ShellySecondaryButton({ selectedId = null; installing = key }, Modifier.weight(1f), shape = ControlShape,
                             enabled = hosts.isNotEmpty() && installBusy == null, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            ShellIcon(ShellIcons.CloudUpload, null, Modifier.size(18.dp))
+                            ShellIcon(ShellIcons.compact(ShellIcons.CloudUpload), null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Install", maxLines = 1)
                         }
                     }
                 }
             },
-            confirmButton = { TextButton({ selectedId = null }) { Text("Done") } },
+            confirmButton = { ShellyTextButton({ selectedId = null }) { Text("Done") } },
             dismissButton = {
-                TextButton({ selectedId = null; deleting = key }) { Text("Delete", color = ShellColors.Danger) }
+                ShellyTextButton({ selectedId = null; deleting = key }) { Text("Delete", color = ShellColors.Danger) }
             },
         )
     }
 
     installing?.let { key ->
-        com.shelly.app.ui.terminal.TerminalPicker(
-            "Install ${key.name} on…", "Search hosts", hosts, { it.id }, { it.label }, { it.endpoint },
+        com.shelly.app.ui.components.ShellyHostPicker(
+            hosts, null, title = "Install ${key.name} on…",
             onDismiss = { installing = null },
             onSelect = { host ->
                 installing = null
@@ -223,7 +225,7 @@ fun KeysScreen(onBack: () -> Unit) {
         )
     }
 
-    if (sheet) ModalBottomSheet({ sheet = false }, containerColor = ShellColors.Surface) {
+    if (sheet) ShellySheet({ sheet = false }, containerColor = ShellColors.Surface) {
         Column(Modifier.padding(start = PageGutter, end = PageGutter, bottom = 24.dp)) {
             Text("Add an SSH key", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
             ListItem({ Text("Generate new key") }, supportingContent = { Text("Ed25519, RSA or ECDSA") },
@@ -260,13 +262,13 @@ fun KeysScreen(onBack: () -> Unit) {
             passphrase = ""
             error = null
         }
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Form,
             onDismissRequest = { if (!busy) close() },
             title = { Text(if (uri == null) "Generate SSH key" else "Import SSH key") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if(uri==null)com.shelly.app.ui.navigation.Actions{
-                        for(v in listOf("Ed25519","RSA","ECDSA"))FilterChip(algorithm==v,{algorithm=v},{Text(v)})
+                        for(v in listOf("Ed25519","RSA","ECDSA"))ShellyFilter(algorithm==v,{algorithm=v},{Text(v)})
                     }
                     ShellTextField(name, { name = it }, "Key name", enabled = !busy)
                     ShellTextField(passphrase, { passphrase = it }, "Passphrase (optional)", enabled = !busy,
@@ -276,7 +278,7 @@ fun KeysScreen(onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton({
+                ShellyTextButton({
                     busy = true
                     error = null
                     val keyName = name
@@ -304,21 +306,21 @@ fun KeysScreen(onBack: () -> Unit) {
                     Text(if (busy) "Saving…" else if (uri == null) "Generate" else "Import")
                 }
             },
-            dismissButton = { TextButton(::close, enabled = !busy) { Text("Cancel") } },
+            dismissButton = { ShellyTextButton(::close, enabled = !busy) { Text("Cancel") } },
         )
     }
 
     deleting?.let { key ->
-        AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete ${key.name}?") },
+        ShellyAlert(presentation = Presentation.Destructive, onDismissRequest = { deleting = null }, title = { Text("Delete ${key.name}?") },
             text = { Text("This removes the private key stored in Shelly.") },
-            confirmButton = { TextButton({
+            confirmButton = { ShellyTextButton({
                 deleting = null
                 scope.launch {
                     runCatching { withContext(Dispatchers.IO) { repo.deleteKey(key.id) } }
                         .onFailure { if (it !is CancellationException) snackbar.showSnackbar(it.message ?: "Could not delete the key.") }
                 }
             }) { Text("Delete", color = ShellColors.Danger) } },
-            dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
+            dismissButton = { ShellyTextButton({ deleting = null }) { Text("Cancel") } },
         )
     }
 }

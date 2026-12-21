@@ -62,14 +62,48 @@ class PreviewPosition {
     val horizontal = ScrollState(0)
     val editorX = ScrollState(0)
     val editorY = ScrollState(0)
+    internal var largeX = 0
+    internal var largeY = 0
+    internal var largeEditor = false
+    // The native editor owns its mutable buffer while attached. Only take a snapshot
+    // for an explicit action, after idle, or when leaving the editor.
+    internal var live: LargeFileEditor? = null
+    internal var nativeDirty by mutableStateOf(false)
+    internal var cursorLabel by mutableStateOf("")
+    internal val seed get() = value
+    internal fun edited() {
+        nativeDirty = true
+        persist(value)
+    }
+    internal fun detach(editor: LargeFileEditor) {
+        if (live !== editor) return
+        value = editor.snapshot()
+        live = null
+        nativeDirty = false
+    }
     var zoom by mutableFloatStateOf(1f)
     var pan by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
     var wrap by mutableStateOf(false)
     var persist: (TextFieldValue?) -> Unit = {}
-    private var value by mutableStateOf<TextFieldValue?>(null)
+    private var value by mutableStateOf<TextFieldValue?>(null, neverEqualPolicy())
     var draft:TextFieldValue?
-        get()=value
-        set(new){value=new;persist(new)}
+        get() = live?.snapshot() ?: value
+        set(new) {
+            val changed = nativeDirty || value?.text != new?.text
+            live = null
+            nativeDirty = false
+            cursorLabel = ""
+            if (new == null) {
+                undo.clear()
+                largeEditor = false
+                largeX = 0
+                largeY = 0
+            } else if (!largeEditor && changed) {
+                largeEditor = useLargeEditor(new.text)
+            }
+            value = new
+            if (changed) persist(new)
+        }
     var notifiedSave = 0
 }
 
@@ -185,6 +219,7 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         private set
     var filter by mutableStateOf("")
     var searching by mutableStateOf(false)
+    internal var gridView by mutableStateOf(false)
     internal var order by mutableStateOf(FileOrder.Name)
     internal var showHidden by mutableStateOf(true)
     internal var window by mutableStateOf(ModifiedWindow.Any)
@@ -268,6 +303,23 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         }
     }
 
+    fun openEntry(location: SftpLocation, file: RemoteFile) {
+        val path = location.child(file.name)
+        val device = repo as? com.shelly.app.data.DeviceShellRepository
+        if (file.permissions.startsWith("l") && device != null) {
+            run("Resolving link…") {
+                val target = device.resolveLink(location.hostId, path, file, confirm)
+                if (target.isDir) {
+                    val directory = repo.browse(location.hostId, path, confirm)
+                    folderScroll = LazyListState()
+                    filter = ""
+                    screen.value = screen.value.copy(path = directory.path, files = directory.files)
+                } else openPreview(location, target)
+                null
+            }
+        } else if (file.isDir) open(path) else openPreview(location, file)
+    }
+
     fun openPreview(location: SftpLocation, file: RemoteFile, position: PreviewPosition = PreviewPosition()) {
         if (previewing.value?.saving == true || previewing.value?.position?.draft != null) return
         previewJob?.cancel()
@@ -296,7 +348,8 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
                         if(raw.isNotEmpty()){
                             val saved=org.json.JSONObject(raw)
                             recovered=saved.getString("text")
-                            position.editorY.scrollTo(saved.optInt("scroll"))
+                            position.largeY = saved.optInt("scroll")
+                            position.editorY.scrollTo(position.largeY)
                             position.lines.scrollToItem(saved.optInt("line").coerceIn(0,content.lines.lastIndex.coerceAtLeast(0)))
                             recoveryWarning=if(saved.optString("hash")==digest(content.source)) "Restore your unsaved changes?" else "Remote contents changed. Compare before saving."
 
@@ -307,17 +360,19 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
                     var pending: Job? = null
                     position.persist = { value ->
                         pending?.cancel()
-                        val offset = position.editorY.value
+                        val offset = if (position.largeEditor) position.largeY else position.editorY.value
                         val line = position.lines.firstVisibleItemIndex
                         val source = (preview.value?.content as? PreviewContent.Text)?.source ?: content.source
                         val account = endpoint
                         pending = viewModelScope.launch {
-                            if (value != null) kotlinx.coroutines.delay(200)
+                            if (value != null) kotlinx.coroutines.delay(850)
+                            val snapshot = if (value != null) position.draft else null
+                            if (snapshot != null && snapshot.text == source) position.nativeDirty = false
                             try {
                                 withContext(NonCancellable + Dispatchers.IO) {
                                     writes.withLock {
-                                        val json = if (value == null) "" else org.json.JSONObject()
-                                            .put("text", value.text).put("hash", digest(source))
+                                        val json = if (snapshot == null) "" else org.json.JSONObject()
+                                            .put("text", snapshot.text).put("hash", digest(source))
                                             .put("file", file.name).put("folder", location.folder)
                                             .put("scroll", offset).put("line", line)
                                             .put("host", location.hostId).put("endpoint", account).toString()

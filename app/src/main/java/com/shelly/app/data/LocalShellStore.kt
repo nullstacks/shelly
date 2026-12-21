@@ -32,22 +32,41 @@ internal class LocalShellStore(
      * Decrypted notes, so screens that read a note while composing don't pay a Keystore decryption each time.
      * API tokens are never cached; they are read only when a request is made.
      */
-    private val notes = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val notes = object : android.util.LruCache<String, String>(2 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: String) = 64 + 2 * (key.length + value.length)
+    }
+    private var extraKeys: MutableSet<String>? = null
+    internal var invalidateConnections: () -> Unit = {}
+
+    private fun cacheNote(key: String, value: String) {
+        if (!key.startsWith("token.") && value.length <= 32_768) notes.put(key, value)
+    }
 
     fun note(key:String):String {
-        if (key.startsWith("token.")) return decrypt("extra.$key")?.decodeToString().orEmpty()
-        return notes[key] ?: decrypt("extra.$key")?.decodeToString().orEmpty().also { notes[key] = it }
+        notes.get(key)?.let { return it }
+        val encrypted = prefs.getString("extra.$key", null) ?: return ""
+        val value = decrypt("extra.$key")?.decodeToString().orEmpty()
+        synchronized(this) {
+            if (prefs.getString("extra.$key", null) == encrypted) cacheNote(key, value)
+        }
+        return value
     }
     @Synchronized fun note(key:String,value:String) {
         val k="extra.$key"
         notes.remove(key)
         save(if(value.isEmpty()) prefs.edit().remove(k) else prefs.edit().putString(k,encrypt(k,value.toByteArray())))
-        if (!key.startsWith("token.")) notes[key] = value
+        extraKeys?.let { if (value.isEmpty()) it.remove(key) else it.add(key) }
+        cacheNote(key, value)
+        if (key.startsWith("auth.") || key.startsWith("proxy.") || key.startsWith("cert.")) invalidateConnections()
     }
 
     /** Drops cached notes after preferences change underneath the store, as a restore does. */
-    internal fun forgetNotes() = notes.clear()
-    fun extras() = prefs.all.keys.filter { it.startsWith("extra.") }.map { it.removePrefix("extra.") }
+    @Synchronized internal fun forgetNotes() { notes.evictAll(); extraKeys = null; invalidateConnections() }
+    @Synchronized fun extras(): List<String> {
+        val keys = extraKeys ?: prefs.all.keys.asSequence().filter { it.startsWith("extra.") }
+            .map { it.removePrefix("extra.") }.toMutableSet().also { extraKeys = it }
+        return keys.toList()
+    }
     private val pins = MutableStateFlow(readKnownHosts())
     val knownHosts = pins.asStateFlow()
 
@@ -99,6 +118,7 @@ internal class LocalShellStore(
             group = json.getString("group"),
             tags = json.getJSONArray("tags").let { tags -> List(tags.length()) { tags.getString(it) } },
             os = OsType.valueOf(json.getString("os")),
+            detectedOs = OsType.entries.find { it.name == json.optString("detectedOs") && it != OsType.AUTO },
             lastConnected = json.optionalString("lastConnected"),
             lastConnectedAt = json.optLong("lastConnectedAt"),
             jumpHostId = json.optionalString("jumpHostId"),
@@ -136,31 +156,41 @@ internal class LocalShellStore(
             fontId = json.optString("fontId", "system"),
             backgroundSessions = json.optBoolean("backgroundSessions", true),
             recordHistory = json.optBoolean("recordHistory", true),
-            accent = json.optString("accent", if (json.length() == 0) "Wallpaper" else "Violet"),
+            accent = json.optString("accent", if (json.length() == 0) "Blue" else "Violet"),
             appearance = json.optString("appearance", if (json.length() == 0) "System" else "Dark"),
-            iconStyle = IconStyle.entries.find { it.name == json.optString("iconStyle") } ?: IconStyle.Pixel,
+            appMotion = AppMotion.entries.find { it.name == json.optString("appMotion", json.optString("navigationMotion")) } ?: AppMotion.Smooth,
+            reduceTransparency = json.optBoolean("reduceTransparency", false),
             workspace = WorkspaceSettings.decode(json.optJSONObject("workspace")),
             background = AppBackground.from(json.optString("background")),
             backgroundIntensity = json.optInt("backgroundIntensity", AppBackground.InitialIntensity).coerceIn(10, 100),
         )
     }
 
-    fun saveSettings(settings: AppSettings) = save(prefs.edit().putString("settings", JSONObject()
+    fun saveSettings(settings: AppSettings) {
+        val editor = prefs.edit().putString("settings", JSONObject()
         .put("biometric", settings.biometric).put("strictHostKeys", settings.strictHostKeys)
         .put("keepAwake", settings.keepAwake).put("haptics", settings.haptics)
         .put("fontSize", terminalFontSize(settings.fontSize).toDouble()).put("scheme", settings.scheme)
         .put("fontId", settings.fontId).put("backgroundSessions", settings.backgroundSessions)
         .put("recordHistory", settings.recordHistory).put("accent", settings.accent)
-        .put("appearance", settings.appearance).put("iconStyle", settings.iconStyle.name)
+        .put("reduceTransparency", settings.reduceTransparency)
+        .put("appearance", settings.appearance)
+        .put("appMotion", settings.appMotion.name)
         .put("background", settings.background.id)
         .put("backgroundIntensity", settings.backgroundIntensity)
-        .put("workspace", settings.workspace.encode()).toString()))
+        .put("workspace", settings.workspace.encode()).toString())
+        val previous = settings()
+        if (previous.biometric != settings.biometric || previous.strictHostKeys != settings.strictHostKeys) {
+            save(editor)
+            invalidateConnections()
+        } else editor.apply()
+    }
 
     fun saveHosts(hosts: List<Host>, credentialId: String? = null, password: String? = null, removePassword: Boolean = false) {
         val json = JSONArray(hosts.map { h ->
             JSONObject().put("id", h.id).put("label", h.label).put("address", h.address).put("port", h.port)
                 .put("username", h.username).put("authType", h.authType.name).put("keyId", h.keyId)
-                .put("group", h.group).put("tags", JSONArray(h.tags)).put("os", h.os.name)
+                .put("group", h.group).put("tags", JSONArray(h.tags)).put("os", h.os.name).put("detectedOs", h.detectedOs?.name)
                 .put("lastConnected", h.lastConnected).put("lastConnectedAt", h.lastConnectedAt).put("jumpHostId", h.jumpHostId)
                 .put("startupCommand", h.startupCommand).put("keepAliveSec", h.keepAliveSec)
                 .put("agentForwarding", h.agentForwarding).put("favorite", h.favorite)
@@ -174,7 +204,10 @@ internal class LocalShellStore(
                 try { editor.putString(entry, encrypt(entry, bytes)) } finally { bytes.fill(0) }
             }
         }
-        save(editor)
+        if (credentialId == null) editor.apply() else {
+            save(editor)
+            invalidateConnections()
+        }
     }
 
     fun saveKeys(keys: List<SshKey>, id: String, material: ByteArray? = null, passphrase: ByteArray? = null) {
@@ -192,6 +225,7 @@ internal class LocalShellStore(
             if (passphrase != null) editor.putString(passEntry, encrypt(passEntry, passphrase))
         }
         save(editor)
+        invalidateConnections()
     }
 
     fun hasPassword(id: String) = prefs.contains("password:$id")
@@ -256,18 +290,30 @@ internal class LocalShellStore(
     @Synchronized
     fun saveFingerprint(endpoint: String, fingerprint: String) {
         save(prefs.edit().putString("host-key:$endpoint", fingerprint))
-        pins.value = readKnownHosts()
+        invalidateConnections()
+        pins.value = (pins.value.filterNot { it.endpoint == endpoint } + KnownHost(endpoint, fingerprint))
+            .sortedBy(KnownHost::endpoint)
     }
 
     @Synchronized
     fun forgetHost(endpoint: String) {
         save(prefs.edit().remove("host-key:$endpoint"))
-        pins.value = readKnownHosts()
+        invalidateConnections()
+        pins.value = pins.value.filterNot { it.endpoint == endpoint }
     }
 
-    private fun readKnownHosts(): List<KnownHost> = prefs.all.entries.mapNotNull { (key, value) ->
-        if (key.startsWith("host-key:") && value is String) KnownHost(key.removePrefix("host-key:"), value) else null
-    }.sortedBy(KnownHost::endpoint)
+    private fun readKnownHosts(): List<KnownHost> {
+        // Index both namespaces with the same startup snapshot.
+        val keys = mutableSetOf<String>()
+        val hosts = mutableListOf<KnownHost>()
+        for ((key, value) in prefs.all) {
+            if (key.startsWith("extra.")) keys.add(key.removePrefix("extra."))
+            if (key.startsWith("host-key:") && value is String)
+                hosts.add(KnownHost(key.removePrefix("host-key:"), value))
+        }
+        extraKeys = keys
+        return hosts.sortedBy(KnownHost::endpoint)
+    }
 
     private fun <T> readList(name: String, read: (JSONObject) -> T): List<T> {
         val array = JSONArray(prefs.getString(name, "[]"))

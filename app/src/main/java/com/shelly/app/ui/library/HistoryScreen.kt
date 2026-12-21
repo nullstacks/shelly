@@ -1,5 +1,7 @@
 package com.shelly.app.ui.library
 
+import com.shelly.app.ui.design.*
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -34,6 +36,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -48,12 +51,26 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
     var hostFilter by rememberSaveable { mutableStateOf(initialHostId) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var hostMenu by remember { mutableStateOf(false) }
+    var hostMenu by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf<CommandRecord?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     // Hosts that appear in history, including ones since deleted, so old entries stay filterable.
-    val historyHosts = remember(history) { history.distinctBy { it.hostId }.map { it.hostId to it.hostLabel } }
-    val filterLabel = hostFilter?.let { id -> hosts.firstOrNull { it.id == id }?.label ?: historyHosts.firstOrNull { it.first == id }?.second }
+    val historyHosts = remember(history, hosts) {
+        val byId = hosts.associateBy { it.id }
+        history.distinctBy { it.hostId }.map { record ->
+            byId[record.hostId]?.let(::HostChoice) ?: HostChoice(record.hostId, record.hostLabel, null)
+        }
+    }
+    val filterLabel = hostFilter?.let { id ->
+        historyHosts.firstOrNull { it.id == id }?.label ?: hosts.firstOrNull { it.id == id }?.label
+    }
+    if (hostMenu) ShellySheet({ hostMenu = false }) {
+        HostChoiceList(historyHosts, hostFilter, { hostMenu = false }, "Filter by host",
+            "All hosts", { hostFilter = null; hostMenu = false }) {
+            hostFilter = it.id
+            hostMenu = false
+        }
+    }
     val shown = remember(history, hostFilter, query) {
         val term = query.trim()
         history.filter { (hostFilter == null || it.hostId == hostFilter) && (term.isEmpty() || it.command.contains(term, true)) }
@@ -74,13 +91,13 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
         navigationIcon = { WorkspaceBack(onBack) },
         actions = {
             if (history.isNotEmpty()) {
-                IconButton({ searching = !searching; if (!searching) query = "" }) {
+                ShellyIconButton({ searching = !searching; if (!searching) query = "" }) {
                     ShellIcon(if (searching) ShellIcons.Close else ShellIcons.Search, if (searching) "Close search" else "Search commands")
                 }
-                IconButton({ confirmClear = true }) { ShellIcon(ShellIcons.DeleteSweep, "Clear history") }
+                ShellyIconButton({ confirmClear = true }) { ShellIcon(ShellIcons.DeleteSweep, "Clear history") }
             }
         },
-        snackbarHost = { SnackbarHost(snackbars) },
+        snackbarHost = { ShellySnackbarHost(snackbars) },
     ) {
         LazyColumn(
             contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = LocalDockInset.current + 24.dp),
@@ -95,31 +112,22 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                         ShellIcon(ShellIcons.PauseCircle, null, tint = ShellColors.Amber)
                         Text("Recording is off. New commands are not saved.", Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onSettings) { Text("Settings") }
+                        ShellyTextButton(onSettings) { Text("Settings") }
                     }
                 }
             }
-            if (searching) item { SearchField(query, { query = it }, "Search commands") }
+            if (searching) item { ShellySearchBar(query, { query = it }, "Search commands") }
             if (historyHosts.size > 1 || hostFilter != null) item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box {
-                        FilterChip(
+                        ShellyFilter(
                             selected = hostFilter != null,
                             onClick = { hostMenu = true },
                             label = { Text(filterLabel ?: "All hosts", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingIcon = { ShellIcon(ShellIcons.Dns, null, Modifier.size(18.dp)) },
-                            trailingIcon = { ShellIcon(ShellIcons.ArrowDropDown, null, Modifier.size(18.dp)) },
+                            leadingIcon = { ShellIcon(ShellIcons.compact(ShellIcons.Dns), null, Modifier.size(18.dp)) },
+                            trailingIcon = { ShellIcon(ShellIcons.compact(ShellIcons.ArrowDropDown), null, Modifier.size(18.dp)) },
                             shape = ControlShape,
                         )
-                        ShellMenu(hostMenu, { hostMenu = false }) {
-                            ShellMenuItem({ Text("All hosts") }, { hostFilter = null; hostMenu = false },
-                                trailingIcon = { if (hostFilter == null) ShellIcon(ShellIcons.Check, "Selected") })
-                            historyHosts.forEach { (id, label) ->
-                                val name = hosts.firstOrNull { it.id == id }?.label ?: label
-                                ShellMenuItem({ Text(name) }, { hostFilter = id; hostMenu = false },
-                                    trailingIcon = { if (hostFilter == id) ShellIcon(ShellIcons.Check, "Selected") })
-                            }
-                        }
                     }
                     Text(countLabel(shown.size, "command"), Modifier.align(Alignment.CenterVertically),
                         color = ShellColors.TextLo, style = MaterialTheme.typography.labelLarge)
@@ -143,7 +151,7 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                         color = ShellColors.TextLo, style = MaterialTheme.typography.titleSmall,
                     )
                 }
-                items(records, key = CommandRecord::id) { record ->
+                items(records, key = CommandRecord::id, contentType = { "command" }) { record ->
                     CommandRow(record, filterLabel == null) { selected = record }
                 }
             }
@@ -151,7 +159,7 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
     }
 
     selected?.let { record ->
-        ModalBottomSheet({ selected = null }, containerColor = ShellColors.Surface) {
+        ShellySheet({ selected = null }, containerColor = ShellColors.Surface) {
             Column(Modifier.padding(bottom = 16.dp)) {
                 Column(Modifier.padding(horizontal = PageGutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SelectionContainer {
@@ -194,19 +202,19 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
     }
 
     if (confirmClear) {
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Destructive,
             onDismissRequest = { confirmClear = false },
             title = { Text(if (filterLabel != null) "Clear history for $filterLabel?" else "Clear all command history?") },
             text = { Text("This removes the saved commands from this device. Your shells' own history on the servers is not affected.") },
             confirmButton = {
-                TextButton({
+                ShellyTextButton({
                     confirmClear = false
                     scope.launch {
                         runCatching { repo.clearHistory(hostFilter) }.onFailure { failed(it, "Could not clear history.") }
                     }
                 }) { Text("Clear", color = ShellColors.Danger) }
             },
-            dismissButton = { TextButton({ confirmClear = false }) { Text("Cancel") } },
+            dismissButton = { ShellyTextButton({ confirmClear = false }) { Text("Cancel") } },
         )
     }
 }
@@ -222,7 +230,7 @@ private fun CommandRow(record: CommandRecord, showHost: Boolean, onClick: () -> 
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val time = Instant.ofEpochMilli(record.at).atZone(ZoneId.systemDefault())
-                val meta = listOfNotNull(record.hostLabel.takeIf { showHost }, "%02d:%02d".format(time.hour, time.minute))
+                val meta = listOfNotNull(record.hostLabel.takeIf { showHost }, time.format(historyClock))
                 Text(meta.joinToString(" · "), Modifier.weight(1f, fill = false), color = ShellColors.TextLo,
                     style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (record.source != CommandSource.TYPED) SourceTag(record.source)
@@ -257,3 +265,5 @@ private fun SheetRow(icon: ImageVector, label: String, tint: Color = ShellColors
 }
 
 private fun countLabel(count: Int, noun: String) = "$count $noun" + if (count == 1) "" else "s"
+
+private val historyClock = DateTimeFormatter.ofPattern("HH:mm")

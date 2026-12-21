@@ -1,5 +1,7 @@
 package com.shelly.app.ui.library
 
+import com.shelly.app.ui.design.*
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.*
@@ -68,21 +70,21 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
         navigationIcon = { WorkspaceBack(onBack) },
         actions = {
             if (snippets.isNotEmpty()) {
-                IconButton({ searching = !searching; if (!searching) query = "" }) {
+                ShellyIconButton({ searching = !searching; if (!searching) query = "" }) {
                     ShellIcon(if (searching) ShellIcons.Close else ShellIcons.Search,
                         if (searching) "Close search" else "Search snippets")
                 }
                 Box {
-                    IconButton({ sortMenu = true }) { ShellIcon(ShellIcons.Sort, "Sort snippets") { ClassicIcons.menuSort } }
-                    ShellMenu(sortMenu, { sortMenu = false }) {
-                        ShellMenuItem({ Text("Name") }, { newestFirst = false; sortMenu = false })
-                        ShellMenuItem({ Text("Recently saved") }, { newestFirst = true; sortMenu = false })
+                    ShellyIconButton({ sortMenu = true }) { ShellIcon(ShellIcons.Sort, "Sort snippets") }
+                    ShellyMenu(sortMenu, { sortMenu = false }) {
+                        ShellyMenuItem({ Text("Name") }, { newestFirst = false; sortMenu = false })
+                        ShellyMenuItem({ Text("Recently saved") }, { newestFirst = true; sortMenu = false })
                     }
                 }
             }
         },
         floatingActionButton = { ShellFab("New snippet", ShellIcons.Add, { edit(null) }) },
-        snackbarHost = { SnackbarHost(snackbars) },
+        snackbarHost = { ShellySnackbarHost(snackbars) },
     ) {
         if (snippets.isEmpty()) {
             WorkspaceEmpty(Pose.Snippets, "Save your first snippet",
@@ -93,10 +95,10 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if(snippets.any{it.folder.isNotBlank()})item{
                     com.shelly.app.ui.navigation.Actions{
-                        for(f in (listOf("")+snippets.map{it.folder}).distinct()) FilterChip(folderFilter==f,{folderFilter=f},{Text(f.ifBlank{"All"})})
+                        for(f in (listOf("")+snippets.map{it.folder}).distinct()) ShellyFilter(folderFilter==f,{folderFilter=f},{Text(f.ifBlank{"All"})})
                     }
                 }
-                if (searching) item { SearchField(query, { query = it }, "Search snippets") }
+                if (searching) item { ShellySearchBar(query, { query = it }, "Search snippets") }
                 if (shown.isEmpty()) item {
                     WorkspaceEmpty(ShellIcons.SearchOff, "No matching snippets", "Try a different name or command.")
                 }
@@ -111,23 +113,23 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                                 Text(snippet.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (snippet.favorite || snippet.tags.isNotBlank() || snippet.folder.isNotBlank()) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        if (snippet.favorite) ShellIcon(ShellIcons.Star, "Favorite", Modifier.size(16.dp), tint = ShellColors.Amber)
+                                        if (snippet.favorite) ShellIcon(ShellIcons.compact(ShellIcons.Star), "Favorite", Modifier.size(16.dp), tint = ShellColors.Amber)
                                         Text((snippet.folder + " " + snippet.tags).trim(), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                                 Text(snippet.command, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
                                     color = ShellColors.TextLo, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
-                            IconButton({
+                            ShellyIconButton({
                                 clipboard.setPrimaryClip(ClipData.newPlainText(snippet.title, snippet.command))
                                 scope.launch { snackbars.showSnackbar("Command copied.") }
                             }) { ShellIcon(ShellIcons.ContentCopy, "Copy ${snippet.title}") }
                             var menu by remember { mutableStateOf(false) }
                             Box {
-                                IconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Options for ${snippet.title}") }
-                                ShellMenu(menu, { menu = false }) {
-                                    ShellMenuItem({ Text("Edit") }, { menu = false; edit(snippet) })
-                                    ShellMenuItem({ Text("Delete", color = ShellColors.Danger) }, { menu = false; deleting = snippet })
+                                ShellyIconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Options for ${snippet.title}") }
+                                ShellyMenu(menu, { menu = false }) {
+                                    ShellyMenuItem({ Text("Edit") }, { menu = false; edit(snippet) })
+                                    ShellyMenuItem({ Text("Delete", color = ShellColors.Danger) }, { menu = false; deleting = snippet })
                                 }
                             }
                         }
@@ -138,7 +140,7 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
     }
 
     editing?.let { id ->
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Form,
             onDismissRequest = { if (!busy) editing = null },
             title = { Text(if (snippets.any { it.id == id }) "Edit snippet" else "New snippet") },
             text = {
@@ -146,8 +148,8 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                     ShellTextField(title, { title = it.take(80) }, "Name", enabled = !busy)
                     ShellTextField(folder,{folder=it.take(60)},"Folder")
                     ShellTextField(tags,{tags=it.take(120)},"Tags")
-                    Row(verticalAlignment=Alignment.CenterVertically){Checkbox(favorite,{favorite=it});Text("Favorite")}
-                    OutlinedTextField(command, { command = it.take(16000) }, label = { Text("Command") },
+                    Row(verticalAlignment=Alignment.CenterVertically){ShellyCheck(favorite,{favorite=it});Text("Favorite")}
+                    ShellyField(command, { command = it.take(16000) }, label = { Text("Command") },
                         enabled = !busy, minLines = 2, maxLines = 6,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
@@ -155,7 +157,7 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton({
+                ShellyTextButton({
                     busy = true
                     val snippet = Snippet(id,title.trim(),command.trimEnd(),folder.trim(),tags.trim(),favorite)
                     scope.launch {
@@ -172,15 +174,15 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                     }
                 }, enabled = !busy && title.isNotBlank() && command.isNotBlank()) { Text("Save") }
             },
-            dismissButton = { TextButton({ editing = null }, enabled = !busy) { Text("Cancel") } },
+            dismissButton = { ShellyTextButton({ editing = null }, enabled = !busy) { Text("Cancel") } },
         )
     }
     deleting?.let { snippet ->
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Destructive,
             onDismissRequest = { deleting = null },
             title = { Text("Delete ${snippet.title}?") },
             confirmButton = {
-                TextButton({
+                ShellyTextButton({
                     deleting = null
                     scope.launch {
                         runCatching { repo.deleteSnippet(snippet.id) }
@@ -188,7 +190,7 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                     }
                 }) { Text("Delete", color = ShellColors.Danger) }
             },
-            dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
+            dismissButton = { ShellyTextButton({ deleting = null }) { Text("Cancel") } },
         )
     }
 }
@@ -199,7 +201,7 @@ fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
     var forgetting by remember { mutableStateOf<KnownHost?>(null) }
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    ScreenScaffold("Known hosts", compact = true, navigationIcon = { WorkspaceBack(onBack) }, snackbarHost = { SnackbarHost(snackbars) }) {
+    ScreenScaffold("Known hosts", compact = true, navigationIcon = { WorkspaceBack(onBack) }, snackbarHost = { ShellySnackbarHost(snackbars) }) {
         if (known.isEmpty()) {
             WorkspaceEmpty(ShellIcons.Fingerprint, "No trusted fingerprints",
                 "Fingerprints appear here after you verify a server for the first time.", Modifier.align(Alignment.Center))
@@ -218,7 +220,7 @@ fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
                                 }
                             }
-                            IconButton({ forgetting = host }) { ShellIcon(ShellIcons.DeleteOutline, "Forget ${host.endpoint}") }
+                            ShellyIconButton({ forgetting = host }) { ShellIcon(ShellIcons.DeleteOutline, "Forget ${host.endpoint}") }
                         }
                     }
                 }
@@ -226,12 +228,12 @@ fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
         }
     }
     forgetting?.let { host ->
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Destructive,
             onDismissRequest = { forgetting = null },
             title = { Text("Forget this fingerprint?") },
             text = { Text("Shelly will ask you to verify ${host.endpoint} again on its next connection.") },
             confirmButton = {
-                TextButton({
+                ShellyTextButton({
                     forgetting = null
                     scope.launch {
                         runCatching { repo.forgetHost(host.endpoint) }
@@ -239,7 +241,7 @@ fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
                     }
                 }) { Text("Forget", color = ShellColors.Danger) }
             },
-            dismissButton = { TextButton({ forgetting = null }) { Text("Cancel") } },
+            dismissButton = { ShellyTextButton({ forgetting = null }) { Text("Cancel") } },
         )
     }
 }

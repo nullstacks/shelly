@@ -1,5 +1,7 @@
 package com.shelly.app.ui.settings
 
+import com.shelly.app.ui.design.*
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,7 +74,7 @@ internal fun BackupPage(blockers: List<String>, back: () -> Unit) {
             "Encrypted archive",
             "Hosts, settings, workspaces and snippets. A lost passphrase cannot be recovered.",
         ) {
-            OutlinedTextField(
+            ShellyField(
                 password,
                 { password = it },
                 modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
@@ -82,18 +84,18 @@ internal fun BackupPage(blockers: List<String>, back: () -> Unit) {
                 visualTransformation = PasswordVisualTransformation(),
             )
             Actions {
-                Checkbox(pass, { pass = it }, enabled = !running)
+                ShellyCheck(pass, { pass = it }, enabled = !running)
                 Text("Include passwords")
             }
             Actions {
-                Checkbox(keys, { keys = it }, enabled = !running)
+                ShellyCheck(keys, { keys = it }, enabled = !running)
                 Text("Include SSH keys and passphrases")
             }
             Actions {
-                Checkbox(api, { api = it }, enabled = !running)
+                ShellyCheck(api, { api = it }, enabled = !running)
                 Text("Include AI keys")
             }
-            Button(
+            ShellyButton(
                 { create.launch("Shelly.shellybackup") },
                 enabled = !running && password.length >= 12,
             ) {
@@ -104,7 +106,7 @@ internal fun BackupPage(blockers: List<String>, back: () -> Unit) {
             "Restore from a file",
             "Enter the passphrase the backup was made with. You'll see what it contains before anything is replaced.",
         ) {
-            OutlinedTextField(
+            ShellyField(
                 restorePassword,
                 { restorePassword = it },
                 modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
@@ -121,19 +123,19 @@ internal fun BackupPage(blockers: List<String>, back: () -> Unit) {
             }
             if (hint != null) Text(hint, color = com.shelly.app.ui.theme.ShellColors.Amber,
                 style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(
+            ShellySecondaryButton(
                 { read.launch(arrayOf("*/*")) },
                 enabled = !busy && !running && restorePassword.length >= 12,
             ) {
                 Text("Open backup")
             }
         }
-        if (running) LinearProgressIndicator()
+        if (running) ShellyProgress()
         Text(message)
     }
     pending?.let { data ->
         val count = JSONArray(data["hosts"] as? String ?: "[]").length()
-        Ask(
+        ShellyConfirmation(
             "Replace local profiles?",
             "$count hosts, ${data.keys.count{it.startsWith("key:")}} keys, ${data.keys.count{it.startsWith("password:")}} passwords. Existing settings, hosts, keys, AI profiles and snippets will be replaced, including credentials omitted from this backup. Re-enter missing credentials. Shelly will reopen on Home.",
             { pending = null },

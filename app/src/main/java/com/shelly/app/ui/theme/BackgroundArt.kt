@@ -5,7 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toSize
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -35,19 +40,30 @@ internal fun BackgroundArt(
         return
     }
     val dark = palette.dark
-    val art = remember(style, dark, swatch) {
-        Modifier.fillMaxSize().graphicsLayer().drawWithCache {
-            val render: DrawScope.() -> Unit = when {
-                size.isEmpty() -> ({})
-                style == AppBackground.AmbientMesh -> mesh(size, dark)
-                style == AppBackground.AuroraGlow -> aurora(size, dark)
-                style == AppBackground.DottedGrid -> dots(size, dark, swatch)
-                style == AppBackground.TopographicLines -> contours(size, dark, swatch)
-                else -> circuit(size, dark, swatch)
+    var dimensions by remember { mutableStateOf(IntSize.Zero) }
+    val key = ArtKey(style, dark, swatch, dimensions)
+    val artwork by produceState<Artwork?>(null, key) {
+        value = artworkCache.get(key)
+        // Measurement can change before this effect starts. Validate the exact size used
+        // by the worker so a first-frame zero radius never reaches a radial gradient.
+        if (value == null && key.dimensions.width > 0 && key.dimensions.height > 0) {
+            value = withContext(Dispatchers.Default) {
+                val size = key.dimensions.toSize()
+                when (style) {
+                    AppBackground.AmbientMesh -> mesh(size, dark)
+                    AppBackground.AuroraGlow -> aurora(size, dark)
+                    AppBackground.DottedGrid -> dots(size, dark, swatch)
+                    AppBackground.TopographicLines -> contours(size, dark, swatch)
+                    else -> circuit(size, dark, swatch)
+                }.also { artworkCache.put(key, it) }
             }
-            onDrawBehind(render)
         }
     }
+    val art = Modifier.fillMaxSize().onSizeChanged { dimensions = it }.background(palette.Ink)
+        .drawWithCache {
+            val render = artwork
+            onDrawBehind { render?.invoke(this) }
+        }
     // Keep headings and system icons readable over the brightest part of each gradient.
     val limit = when {
         swatch -> 1f
@@ -62,6 +78,8 @@ internal fun BackgroundArt(
 }
 
 private typealias Artwork = DrawScope.() -> Unit
+private data class ArtKey(val style: AppBackground, val dark: Boolean, val swatch: Boolean, val dimensions: IntSize)
+private val artworkCache = android.util.LruCache<ArtKey, Artwork>(10)
 
 // Elliptical pools of color overlap across the central diagonal, fading to deep blue at the edges.
 private fun mesh(size: Size, dark: Boolean): Artwork {

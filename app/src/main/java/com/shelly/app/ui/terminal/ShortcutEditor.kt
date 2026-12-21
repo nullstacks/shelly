@@ -1,11 +1,15 @@
 package com.shelly.app.ui.terminal
 
+import com.shelly.app.ui.design.*
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -117,10 +121,10 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge,
                 )
-                IconButton({ confirmReset = true }) {
+                ShellyIconButton({ confirmReset = true }) {
                     ShellIcon(ShellIcons.Restart, "Reset shortcut keys")
                 }
-                Button({
+                ShellyButton({
                     runCatching { storage.note(ShortcutNote, draft.encode()) }
                         .onFailure { error = true }
                         .onSuccess {
@@ -238,7 +242,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                     }
                 }
             }
-            FilledTonalButton(
+            ShellySecondaryButton(
                 { creating = true },
                 Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 10.dp),
             ) {
@@ -249,7 +253,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
         }
     }
     if (confirmReset)
-        Ask(
+        ShellyConfirmation(
             "Reset shortcut keys?",
             "Restore the original bar and menu. Custom shortcuts move to Available.",
             { confirmReset = false },
@@ -257,14 +261,14 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
             draft = draft.reset()
         }
     if (discard)
-        Ask(
+        ShellyConfirmation(
             "Discard changes?",
             "Your saved shortcut layout will stay the same.",
             { discard = false },
-            back,
+            accept = back,
         )
     deleting?.let { key ->
-        Ask(
+        ShellyConfirmation(
             "Delete ${key.label}?",
             "This removes the shortcut when you save. Linked snippets are kept.",
             { deleting = null },
@@ -350,10 +354,10 @@ private fun ShortcutRow(
             color = ShellColors.TextLo,
         )
         Box {
-            IconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Manage ${k.label}") }
-            ShellMenu(menu, { menu = false }) {
+            ShellyIconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Manage ${k.label}") }
+            ShellyMenu(menu, { menu = false }) {
                 options.forEach { (label, action) ->
-                    ShellMenuItem(
+                    ShellyMenuItem(
                         { Text(label) },
                         {
                             menu = false
@@ -400,7 +404,7 @@ private fun ShortcutForm(
     Page(if (old == null) "New shortcut" else "Edit shortcut", back) {
         Panel("Appearance", symbol = ShellIcons.Palette) {
             KeyFace(key.copy(label = key.label.ifBlank { "Preview" }))
-            OutlinedTextField(
+            ShellyField(
                 label,
                 { label = it.take(18) },
                 Modifier.fillMaxWidth(),
@@ -408,7 +412,7 @@ private fun ShortcutForm(
                 label = { Text("Label") },
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (s in KeySymbol.entries) FilterChip(
+                for (s in KeySymbol.entries) ShellyFilter(
                     s == icon,
                     { icon = s },
                     {
@@ -419,7 +423,7 @@ private fun ShortcutForm(
                 )
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (c in KeyAccent.entries) FilterChip(
+                for (c in KeyAccent.entries) ShellyFilter(
                     c == accent,
                     { accent = c },
                     { Text(c.name, color = c.tint()) },
@@ -428,7 +432,7 @@ private fun ShortcutForm(
         }
         Panel("Action", symbol = ShellIcons.Keyboard) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (k in KeyKind.entries.drop(1)) FilterChip(
+                for (k in KeyKind.entries.drop(1)) ShellyFilter(
                     k == kind,
                     { kind = k },
                     { Text(k.title) },
@@ -437,19 +441,12 @@ private fun ShortcutForm(
             when (kind) {
                 KeyKind.Combo -> {
                     Actions {
-                        for (m in listOf("Ctrl", "Alt")) FilterChip(
+                        for (m in listOf("Ctrl", "Alt")) ShellyFilter(
                             combo.startsWith(m),
                             { combo = m + "+" + combo.last() },
                             { Text(m) },
                         )
-                        ChoiceMenu(
-                            combo.last().toString(),
-                            ('A'..'Z').map { it.toString() },
-                            ShellIcons.Keyboard,
-                            "Letter",
-                        ) {
-                            combo = combo.dropLast(1) + it
-                        }
+                        ShortcutLetter(combo.last()) { combo = combo.dropLast(1) + it }
                     }
                     Text(
                         when (combo) {
@@ -467,7 +464,7 @@ private fun ShortcutForm(
                         special = it
                     }
                 KeyKind.Insert -> {
-                    OutlinedTextField(
+                    ShellyField(
                         insert,
                         { insert = it.take(512) },
                         Modifier.fillMaxWidth(),
@@ -486,7 +483,7 @@ private fun ShortcutForm(
                         else "Fill in variables and review before running.",
                         color = ShellColors.TextLo,
                     )
-                    for (s in snippets) FilterChip(
+                    for (s in snippets) ShellyFilter(
                         snippet == s.id,
                         { snippet = s.id },
                         { Text(s.title) },
@@ -497,14 +494,53 @@ private fun ShortcutForm(
         }
         Text("Placement", style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (a in KeyArea.entries) FilterChip(area == a, { area = a }, { Text(a.title) })
+            for (a in KeyArea.entries) ShellyFilter(area == a, { area = a }, { Text(a.title) })
         }
-        Button(
+        ShellyButton(
             { apply(key) },
             Modifier.fillMaxWidth(),
             enabled = key.valid() && (kind != KeyKind.Snippet || snippets.any { it.id == snippet }),
         ) {
             Text(if (old == null) "Add shortcut" else "Apply changes")
+        }
+    }
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ShortcutLetter(current: Char, select: (Char) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    ShellyTextButton({ open = true }) {
+        ShellIcon(ShellIcons.compact(ShellIcons.Keyboard), "Letter", Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(current.toString(), style = MaterialTheme.typography.titleMedium)
+        ShellIcon(ShellIcons.compact(ShellIcons.ExpandMore), null, Modifier.size(16.dp))
+    }
+    if (!open) return
+    ShellySheet({ open = false }) {
+        SheetHeader("Choose letter", "Cancel") { open = false }
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false).padding(horizontal = 12.dp)) {
+            val columns = (maxWidth / maxOf(48.dp, with(LocalDensity.current) { 26.sp.toDp() + 14.dp }))
+                .toInt().coerceIn(1, 7)
+            val cellWidth = maxWidth / columns
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+                for (letters in ('A'..'Z').toList().chunked(columns)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        for (letter in letters) {
+                            val chosen = current == letter
+                            Box(Modifier.width(cellWidth).heightIn(min = 50.dp)
+                                .selectable(chosen, role = Role.RadioButton) { open = false; select(letter) }
+                                .padding(3.dp).background(
+                                    if (chosen) ShellColors.Accent else ShellColors.Raised, RoundedCornerShape(13.dp))
+                                .heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+                                Text(letter.toString(), style = MaterialTheme.typography.titleMedium,
+                                    color = if (chosen) MaterialTheme.colorScheme.onPrimary else ShellColors.TextHi)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

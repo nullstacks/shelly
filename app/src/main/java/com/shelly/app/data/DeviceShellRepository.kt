@@ -6,6 +6,11 @@ import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.KeyPair
 import com.jcraft.jsch.SftpException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runInterruptible
@@ -19,6 +24,8 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 private const val HistoryLimit = 1_000
+private val fileClock = DateTimeFormatter.ofPattern("HH:mm")
+private val fileDate = DateTimeFormatter.ofPattern("MMM d, yyyy")
 
 class DeviceShellRepository(context: Context) : ShellRepository {
     private val app=context.applicationContext
@@ -27,11 +34,28 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     private val savedHosts = MutableStateFlow(store.hosts())
     private val savedKeys = MutableStateFlow(store.keys())
     private val preferences = MutableStateFlow(store.settings())
+    internal val detector = OsDetector(::saveDetectedSystem)
+
+    @Synchronized
+    private fun saveDetectedSystem(snapshot: Host, os: OsType) {
+        val current = savedHosts.value.find { it.id == snapshot.id } ?: return
+        if (current.os != OsType.AUTO || current.detectedOs != null ||
+            current.endpoint != snapshot.endpoint || current.jumpHostId != snapshot.jumpHostId) return
+        val updated = savedHosts.value.map { if (it.id == current.id) it.copy(detectedOs = os) else it }
+        store.saveHosts(updated)
+        savedHosts.value = updated
+    }
+
     private val activeTerminals = mutableMapOf<String, Int>()
     internal val ssh = SshConnection(store, { savedHosts.value }, { preferences.value.strictHostKeys })
 
-    private val savedSnippets = MutableStateFlow(store.snippets())
-    private val savedHistory = MutableStateFlow(runCatching { store.history() }.getOrDefault(emptyList()))
+    private val savedSnippets = MutableStateFlow(emptyList<Snippet>())
+    private val savedHistory = MutableStateFlow(emptyList<CommandRecord>())
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val fileConnections = SftpConnections(background).also { store.invalidateConnections = it::invalidate }
+    // Mutations await the initial read, so a late load cannot overwrite an edit.
+    private val snippetsLoaded = background.async { savedSnippets.value = store.snippets() }
+    private val historyLoaded = background.async { savedHistory.value = store.history() }
     override val history = savedHistory.asStateFlow()
 
     override val snippets = savedSnippets.asStateFlow()
@@ -70,6 +94,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
             jump = requireNotNull(host(jump)) { "The selected jump host was removed." }.jumpHostId
         }
         val updated = host.copy(
+            detectedOs = host.detectedOs.takeIf { sameAccount && current.jumpHostId == host.jumpHostId && host.os == OsType.AUTO },
             online = current?.online == true,
             lastConnected = current?.lastConnected,
             lastConnectedAt = current?.lastConnectedAt ?: 0,
@@ -106,7 +131,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
             .first { it !in labels }
         val copy = source.copy(
             id = UUID.randomUUID().toString(), label = label, online = false,
-            lastConnected = null, lastConnectedAt = 0, favorite = false,
+            lastConnected = null, lastConnectedAt = 0, favorite = false, detectedOs = null,
         )
         val password = if (source.authType == AuthType.PASSWORD) store.password(id) else null
         try {
@@ -266,10 +291,11 @@ class DeviceShellRepository(context: Context) : ShellRepository {
                 }
                 startupCommand = host.startupCommand.takeIf { initial && folder==null && mux==null && it.isNotBlank() }
                 recordConnection(hostId, terminal = true)
+                detector.request(host, connection.session)
                 SshTerminal(connection, shell, input, output) { terminalClosed(hostId) }.also { terminal = it }
             }.also { startupCommand?.let { runCatching { recordCommand(hostId, it, CommandSource.STARTUP) } } }
         } catch (error: Throwable) {
-            terminal?.close() ?: connection.close()
+            withContext(NonCancellable + Dispatchers.IO) { terminal?.close() ?: connection.close() }
             throw error
         }
     }
@@ -284,22 +310,19 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     private fun ChannelSftp.readDirectory(path: String): RemoteDirectory {
         val actualPath = if (path.isEmpty()) pwd() else realpath(path)
         val zone = ZoneId.systemDefault()
-        val format = DateTimeFormatter.ofPattern("MMM d, yyyy")
-        val clock = DateTimeFormatter.ofPattern("HH:mm")
+
         val today = LocalDate.now(zone)
         val files = ls(actualPath.literalPath()).asSequence()
             .filter { it.filename != "." && it.filename != ".." }
             .map { entry ->
                 val attrs = entry.attrs
-                val directory = attrs.isDir || (attrs.isLink && runCatching {
-                    stat("${actualPath.trimEnd('/')}/${entry.filename}".literalPath()).isDir
-                }.getOrDefault(false))
+                val directory = attrs.isDir
                 val modified = Instant.ofEpochSecond(attrs.mTime.toLong() and 0xffffffffL)
                 RemoteFile(entry.filename, directory, attrs.size, modified.atZone(zone).let { time ->
-                    if (time.toLocalDate() == today) "Today, ${time.format(clock)}" else time.format(format)
+                    if (time.toLocalDate() == today) "Today, ${time.format(fileClock)}" else time.format(fileDate)
                 }, attrs.permissionsString,
                     modified.toEpochMilli())
-            }.sortedWith(compareByDescending<RemoteFile> { it.isDir }.thenBy { it.name.lowercase() }).toList()
+            }.sortedWith(compareByDescending<RemoteFile> { it.isDir }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }).toList()
         return RemoteDirectory(actualPath, files)
     }
 
@@ -386,6 +409,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
                     if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("Preview canceled.")
                     val count = input.read(buffer, filled, buffer.size - filled)
                     if (count < 0) break
+                    TransferWatchdog.progress()
                     filled += count
                 }
                 FileSample(buffer.copyOf(minOf(filled, maxBytes)), truncated = filled > maxBytes, version = version)
@@ -401,7 +425,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         require(!current.isDir) { "Only files can be edited." }
         if (expected != null && current.version() != expected) throw RemoteFileChangedException()
         // Writing in place keeps the file's owner, permissions, and hard links, as nano and most editors do.
-        bytes.inputStream().use { put(it, target, ChannelSftp.OVERWRITE) }
+        bytes.inputStream().counted(TransferProgress.None).use { put(it, target, ChannelSftp.OVERWRITE) }
         SavedFile(stat(target).version(), runCatching { readDirectory(folder) })
     }
 
@@ -445,7 +469,8 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         }
     }
 
-    override suspend fun saveSnippet(snippet: Snippet) = runInterruptible(Dispatchers.IO) {
+    override suspend fun saveSnippet(snippet: Snippet) = withContext(Dispatchers.IO) {
+        snippetsLoaded.await()
         synchronized(savedSnippets) {
             val updated = savedSnippets.value.filterNot { it.id == snippet.id } + snippet
             store.saveSnippets(updated)
@@ -453,7 +478,8 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         }
     }
 
-    override suspend fun deleteSnippet(id: String) = runInterruptible(Dispatchers.IO) {
+    override suspend fun deleteSnippet(id: String) = withContext(Dispatchers.IO) {
+        snippetsLoaded.await()
         synchronized(savedSnippets) {
             val updated = savedSnippets.value.filterNot { it.id == id }
             store.saveSnippets(updated)
@@ -461,13 +487,21 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         }
     }
 
-    override suspend fun recordCommand(hostId: String, command: String, source: CommandSource) {
-        // A leading space keeps a command out of history, as with bash's HISTCONTROL=ignorespace.
-        if (!preferences.value.recordHistory || command.isBlank() || command.first().isWhitespace()) return
+    override suspend fun recordCommand(hostId: String, command: String, source: CommandSource) =
+        recordCommands(hostId, listOf(command), source)
+
+    override suspend fun recordCommands(hostId: String, commands: List<String>, source: CommandSource) {
+        if (!preferences.value.recordHistory) return
         val label = host(hostId)?.label ?: return
-        val record = CommandRecord(UUID.randomUUID().toString(), hostId, label, command.trimEnd().take(4_000),
-            System.currentTimeMillis(), source)
-        updateHistory { (listOf(record) + it).take(HistoryLimit) }
+        // Preserve ignorespace and newest-first ordering. One encrypted write per accepted paste.
+        val records = withContext(Dispatchers.Default) {
+            commands.asReversed().asSequence().filter { it.isNotBlank() && !it.first().isWhitespace() }
+                .take(HistoryLimit).map {
+                    CommandRecord(UUID.randomUUID().toString(), hostId, label, it.trimEnd().take(4_000),
+                        System.currentTimeMillis(), source)
+                }.toList()
+        }
+        if (records.isNotEmpty()) updateHistory { (records + it).take(HistoryLimit) }
     }
 
     override suspend fun deleteCommand(id: String) = updateHistory { history -> history.filterNot { it.id == id } }
@@ -475,7 +509,8 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     override suspend fun clearHistory(hostId: String?) =
         updateHistory { history -> if (hostId == null) emptyList() else history.filterNot { it.hostId == hostId } }
 
-    private suspend fun updateHistory(change: (List<CommandRecord>) -> List<CommandRecord>) = runInterruptible(Dispatchers.IO) {
+    private suspend fun updateHistory(change: (List<CommandRecord>) -> List<CommandRecord>) = withContext(Dispatchers.IO) {
+        historyLoaded.await()
         synchronized(savedHistory) {
             val updated = change(savedHistory.value)
             store.saveHistory(updated)
@@ -491,22 +526,40 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         expectedEndpoint: String? = null, block: ChannelSftp.() -> T,
     ): T {
         require(hostId != LocalLinux.HostId) { "Files are not available for the local Linux terminal." }
-        val connection = ssh.connect(hostId, confirm, expectedEndpoint)
+        val version = fileConnections.generation
+        val target = checkNotNull(host(hostId)) { "This host has been removed." }
+        check(expectedEndpoint == null || expectedEndpoint == target.endpoint) { "The saved connection changed." }
+        val cached = fileConnections.take(hostId, version)
+        val connection = if (cached != null && cached.sessions.all { it.isConnected }) cached else {
+            if (cached != null) withContext(NonCancellable + Dispatchers.IO) { cached.close() }
+            ssh.connect(hostId, confirm, target.endpoint)
+        }
+        var successful = false
         try {
-            return runInterruptible(Dispatchers.IO) {
+            val result = TransferWatchdog.watch(abort = { connection.session.disconnect() }) {
                 val channel = connection.session.openChannel("sftp") as ChannelSftp
                 try {
                     channel.connect(15_000)
-                    if (record) recordConnection(hostId)
+                    if (record) detector.request(target, connection.session)
                     channel.block()
                 } finally {
                     channel.disconnect()
                 }
             }
+            successful = true
+            return result
         } finally {
-            connection.close()
+            // Failed or cancelled writes must never be retried implicitly.
+            if (successful) fileConnections.release(hostId, version, connection)
+            else withContext(NonCancellable + Dispatchers.IO) { connection.close() }
         }
     }
+
+    internal suspend fun resolveLink(hostId: String, path: String, file: RemoteFile, confirm: ConfirmHost) =
+        local(hostId) { resolveLink(path, file) } ?: sftp(hostId, confirm) {
+            val target = stat(path.literalPath())
+            file.copy(isDir = target.isDir, sizeBytes = target.size)
+        }
 
     @Synchronized
     private fun recordConnection(id: String, terminal: Boolean = false) {

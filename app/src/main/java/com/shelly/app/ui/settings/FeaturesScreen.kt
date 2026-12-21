@@ -1,5 +1,7 @@
 package com.shelly.app.ui.settings
 
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -21,8 +23,7 @@ import com.shelly.app.data.Tunnels
 import com.shelly.app.data.WorkspaceSettings
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.ui.components.*
-import com.shelly.app.ui.navigation.Ask
-import com.shelly.app.ui.navigation.ChoiceMenu
+import com.shelly.app.ui.components.ChoiceMenu
 import com.shelly.app.ui.theme.*
 
 private typealias EditWorkspace = ((WorkspaceSettings) -> WorkspaceSettings) -> Unit
@@ -44,7 +45,7 @@ internal fun FeaturesScreen(onKeys:()->Unit,back: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 WorkspaceBack(back)
                 Text("Features & navigation", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                IconButton({ reset = true }, enabled = prefs != WorkspaceSettings()) {
+                ShellyIconButton({ reset = true }, enabled = prefs != WorkspaceSettings()) {
                     ShellIcon(ShellIcons.Restart, "Reset feature settings")
                 }
             }
@@ -80,12 +81,12 @@ internal fun FeaturesScreen(onKeys:()->Unit,back: () -> Unit) {
             }
         }
     }
-    if (reset) Ask("Reset feature settings?",
+    if (reset) ShellyConfirmation("Reset feature settings?",
         "Show all features and shortcuts and restore the original tool defaults. Saved data and other settings stay as they are.",
         { reset = false }) { edit { WorkspaceSettings() } }
-    if (error) AlertDialog(onDismissRequest = { error = false }, title = { Text("Could not save settings") },
+    if (error) ShellyAlert(onDismissRequest = { error = false }, title = { Text("Could not save settings") },
         text = { Text("Your previous choices are still in place.") },
-        confirmButton = { TextButton({ error = false }) { Text("OK") } })
+        confirmButton = { ShellyTextButton({ error = false }) { Text("OK") } })
 }
 
 @Composable

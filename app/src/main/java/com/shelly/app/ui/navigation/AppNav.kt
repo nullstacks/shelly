@@ -1,24 +1,22 @@
 package com.shelly.app.ui.navigation
 
+import com.shelly.app.ui.design.*
+
 import android.Manifest
+import com.shelly.app.ui.components.GlassSurface
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -68,15 +66,12 @@ import com.shelly.app.ui.components.LocalWorkspace
 import com.shelly.app.ui.settings.FeaturesScreen
 import com.shelly.app.ui.settings.BackgroundScreen
 import com.shelly.app.ui.theme.BackgroundArt
-import com.shelly.app.data.IconStyle
-import com.shelly.app.ui.theme.LocalIconStyle
 import com.shelly.app.data.AppBackground
 import com.shelly.app.data.SshTarget
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.di.vmFactory
 import com.shelly.app.session.SessionKeeper
 import com.shelly.app.ui.components.BrandMark
-import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.connections.ConnectionsScreen
 import com.shelly.app.ui.hosts.HostEditScreen
 import com.shelly.app.ui.hosts.HostsScreen
@@ -106,24 +101,15 @@ private const val HistoryRoute = "history?host={host}"
 
 internal enum class Tab(
     val route: String, val label: String,
-    private val icon: Int, private val activeIcon: Int,
     private val classic: Int, private val activeClassic: Int,
 ) {
-    Connections("connections","Home",R.drawable.ic_nav_connections, R.drawable.ic_nav_connections_active,
-        R.drawable.ic_classic_nav_connections, R.drawable.ic_classic_nav_connections_active),
-    Sessions("sessions","Sessions",R.drawable.ic_nav_sessions, R.drawable.ic_nav_sessions_active,
-        R.drawable.ic_classic_nav_sessions, R.drawable.ic_classic_nav_sessions_active),
-    MonitorTab("monitor","Monitor",R.drawable.ic_nav_monitor, R.drawable.ic_nav_monitor_active,
-        R.drawable.ic_classic_nav_monitor, R.drawable.ic_classic_nav_monitor_active),
-    Library("library","Library",R.drawable.ic_nav_library, R.drawable.ic_nav_library_active,
-        R.drawable.ic_classic_nav_library, R.drawable.ic_classic_nav_library_active),
-    Settings("settings", "Settings", R.drawable.ic_nav_settings, R.drawable.ic_nav_settings_active,
-        R.drawable.ic_classic_nav_settings, R.drawable.ic_classic_nav_settings_active);
+    Connections("connections","Home",R.drawable.ic_classic_nav_connections, R.drawable.ic_classic_nav_connections_active),
+    Sessions("sessions","Sessions",R.drawable.ic_classic_nav_sessions, R.drawable.ic_classic_nav_sessions_active),
+    MonitorTab("monitor","Monitor",R.drawable.ic_classic_nav_monitor, R.drawable.ic_classic_nav_monitor_active),
+    Library("library","Library",R.drawable.ic_classic_nav_library, R.drawable.ic_classic_nav_library_active),
+    Settings("settings", "Settings", R.drawable.ic_classic_nav_settings, R.drawable.ic_classic_nav_settings_active);
 
-    fun artwork(style: IconStyle, selected: Boolean): Int = when (style) {
-        IconStyle.Pixel -> if (selected) activeIcon else icon
-        IconStyle.Classic -> if (selected) activeClassic else classic
-    }
+    fun artwork(selected: Boolean): Int = if (selected) activeClassic else classic
 }
 
 private fun WorkspaceSettings.visible(tab: Tab): Boolean = when (tab) {
@@ -150,6 +136,7 @@ fun AppNav(
 ) {
     val nav = rememberNavController()
     val repo = ServiceLocator.repo
+    val banner = LocalBanner.current
     val context = LocalContext.current
     val appContext = context.applicationContext
     val terminal: TerminalViewModel = viewModel(factory = vmFactory {
@@ -166,15 +153,15 @@ fun AppNav(
         assistant.monitorHost=null;assistant.review.value=null
         nav.navigate(if (assistant.config.model.isBlank()) "ai_settings" else "assistant") { launchSingleTop = true }
     }
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.withFrameNanos { }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.shelly.app.ui.components.BrandIcons.warm() }
+    }
     val settings by repo.settings.collectAsStateWithLifecycle()
     val hosts by repo.hosts.collectAsStateWithLifecycle()
     // Terminal-capable hosts: saved servers plus the opt-in local Alpine environment.
     val shellHosts = com.shelly.app.ui.local.rememberShellHosts(hosts, settings.workspace.localLinux)
     SaveSessions(tabs,shellHosts)
-    val keys by repo.keys.collectAsStateWithLifecycle()
-    val snippets by repo.snippets.collectAsStateWithLifecycle()
-    val knownHosts by repo.knownHosts.collectAsStateWithLifecycle()
-    val history by repo.history.collectAsStateWithLifecycle()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val workspace = settings.workspace
@@ -269,25 +256,25 @@ fun AppNav(
     fun requestCloseFiles(id: String) {
         val browser = files.open[id] ?: return
         if (browser.preview.value?.saving == true || browser.state.value.cancelable) {
-            Toast.makeText(context, "Wait for the file operation or cancel it first.", Toast.LENGTH_SHORT).show()
+            banner("Wait for the file operation or cancel it first.")
             return
         }
         if (browser.hasUnsavedFiles()) closeFilesTab = id else files.close(id)
     }
 
     closeFilesTab?.let { id ->
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Destructive,
             onDismissRequest = { closeFilesTab = null },
             title = { Text("Close this files tab?") },
             text = { Text("There are unsaved edits in this tab.") },
             confirmButton = {
-                TextButton({
+                ShellyTextButton({
                     closeFilesTab = null
                     val browser = files.open[id]
                     if (browser != null && browser.preview.value?.saving != true && !browser.state.value.cancelable) files.close(id)
                 }) { Text("Close tab") }
             },
-            dismissButton = { TextButton({ closeFilesTab = null }) { Text("Keep open") } },
+            dismissButton = { ShellyTextButton({ closeFilesTab = null }) { Text("Keep open") } },
         )
     }
 
@@ -308,10 +295,10 @@ fun AppNav(
 
     var sharePrompt by remember{mutableStateOf(false)}
     LaunchedEffect(Transfers.shared){sharePrompt=Transfers.shared!=null}
-    if(sharePrompt) AlertDialog(onDismissRequest={Transfers.shared=null;sharePrompt=false},title={Text("Upload shared file?")},
+    if(sharePrompt) ShellyAlert(presentation = Presentation.Action, onDismissRequest={Transfers.shared=null;sharePrompt=false},title={Text("Upload shared file?")},
         text={Text("Choose a host and folder, then tap Upload shared file here.")},
-        confirmButton={TextButton({sharePrompt=false;openFiles(null)}){Text("Choose folder")}},
-        dismissButton={TextButton({Transfers.shared=null;sharePrompt=false}){Text("Cancel")}})
+        confirmButton={ShellyTextButton({sharePrompt=false;openFiles(null)}){Text("Choose folder")}},
+        dismissButton={ShellyTextButton({Transfers.shared=null;sharePrompt=false}){Text("Cancel")}})
     fun openHosts() {
         val currentRoute = nav.currentDestination?.route
         if (currentRoute == "hosts") return
@@ -342,12 +329,20 @@ fun AppNav(
         background = if (solid) AppBackground.Default else settings.background,
         intensity = draftIntensity.value ?: settings.backgroundIntensity,
     ) {
+        val motion = settings.appMotion
+        val slide = remember { ShellyMotion.push(340) }
+        fun enter(from: String?, to: String?, fallback: Int) =
+            if (motion.scale == 0f) EnterTransition.None
+            else slideInHorizontally(slide) { it * direction(from, to, fallback) }
+        fun exit(from: String?, to: String?, fallback: Int) =
+            if (motion.scale == 0f) ExitTransition.None
+            else slideOutHorizontally(slide) { -it * direction(from, to, fallback) }
         NavHost(
-            nav, startDestination = Tab.Connections.route, modifier = Modifier.weight(1f).fillMaxHeight(),
-            enterTransition = { enterForward(initialState.destination.route, targetState.destination.route) },
-            exitTransition = { exitForward(initialState.destination.route, targetState.destination.route) },
-            popEnterTransition = { enterBack(initialState.destination.route, targetState.destination.route) },
-            popExitTransition = { exitBack(initialState.destination.route, targetState.destination.route) },
+            nav, startDestination = Tab.Connections.route, modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds(),
+            enterTransition = { enter(initialState.destination.route, targetState.destination.route, 1) },
+            exitTransition = { exit(initialState.destination.route, targetState.destination.route, 1) },
+            popEnterTransition = { enter(initialState.destination.route, targetState.destination.route, -1) },
+            popExitTransition = { exit(initialState.destination.route, targetState.destination.route, -1) },
         ) {
             composable(Tab.Connections.route) {
                 ConnectionsScreen(
@@ -382,6 +377,10 @@ fun AppNav(
             }
             composable("access"){com.shelly.app.data.AccessPage({ editHost() }, { nav.navigate("keys") }){nav.popBackStack()}}
             composable(Tab.Library.route) {
+                val keys by repo.keys.collectAsStateWithLifecycle()
+                val snippets by repo.snippets.collectAsStateWithLifecycle()
+                val knownHosts by repo.knownHosts.collectAsStateWithLifecycle()
+                val history by repo.history.collectAsStateWithLifecycle()
                 LibraryScreen(hosts.size, keys.size, snippets.size, knownHosts.size, history.size,
                     { nav.navigate("hosts") }, { nav.navigate("keys") }, { nav.navigate("snippets") },
                     { nav.navigate("known_hosts") }, { nav.navigate("recent_activity") }, { nav.navigate("history") },
@@ -520,13 +519,18 @@ internal fun DockScaffold(
 ) {
     val destinations = Tab.entries.filter(workspace::visible)
     val badge = if (workspace.shows(Feature.SessionCount)) sessions else 0
-    val showDock = tab != null && !wide && !WindowInsets.isImeVisible
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val keyboardOpen by remember(ime, density) {
+        androidx.compose.runtime.derivedStateOf { ime.getBottom(density) > 0 }
+    }
+    val showDock = tab != null && !wide && !keyboardOpen
     Box(Modifier.fillMaxSize()) {
         BackgroundArt(background, intensity, Modifier.matchParentSize())
         Scaffold(
             modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent,
             contentColor = ShellColors.TextHi, contentWindowInsets = WindowInsets(0),
-            bottomBar = { if (tab != null && showDock) ShellDock(tab, badge, false, destinations, select, background == AppBackground.AuroraGlow) },
+            bottomBar = { if (tab != null && showDock) ShellDock(tab, badge, false, destinations, select) },
         ) { padding ->
             // Scaffold draws its bottom slot last. Keep the entire page underneath the rounded surface.
             val bottom = when {
@@ -548,41 +552,16 @@ internal fun DockScaffold(
     }
 }
 
-private fun isTopLevel(route: String?) = Tab.entries.any { it.route == route }
-
-// Tabs switch immediately. Detail screens use a short directional transition.
-// The terminal hosts a WebView, so it swaps instantly instead of animating a heavy surface.
-private val EaseOut = CubicBezierEasing(.23f, 1f, .32f, 1f)
-private val FadeIn = tween<Float>(125, easing = EaseOut)
-private val FadeOut = tween<Float>(90, easing = EaseOut)
-private val Slide = tween<androidx.compose.ui.unit.IntOffset>(145, easing = EaseOut)
-
-private fun swapsInstantly(from: String?, to: String?) =
-    from == TerminalRoute || to == TerminalRoute || (isTopLevel(from) && isTopLevel(to))
-
-private fun enterForward(from: String?, to: String?): EnterTransition = when {
-    swapsInstantly(from, to) -> EnterTransition.None
-    else -> fadeIn(FadeIn) + slideInHorizontally(Slide) { it / 10 }
-}
-
-private fun exitForward(from: String?, to: String?): ExitTransition = when {
-    swapsInstantly(from, to) -> ExitTransition.None
-    else -> fadeOut(FadeOut) + slideOutHorizontally(Slide) { -it / 10 }
-}
-
-private fun enterBack(from: String?, to: String?): EnterTransition = when {
-    swapsInstantly(from, to) -> EnterTransition.None
-    else -> fadeIn(FadeIn) + slideInHorizontally(Slide) { -it / 10 }
-}
-
-private fun exitBack(from: String?, to: String?): ExitTransition = when {
-    swapsInstantly(from, to) -> ExitTransition.None
-    else -> fadeOut(FadeOut) + slideOutHorizontally(Slide) { it / 10 }
+// Keep transparent pages edge to edge over the shared wallpaper.
+private fun direction(from: String?, to: String?, fallback: Int): Int {
+    val start = Tab.entries.indexOfFirst { it.route == from }
+    val end = Tab.entries.indexOfFirst { it.route == to }
+    return if (start >= 0 && end >= 0 && start != end) end.compareTo(start) else fallback
 }
 
 /** An inset dock on phones and a scrollable rail in short landscape windows. */
 @Composable
-private fun ShellDock(current: Tab, sessions: Int, wide: Boolean, destinations: List<Tab>, select: (Tab) -> Unit, glow: Boolean = false) {
+private fun ShellDock(current: Tab, sessions: Int, wide: Boolean, destinations: List<Tab>, select: (Tab) -> Unit) {
     val insets = if (wide) {
         Modifier.systemBarsPadding().padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
     } else {
@@ -590,10 +569,7 @@ private fun ShellDock(current: Tab, sessions: Int, wide: Boolean, destinations: 
             .padding(horizontal = 12.dp, vertical = 8.dp)
     }
     Box(insets.then(if (wide) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()), contentAlignment = Alignment.Center) {
-        Surface(
-            shape = RoundedCornerShape(32.dp), color = ShellColors.Surface,
-            border = BorderStroke(1.dp, CardBorder), shadowElevation = if (ShellColors.dark) 0.dp else 3.dp,
-        ) {
+        GlassSurface() {
             val group = Modifier.selectableGroup().padding(4.dp)
             if (wide) {
                 Column(
@@ -630,11 +606,11 @@ private fun ShellDock(current: Tab, sessions: Int, wide: Boolean, destinations: 
 private fun DockItem(tab: Tab, current: Tab, sessions: Int, modifier: Modifier, select: (Tab) -> Unit) {
     val selected = tab == current
     val background by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, tween(130, easing = EaseOut), label = "Tab surface",
+        if (selected) ShellColors.Accent.copy(alpha = .14f) else Color.Transparent, androidx.compose.animation.core.spring(stiffness = 520f), label = "Tab surface",
     )
     val tint = if (selected) ShellColors.Accent else ShellColors.TextLo
     Column(
-        modifier.clip(RoundedCornerShape(28.dp))
+        modifier.clip(RoundedCornerShape(30.dp)).background(background)
             .selectable(selected, role = Role.Tab, onClick = { select(tab) })
             .heightIn(min = 60.dp).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -646,8 +622,8 @@ private fun DockItem(tab: Tab, current: Tab, sessions: Int, modifier: Modifier, 
                     containerColor = ShellColors.Accent, contentColor = ShellColors.Ink) { Text(sessions.toString()) }
             }
         }) {
-            Box(Modifier.size(48.dp, 32.dp).background(background, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                Icon(painterResource(tab.artwork(LocalIconStyle.current, selected)), null, Modifier.size(24.dp), tint = tint)
+            Box(Modifier.size(48.dp, 30.dp), contentAlignment = Alignment.Center) {
+                Icon(painterResource(tab.artwork(selected)), null, Modifier.size(23.dp), tint = tint)
             }
         }
         Text(tab.label, color = tint, style = MaterialTheme.typography.labelSmall,

@@ -1,5 +1,11 @@
 package com.shelly.app.ui.library
 
+import com.shelly.app.ui.components.matchesHost
+
+import com.shelly.app.ui.components.ShellyHostRow
+
+import com.shelly.app.ui.design.*
+
 import com.shelly.app.ui.components.ShellIcon
 import com.shelly.app.ui.components.Pose
 import com.shelly.app.ui.components.ShellSwitch
@@ -15,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.shelly.app.data.*
 import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.components.LocalWorkspace
-import com.shelly.app.ui.components.SearchField
+import com.shelly.app.ui.components.ShellySearchBar
 import com.shelly.app.ui.components.ShellIcons
 import com.shelly.app.ui.components.WorkspaceStart
 import com.shelly.app.ui.navigation.*
@@ -32,14 +38,14 @@ internal fun Inputs(template: String, values: MutableMap<String, String>) {
         val type = v.groupValues[2]
         if (type.contains('|'))
             Actions {
-                for (opt in type.split("|")) FilterChip(
+                for (opt in type.split("|")) ShellyFilter(
                     values[name] == opt,
                     { values[name] = opt },
                     { Text(opt) },
                 )
             }
         else
-            OutlinedTextField(
+            ShellyField(
                 values[name].orEmpty(),
                 { values[name] = it },
                 label = { Text("$name $type") },
@@ -135,9 +141,9 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
     var completedRecovery by remember { mutableStateOf("") }
     var reviewedRecovery by remember { mutableStateOf("") }
     var completed by remember { mutableStateOf("") }
-    val commands = code.lines().filter { it.isNotBlank() }
+    val commands = remember(code) { code.lines().filter { it.isNotBlank() } }
     val template = commands.getOrNull(step).orEmpty()
-    val resolved = runCatching { resolve(template, values) }
+    val resolved = remember(template, values.toMap()) { runCatching { resolve(template, values) } }
     fun persist(next: JSONArray) {
         runCatching { storage.note("runbooks", next.toString()) }
             .onSuccess {
@@ -224,7 +230,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         for ((label, cmd) in pair) {
-                            FilledTonalButton(
+                            ShellySecondaryButton(
                                 {
                                     step = commands.size
                                     code =
@@ -240,7 +246,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                         }
                     }
                 }
-                TextButton({ showAll = !showAll }, Modifier.fillMaxWidth()) {
+                ShellyTextButton({ showAll = !showAll }, Modifier.fillMaxWidth()) {
                     Text(
                         if (showAll) "Show fewer"
                         else "All commands · ${starters.size+snippets.size}"
@@ -249,7 +255,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                 }
                 if (showAll)
                     for (s in snippets) {
-                        TextButton({
+                        ShellyTextButton({
                             step = commands.size
                             code =
                                 listOf(code, s.command)
@@ -268,7 +274,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                 for (i in 0 until books.length()) {
                     val book = books.getJSONObject(i)
                     Actions {
-                        TextButton({
+                        ShellyTextButton({
                             name = book.getString("name")
                             code = book.getString("code")
                             notes = book.optString("notes")
@@ -277,7 +283,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                         }) {
                             Text(book.getString("name"))
                         }
-                        TextButton({ pendingRemove = i }) { Text("Remove") }
+                        ShellyTextButton({ pendingRemove = i }) { Text("Remove") }
                     }
                 }
             }
@@ -286,7 +292,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                 "One command per line. Review each step before it runs.",
                 ShellIcons.PlayCircle,
             ) {
-                OutlinedTextField(
+                ShellyField(
                     code,
                     {
                         code = it
@@ -302,7 +308,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                 if (commands.size > 1)
                     Actions {
                         commands.forEachIndexed { i, _ ->
-                            FilterChip(i == step, { step = i }, { Text("Step ${i+1}") })
+                            ShellyFilter(i == step, { step = i }, { Text("Step ${i+1}") })
                         }
                     }
                 Inputs(template, values)
@@ -324,7 +330,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                             )
                         }
                     }
-                TextButton({ details = !details }) {
+                ShellyTextButton({ details = !details }) {
                     ShellIcon(if (details) ShellIcons.ExpandLess else ShellIcons.ExpandMore, null)
                     Text("Notes & saving")
                 }
@@ -334,27 +340,27 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = ShellColors.TextLo,
                     )
-                    OutlinedTextField(
+                    ShellyField(
                         name,
                         { name = it },
                         Modifier.fillMaxWidth(),
                         label = { Text("Title") },
                         singleLine = true,
                     )
-                    OutlinedTextField(
+                    ShellyField(
                         notes,
                         { notes = it },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Notes and expected results") },
                     )
-                    OutlinedTextField(
+                    ShellyField(
                         recovery,
                         { recovery = it },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Recovery instructions") },
                     )
                     Actions {
-                        TextButton(
+                        ShellyTextButton(
                             {
                                 val next = JSONArray(books.toString())
                                 for (i in next.length() - 1 downTo 0) if (
@@ -374,7 +380,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                         ) {
                             Text("Save runbook")
                         }
-                        TextButton(
+                        ShellyTextButton(
                             {
                                 scope.launch {
                                     try {
@@ -395,7 +401,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                     }
                 }
             }
-            Button({ section = "Targets" }, Modifier.fillMaxWidth(), enabled = resolved.isSuccess) {
+            ShellyButton({ section = "Targets" }, Modifier.fillMaxWidth(), enabled = resolved.isSuccess) {
                 Text(
                     if (commands.size > 1) "Choose targets for step ${step+1}" else "Choose targets"
                 )
@@ -427,7 +433,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                     ShellIcons.Dns,
                     ShellColors.Sky,
                 ) {
-                    SearchField(
+                    ShellySearchBar(
                         query,
                         { query = it },
                         "Search hosts",
@@ -439,7 +445,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                             .flatMap { it.tags + it.group }
                             .distinct()
                             .forEach { tag ->
-                                TextButton({
+                                ShellyTextButton({
                                     picked.clear()
                                     picked.addAll(
                                         hosts.filter {
@@ -452,10 +458,10 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                                 }
                             }
                     }
-                    val matches =
-                        hosts.filter {
-                            it.label.contains(query, true) || it.endpoint.contains(query, true)
-                        }
+                    val matches = remember(hosts, query) {
+                        val term = query.trim()
+                        hosts.filter { it.matchesHost(term) }
+                    }
                     if (matches.isEmpty()) Text("No matching hosts", color = ShellColors.TextLo)
                     for (h in matches) key(h.id) {
                         var protected by remember { mutableStateOf(production(h.id)) }
@@ -464,24 +470,15 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                             Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(
+                            ShellyCheck(
                                 picked.any { it.id == h.id },
                                 { selected ->
                                     picked.removeAll { it.id == h.id }
                                     if (selected) picked.add(h)
                                 },
                             )
-                            Column(Modifier.weight(1f)) {
-                                Text(h.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    h.endpoint,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ShellColors.TextLo,
-                                )
-                            }
-                            FilterChip(
+                            ShellyHostRow(h, Modifier.weight(1f), showAvatar = true)
+                            ShellyFilter(
                                 protected,
                                 {
                                     runCatching {
@@ -504,7 +501,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                     }
                 }
                 Panel("Execution", symbol = ShellIcons.Tune) {
-                    TextButton({ options = !options }) {
+                    ShellyTextButton({ options = !options }) {
                         ShellIcon(ShellIcons.Tune, null)
                         Spacer(Modifier.width(8.dp))
                         Text(
@@ -520,7 +517,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                             ShellSwitch(stop, { stop = it })
                             Text("Stop scheduling on error")
                         }
-                        OutlinedTextField(
+                        ShellyField(
                             seconds,
                             { seconds = it },
                             singleLine = true,
@@ -528,7 +525,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                             label = { Text("Timeout · 1–300 seconds") },
                         )
                     }
-                    Button(
+                    ShellyButton(
                         { resolved.getOrNull()?.let { request(picked, it) } },
                         Modifier.fillMaxWidth(),
                         enabled =
@@ -552,7 +549,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
         } else {
             RunSummary(completed, runStatus, reports, total, canceled)
             if (running != null)
-                OutlinedButton({ stopPrompt = true }, Modifier.fillMaxWidth()) {
+                ShellySecondaryButton({ stopPrompt = true }, Modifier.fillMaxWidth()) {
                     Text("Stop batch", color = ShellColors.Danger)
                 }
             if (reports.any { it.code != 0 } && completedRecovery.isNotBlank())
@@ -591,19 +588,19 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                             )
                         }
                     if (r.code != 0 && running == null)
-                        TextButton({ request(listOf(r.host), completed, completedRecovery) }) {
+                        ShellyTextButton({ request(listOf(r.host), completed, completedRecovery) }) {
                             Text("Review retry")
                         }
                 }
             }
             if (running == null)
-                FilledTonalButton({ section = "Build" }, Modifier.fillMaxWidth()) {
+                ShellySecondaryButton({ section = "Build" }, Modifier.fillMaxWidth()) {
                     Text("Return to runbook")
                 }
         }
     }
     if (stopPrompt)
-        Ask(
+        ShellyConfirmation(
             "Stop batch?",
             "This stops local work. Commands already sent may keep running on the server.",
             { stopPrompt = false },
@@ -616,7 +613,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
         }
     if (pendingRemove >= 0) {
         val i = pendingRemove
-        Ask(
+        ShellyConfirmation(
             "Remove runbook?",
             books.optJSONObject(i)?.optString("name").orEmpty(),
             { pendingRemove = -1 },
@@ -625,10 +622,10 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
         }
     }
     if (saveError.isNotEmpty())
-        AlertDialog(
+        ShellyAlert(
             onDismissRequest = { saveError = "" },
             text = { Text(saveError) },
-            confirmButton = { TextButton({ saveError = "" }) { Text("OK") } },
+            confirmButton = { ShellyTextButton({ saveError = "" }) { Text("OK") } },
         )
     if (pending.isNotEmpty()) {
         val targets = pending
@@ -637,7 +634,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
             targets.joinToString("\n") {
                 (if (production(it.id)) "PRODUCTION · " else "") + it.endpoint
             } + "\n\n" + cmd
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Action, ownsScroll = true,
             onDismissRequest = {
                 pending = emptyList()
                 extra = false
@@ -651,7 +648,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
             },
             text = { Text(detail, Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
-                Button({
+                ShellyButton({
                     if (!extra && targets.any { production(it.id) }) extra = true
                     else {
                         extra = false
@@ -666,7 +663,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                 }
             },
             dismissButton = {
-                TextButton({
+                ShellyTextButton({
                     pending = emptyList()
                     extra = false
                 }) {
@@ -693,7 +690,7 @@ internal fun RunSummary(
         ShellIcons.Activity,
         if (canceled || reports.any { it.code != 0 }) ShellColors.Amber else ShellColors.Online,
     ) {
-        LinearProgressIndicator(
+        ShellyProgress(
             progress = { reports.size.toFloat() / total.coerceAtLeast(1) },
             modifier = Modifier.fillMaxWidth(),
         )

@@ -1,5 +1,7 @@
 package com.shelly.app.ui.sftp
 
+import com.shelly.app.ui.design.*
+
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -39,6 +41,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -80,7 +83,6 @@ internal fun SftpScreen(
     val localEnabled = com.shelly.app.di.ServiceLocator.repo.settings.collectAsStateWithLifecycle().value.workspace.localLinux
     val hosts = com.shelly.app.ui.local.rememberShellHosts(vm.hosts.collectAsStateWithLifecycle().value, localEnabled)
     val preview by vm.preview.collectAsStateWithLifecycle()
-    var hostMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
@@ -92,6 +94,7 @@ internal fun SftpScreen(
     var toolsOpen by remember(s.hostId, s.path) { mutableStateOf(false) }
     var filter by vm::filter
     var searching by vm::searching
+    var gridView by vm::gridView
     var order by vm::order
     var showHidden by vm::showHidden
     var window by vm::window
@@ -119,7 +122,7 @@ internal fun SftpScreen(
             val location = SftpLocation(target[0], target[1])
             if(com.shelly.app.di.ServiceLocator.repo is com.shelly.app.data.DeviceShellRepository){
                 val name=resolver.documentName(uri)
-                Transfers.add(name){
+                Transfers.add(name, TransferKind.Upload) {
                     com.shelly.app.data.device.upload(location.hostId,location.folder,location.child(name),{checkNotNull(resolver.openInputStream(uri))},com.shelly.app.di.ServiceLocator.hostTrust::confirm,progress(resolver.documentSize(uri)?:0L)).getOrThrow()
                     vm.refresh()
                 }
@@ -136,7 +139,7 @@ internal fun SftpScreen(
         downloadTarget = null
         if (uri != null && target != null) {
             if(com.shelly.app.di.ServiceLocator.repo is com.shelly.app.data.DeviceShellRepository){
-                Transfers.add(target[2]){
+                Transfers.add(target[2], TransferKind.Download) {
                     com.shelly.app.data.device.download(target[0],SftpLocation(target[0],target[1]).child(target[2]),{checkNotNull(resolver.openOutputStream(uri,"wt"))},com.shelly.app.di.ServiceLocator.hostTrust::confirm,progress(target[3].toLong()))
                 }
             }else vm.download(SftpLocation(target[0], target[1]), RemoteFile(target[2], isDir = false, sizeBytes = target[3].toLong()),
@@ -188,9 +191,9 @@ internal fun SftpScreen(
     }
 
     preview?.let { current ->
-        if(vm.recovered!=null) AlertDialog(onDismissRequest={vm.recovered=null},title={Text("Recovered draft")},
-            text={Text(vm.recoveryWarning)},confirmButton={TextButton(vm::restoreDraft){Text("Review draft")}},
-            dismissButton={TextButton({vm.recovered=null}){Text("Later")}})
+        if(vm.recovered!=null) ShellyAlert(onDismissRequest={vm.recovered=null},title={Text("Recovered draft")},
+            text={Text(vm.recoveryWarning)},confirmButton={ShellyTextButton(vm::restoreDraft){Text("Review draft")}},
+            dismissButton={ShellyTextButton({vm.recovered=null}){Text("Later")}})
         FilePreviewScreen(current,assistant=assistant,onStash=vm::stash, onDismiss = vm::closePreview, onDownload = {
             vm.closePreview()
             startDownload(current.file)
@@ -206,21 +209,21 @@ internal fun SftpScreen(
             if (searching) {
                 val searchFocus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { searchFocus.requestFocus() }
-                SearchField(filter, { filter = it }, "Search this folder", Modifier.focusRequester(searchFocus), compact = true)
+                ShellySearchBar(filter, { filter = it }, "Search this folder", Modifier.focusRequester(searchFocus), compact = true)
             } else if (s.hostId == null) {
                 Text("Files", Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else {
                 // The folder's tools replace the redundant "Files" title; the tab strip already names the workspace.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    FilledTonalButton({ toolsOpen = true }, enabled = location != null && !busy,
+                    ShellySecondaryButton({ toolsOpen = true }, enabled = location != null && !busy,
                         contentPadding = PaddingValues(horizontal = 12.dp)) {
-                        ShellIcon(ShellIcons.Tune, null, Modifier.size(18.dp))
+                        ShellIcon(ShellIcons.compact(ShellIcons.Tune), null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("File tools", maxLines = 1)
                     }
-                    TextButton({ location?.let { shellHere(it) } }, enabled = location != null,
+                    ShellyTextButton({ location?.let { shellHere(it) } }, enabled = location != null,
                         contentPadding = PaddingValues(horizontal = 10.dp)) {
-                        ShellIcon(ShellIcons.Terminal, null, Modifier.size(18.dp))
+                        ShellIcon(ShellIcons.compact(ShellIcons.Terminal), null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Shell here", maxLines = 1)
                     }
@@ -228,22 +231,22 @@ internal fun SftpScreen(
             }
         },
         navigationIcon = {
-            if (searching) IconButton({ closeSearch() }) { ShellIcon(ShellIcons.ArrowBack, "Close search") { ClassicIcons.navigateBack } }
+            if (searching) ShellyIconButton({ closeSearch() }) { ShellIcon(ShellIcons.ArrowBack, "Close search") }
             else if (!embeddedDock) WorkspaceBack(onBack)
         },
         actions = {
             if (s.hostId != null) {
                 if (searching) {
-                    FileViewOptions(order, { order = it }, showHidden, { showHidden = it }, window, { window = it }, enabled = !busy)
+                    FileViewOptions(gridView, { gridView = !gridView }, order, { order = it }, showHidden, { showHidden = it }, window, { window = it }, enabled = !busy)
                 } else {
-                    IconButton({ searching = true }, enabled = location != null) { ShellIcon(ShellIcons.Search, "Search this folder") }
-                    FileViewOptions(order, { order = it }, showHidden, { showHidden = it }, window, { window = it },
+                    ShellyIconButton({ searching = true }, enabled = location != null) { ShellIcon(ShellIcons.Search, "Search this folder") }
+                    FileViewOptions(gridView, { gridView = !gridView }, order, { order = it }, showHidden, { showHidden = it }, window, { window = it },
                         enabled = !busy && location != null)
 
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbars) },
+        snackbarHost = { ShellySnackbarHost(snackbars) },
         floatingActionButton = {
             if (location != null) {
                 ShellFab(
@@ -270,13 +273,21 @@ internal fun SftpScreen(
             onRefresh = { if (!busy && location != null) { pulled = true; vm.refresh() } },
             modifier = Modifier.fillMaxSize(),
         ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        fun openFile(file: RemoteFile) {
+            if (location == null || busy) return
+            focus.clearFocus()
+            vm.openEntry(location, file)
+        }
+        val gridColumns = ((maxWidth - PageGutter * 2 + 8.dp) / (90.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)))
+            .toInt().coerceIn(1, 8)
         LazyColumn(Modifier.fillMaxSize().imePadding(), state = listState, contentPadding = PaddingValues(bottom = LocalDockInset.current + 96.dp)) {
             val shared=Transfers.shared
             if(shared!=null&&location!=null)item{
                 val name=remember(shared){runCatching{resolver.documentName(shared)}.getOrDefault("shared-file")}
-                TextButton({
+                ShellyTextButton({
                     Transfers.shared=null
-                    Transfers.add(name){
+                    Transfers.add(name, TransferKind.Upload) {
                         com.shelly.app.data.device.upload(location.hostId,location.folder,location.child(name),{checkNotNull(resolver.openInputStream(shared))},com.shelly.app.di.ServiceLocator.hostTrust::confirm,progress(resolver.documentSize(shared)?:0L)).getOrThrow()
                         vm.refresh()
                     }
@@ -299,44 +310,23 @@ internal fun SftpScreen(
                         modifier = Modifier.padding(horizontal = PageGutter).padding(top = DetailTopInset).fillMaxWidth(),
                     ) {
                         Column {
-                            Box {
-                                Row(
-                                    Modifier.fillMaxWidth().clickable(enabled = !busy, onClickLabel = "Change host") { hostMenu = true }
-                                        .heightIn(min = 60.dp).padding(start = 12.dp, end = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    val selectedHost = hosts.firstOrNull { it.id == s.hostId }
-                                    if (selectedHost != null) OsAvatar(selectedHost.os, 28.dp)
-                                    else IconTile(ShellIcons.Dns, ShellColors.Accent, 36.dp)
-                                    Text(selectedHost?.label ?: "Select a host", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.titleSmall)
-                                    if (selectedHost != null && selectedHost.endpoint != selectedHost.label) {
-                                        Text(selectedHost.endpoint, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                            color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
-                                    } else Spacer(Modifier.weight(1f))
-                                    ShellIcon(ShellIcons.ExpandMore, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
-                                    if (selectedHost != null) IconButton(vm::refresh, enabled = !busy) {
-                                        ShellIcon(ShellIcons.Refresh, "Refresh", Modifier.size(20.dp), tint = ShellColors.TextLo)
-                                    }
-                                }
-                                if (hostMenu) HostPicker(hosts, s.hostId, { hostMenu = false }) { host ->
-                                    hostMenu = false
-                                    focus.clearFocus()
-                                    onSelect(host.id)
-                                }
+                            HostSelector(hosts, hosts.firstOrNull { it.id == s.hostId },
+                                enabled = !busy, embedded = true, refresh = vm::refresh) { host ->
+                                focus.clearFocus()
+                                onSelect(host.id)
                             }
                             if (s.path.isNotEmpty()) {
                                 HorizontalDivider(color = CardBorder)
                                 val segments = s.path.split('/').filter(String::isNotEmpty)
                                 val crumbPadding = PaddingValues(horizontal = 6.dp)
                                 LazyRow(
-                                    Modifier.fillMaxWidth().height(40.dp), state = crumbState,
+                                    Modifier.fillMaxWidth().heightIn(min = 48.dp), state = crumbState,
                                     contentPadding = PaddingValues(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     item {
-                                        TextButton({ focus.clearFocus(); vm.open("/") }, enabled = !busy, contentPadding = crumbPadding,
+                                        ShellyTextButton({ focus.clearFocus(); vm.open("/") }, enabled = !busy, contentPadding = crumbPadding,
                                             modifier = Modifier.heightIn(min = 36.dp)) {
-                                            ShellIcon(ShellIcons.Folder, "Root folder", Modifier.size(18.dp), tint = ShellColors.Amber)
+                                            ShellIcon(ShellIcons.compact(ShellIcons.Folder), "Root folder", Modifier.size(18.dp), tint = ShellColors.Sky)
                                             if (segments.isEmpty()) {
                                                 Spacer(Modifier.width(6.dp))
                                                 Text("/", color = ShellColors.TextHi, style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono))
@@ -346,8 +336,8 @@ internal fun SftpScreen(
                                     items(segments.size) { index ->
                                         val target = "/" + segments.take(index + 1).joinToString("/")
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            ShellIcon(ShellIcons.KeyboardArrowRight, null, Modifier.size(16.dp), tint = ShellColors.TextLo)
-                                            TextButton({ focus.clearFocus(); vm.open(target) }, enabled = !busy,
+                                            ShellIcon(ShellIcons.compact(ShellIcons.KeyboardArrowRight), null, Modifier.size(16.dp), tint = ShellColors.TextLo)
+                                            ShellyTextButton({ focus.clearFocus(); vm.open(target) }, enabled = !busy,
                                                 contentPadding = crumbPadding, modifier = Modifier.heightIn(min = 36.dp)) {
                                                 Text(segments[index], Modifier.widthIn(max = 180.dp),
                                                     color = if (index == segments.lastIndex) ShellColors.TextHi else ShellColors.Accent,
@@ -374,7 +364,7 @@ internal fun SftpScreen(
                     item {
                         Row(Modifier.padding(horizontal = PageGutter, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             StatusBanner(message, s.failed, Modifier.weight(1f), successPose = Pose.Files)
-                            IconButton(vm::dismissMessage) { ShellIcon(ShellIcons.Close, "Dismiss message", tint = ShellColors.TextLo) }
+                            ShellyIconButton(vm::dismissMessage) { ShellIcon(ShellIcons.Close, "Dismiss message", tint = ShellColors.TextLo) }
                         }
                     }
                 }
@@ -385,8 +375,8 @@ internal fun SftpScreen(
                                 InputChip(
                                     selected = true, onClick = { window = ModifiedWindow.Any },
                                     label = { Text(window.chip) },
-                                    leadingIcon = { ShellIcon(ShellIcons.Schedule, null, Modifier.size(18.dp)) },
-                                    trailingIcon = { ShellIcon(ShellIcons.Close, "Clear time filter", Modifier.size(18.dp)) },
+                                    leadingIcon = { ShellIcon(ShellIcons.compact(ShellIcons.Schedule), null, Modifier.size(18.dp)) },
+                                    trailingIcon = { ShellIcon(ShellIcons.compact(ShellIcons.Close), "Clear time filter", Modifier.size(18.dp)) },
                                     shape = ControlShape,
                                 )
                             }
@@ -394,7 +384,7 @@ internal fun SftpScreen(
                     }
                     if (s.path != "/") {
                         item {
-                            FileRow(ShellIcons.ArrowUpward, "Parent folder", "..", ShellColors.TextLo, enabled = !busy) {
+                            FileRow(null, "Parent folder", "..", enabled = !busy) {
                                 focus.clearFocus()
                                 vm.up()
                             }
@@ -404,32 +394,42 @@ internal fun SftpScreen(
                         item {
                             when {
                                 filter.isNotBlank() -> EmptyState(ShellIcons.SearchOff, "No matching files", "Try a different file or folder name.") {
-                                    TextButton({ filter = "" }) { Text("Clear search") }
+                                    ShellyTextButton({ filter = "" }) { Text("Clear search") }
                                 }
                                 window != ModifiedWindow.Any && s.files.isNotEmpty() -> EmptyState(ShellIcons.Schedule,
                                     "Nothing modified recently", "No files or folders here were changed in the ${window.title.lowercase()}.") {
-                                    TextButton({ window = ModifiedWindow.Any }) { Text("Show all files") }
+                                    ShellyTextButton({ window = ModifiedWindow.Any }) { Text("Show all files") }
                                 }
                                 hiddenCount > 0 -> EmptyState(ShellIcons.VisibilityOff, "Only hidden files here",
                                     "This folder has ${countLabel(hiddenCount, "hidden item")}.") {
-                                    TextButton({ showHidden = true }) { Text("Show hidden files") }
+                                    ShellyTextButton({ showHidden = true }) { Text("Show hidden files") }
                                 }
                                 else -> EmptyState(ShellIcons.FolderOpen, "This folder is empty", "Upload a file or create a folder here.")
                             }
                         }
                     }
-                    items(visibleFiles, key = RemoteFile::name, contentType = { "remote-file" }) { file ->
-                        val (icon, tint) = fileVisual(file)
+                    if (gridView) {
+                        items((visibleFiles.size + gridColumns - 1) / gridColumns, contentType = { "file-grid" }) { row ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                repeat(gridColumns) { column ->
+                                    val file = visibleFiles.getOrNull(row * gridColumns + column)
+                                    if (file == null) Spacer(Modifier.weight(1f))
+                                    else FileTile(file, Modifier.weight(1f), enabled = !busy && location != null,
+                                        onMore = { focus.clearFocus(); actionsFor = file }) {
+                                        openFile(file)
+                                    }
+                                }
+                            }
+                        }
+                    } else items(visibleFiles, key = RemoteFile::name, contentType = { "remote-file" }) { file ->
                         val details = listOfNotNull(file.sizeBytes.readableSize().takeUnless { file.isDir }, file.modified, file.permissions)
                             .filter(String::isNotBlank).joinToString("  ·  ")
                         FileRow(
-                            icon, file.name, details, tint, enabled = !busy && location != null,
+                            file, file.name, details, enabled = !busy && location != null,
                             onMore = { focus.clearFocus(); actionsFor = file },
                         ) {
-                            if (location != null) {
-                                focus.clearFocus()
-                                if (file.isDir) vm.open(location.child(file.name)) else vm.openPreview(location, file)
-                            }
+                            openFile(file)
                         }
                     }
                     if (visibleFiles.isNotEmpty()) {
@@ -439,14 +439,15 @@ internal fun SftpScreen(
             }
         }
         }
+        }
     }
 
     actionsFor?.let { file ->
         FileActionsSheet(
             file,
             onDismiss = { actionsFor = null },
-            onOpen = { actionsFor = null; location?.let { vm.open(it.child(file.name)) } },
-            onPreview = { actionsFor = null; location?.let { vm.openPreview(it, file) } },
+            onOpen = { actionsFor = null; location?.let { vm.openEntry(it, file) } },
+            onPreview = { actionsFor = null; location?.let { vm.openEntry(it, file) } },
             onDownload = { actionsFor = null; startDownload(file) },
             onRename = { actionsFor = null; renaming = file },
             onCopyPath = { actionsFor = null; copyPath(file) },
@@ -463,11 +464,11 @@ internal fun SftpScreen(
         val trimmed = name.trim()
         val invalid = trimmed.isNotEmpty() && !isRemoteEntryName(trimmed)
         val taken = trimmed != file.name && s.files.any { it.name == trimmed }
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Form,
             onDismissRequest = { renaming = null },
             title = { Text("Rename ${if (file.isDir) "folder" else "file"}") },
             text = {
-                OutlinedTextField(
+                ShellyField(
                     field, { field = it }, Modifier.fillMaxWidth().focusRequester(focusRequester),
                     label = { Text("New name") }, singleLine = true, isError = invalid || taken, shape = ControlShape,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = Mono),
@@ -480,16 +481,16 @@ internal fun SftpScreen(
                 )
             },
             confirmButton = {
-                TextButton({
+                ShellyTextButton({
                     renaming = null
                     location?.let { vm.rename(it, file, trimmed) }
                 }, enabled = trimmed.isNotEmpty() && trimmed != file.name && !invalid && !taken && !busy) { Text("Rename") }
             },
-            dismissButton = { TextButton({ renaming = null }) { Text("Cancel") } },
+            dismissButton = { ShellyTextButton({ renaming = null }) { Text("Cancel") } },
         )
     }
     deleting?.let { file ->
-        AlertDialog(
+        ShellyAlert(presentation = Presentation.Destructive,
             onDismissRequest = { deleting = null },
             icon = { ShellIcon(ShellIcons.DeleteForever, null, tint = ShellColors.Danger) },
             title = { Text("Delete ${file.name}?") },
@@ -498,38 +499,38 @@ internal fun SftpScreen(
                     else "This permanently deletes the file on the server.")
             },
             confirmButton = {
-                TextButton({
+                ShellyTextButton({
                     deleting = null
                     location?.let { vm.delete(it, file) }
                 }, enabled = !busy) { Text("Delete", color = ShellColors.Danger) }
             },
-            dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
+            dismissButton = { ShellyTextButton({ deleting = null }) { Text("Cancel") } },
         )
     }
     newFolder?.let { name ->
         val trimmedName = name.trim()
         val invalid = trimmedName.isNotEmpty() && !isRemoteEntryName(trimmedName)
-        AlertDialog(onDismissRequest = { newFolder = null }, title = { Text("New folder") },
+        ShellyAlert(presentation = Presentation.Form, onDismissRequest = { newFolder = null }, title = { Text("New folder") },
             text = {
                 ShellTextField(name, { newFolder = it }, "Folder name", isError = invalid,
                     supportingText = if (invalid) "Enter a single folder name." else null)
             },
             confirmButton = {
-                TextButton({
+                ShellyTextButton({
                     newFolder = null
                     location?.let { vm.mkdir(it, trimmedName) }
                 }, enabled = trimmedName.isNotEmpty() && !invalid && location != null && !busy) { Text("Create") }
             },
-            dismissButton = { TextButton({ newFolder = null }) { Text("Cancel") } },
+            dismissButton = { ShellyTextButton({ newFolder = null }) { Text("Cancel") } },
         )
     }
 }
 
 @Composable
 private fun OperationProgress(label: String, progress: Float?, cancelable: Boolean, onCancel: () -> Unit) {
-    SurfaceCard(Modifier.padding(horizontal = PageGutter, vertical = 8.dp)) {
+    GlassSurface(modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp)) {
         Column(
-            Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 14.dp)
+            Modifier.padding(start = 20.dp, end = 6.dp, top = 10.dp, bottom = 14.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -539,13 +540,13 @@ private fun OperationProgress(label: String, progress: Float?, cancelable: Boole
                     Text("${(progress * 100).toInt()}%", color = ShellColors.TextLo,
                         style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono))
                 }
-                if (cancelable) TextButton(onCancel) { Text("Cancel") } else Spacer(Modifier.height(40.dp))
+                if (cancelable) ShellyTextButton(onCancel) { Text("Cancel") } else Spacer(Modifier.height(40.dp))
             }
             Box(Modifier.padding(end = 8.dp)) {
                 if (progress != null) {
-                    LinearProgressIndicator({ progress }, Modifier.fillMaxWidth(), trackColor = ShellColors.Raised)
+                    ShellyProgress({ progress }, Modifier.fillMaxWidth(), trackColor = ShellColors.Raised)
                 } else {
-                    LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = ShellColors.Raised)
+                    ShellyProgress(Modifier.fillMaxWidth(), trackColor = ShellColors.Raised)
                 }
             }
         }
@@ -581,14 +582,13 @@ private fun FileActionsSheet(
     onCopyPath: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val (icon, tint) = fileVisual(file)
-    ModalBottomSheet(onDismiss, containerColor = ShellColors.Surface) {
+    ShellySheet(onDismiss, containerColor = ShellColors.Surface) {
         Column(Modifier.padding(bottom = 16.dp)) {
             Row(
                 Modifier.padding(horizontal = PageGutter).padding(bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                IconTile(icon, tint, 44.dp)
+                FileIcon(file, 44.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(file.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val meta = listOfNotNull(file.sizeBytes.readableSize().takeUnless { file.isDir }, file.modified, file.permissions)
@@ -597,7 +597,7 @@ private fun FileActionsSheet(
                 }
             }
             HorizontalDivider(color = CardBorder)
-            if (file.isDir) SheetAction(ShellIcons.FolderOpen, "Open", onClick = onOpen)
+            if (file.isDir || file.permissions.startsWith("l")) SheetAction(ShellIcons.FolderOpen, "Open", onClick = onOpen)
             else {
                 SheetAction(ShellIcons.Visibility, "Preview", onClick = onPreview)
                 SheetAction(ShellIcons.FileDownload, "Download", onClick = onDownload)
@@ -621,6 +621,8 @@ private fun SheetAction(icon: ImageVector, label: String, tint: Color = ShellCol
 
 @Composable
 private fun FileViewOptions(
+    grid: Boolean,
+    toggleLayout: () -> Unit,
     order: FileOrder,
     onOrder: (FileOrder) -> Unit,
     showHidden: Boolean,
@@ -631,17 +633,22 @@ private fun FileViewOptions(
 ) {
     var menu by remember { mutableStateOf(false) }
     Box {
-            IconButton(onClick = { menu = true }, enabled = enabled) {
+            ShellyIconButton(onClick = { menu = true }, enabled = enabled) {
                 BadgedBox(badge = { if (window != ModifiedWindow.Any) Badge(containerColor = ShellColors.Accent) }) {
                     ShellIcon(ShellIcons.Sort, "View options: ${order.title}" +
-                        if (window != ModifiedWindow.Any) ", ${window.title.lowercase()}" else "") { ClassicIcons.menuSort }
+                        if (window != ModifiedWindow.Any) ", ${window.title.lowercase()}" else "")
                 }
             }
-            ShellMenu(menu, { menu = false }) {
+            ShellyMenu(menu, { menu = false }) {
+                ShellyMenuItem(
+                    text = { Text(if (grid) "List view" else "Grid view") },
+                    onClick = { toggleLayout(); menu = false },
+                )
+                HorizontalDivider(color = CardBorder)
                 Text("Sort by", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = ShellColors.TextLo,
                     style = MaterialTheme.typography.labelMedium)
                 FileOrder.entries.forEach { option ->
-                    ShellMenuItem(
+                    ShellyMenuItem(
                         text = { Text(option.title) },
                         onClick = { onOrder(option); menu = false },
                         trailingIcon = { if (option == order) ShellIcon(ShellIcons.Check, "Selected") },
@@ -651,18 +658,18 @@ private fun FileViewOptions(
                 Text("Modified", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = ShellColors.TextLo,
                     style = MaterialTheme.typography.labelMedium)
                 ModifiedWindow.entries.forEach { option ->
-                    ShellMenuItem(
+                    ShellyMenuItem(
                         text = { Text(option.title) },
                         onClick = { onWindow(option); menu = false },
                         trailingIcon = { if (option == window) ShellIcon(ShellIcons.Check, "Selected") },
                     )
                 }
                 HorizontalDivider(color = CardBorder)
-                ShellMenuItem(
+                ShellyMenuItem(
                     text = { Text("Show hidden files") },
                     onClick = { onShowHidden(!showHidden); menu = false },
                     leadingIcon = { ShellIcon(if (showHidden) ShellIcons.Visibility else ShellIcons.VisibilityOff, null) },
-                    trailingIcon = { Checkbox(showHidden, onCheckedChange = null) },
+                    trailingIcon = { ShellyCheck(showHidden, onCheckedChange = null) },
                 )
             }
         }
@@ -684,28 +691,11 @@ internal fun ContentResolver.documentSize(uri: Uri): Long? =
         }
     }.getOrNull()
 
-@Composable
-private fun fileVisual(f: RemoteFile): Pair<ImageVector, Color> {
-    if (f.isDir) return ShellIcons.Folder to ShellColors.Amber
-    return when (f.name.substringAfterLast('.', "").lowercase()) {
-        "gz", "zip", "tar", "xz", "7z", "bz2", "tgz", "zst", "rar" -> ShellIcons.FolderZip to ShellColors.Amber
-        "sh", "bash", "zsh", "py", "js", "ts", "go", "rs", "rb", "kt", "java", "c", "h", "cpp", "php" -> ShellIcons.Code to ShellColors.Online
-        "json", "yaml", "yml", "toml", "ini", "conf", "cfg", "env", "xml" -> ShellIcons.Tune to ShellColors.Online
-        "csv", "tsv" -> ShellIcons.TableChart to ShellColors.Online
-        "png", "jpg", "jpeg", "webp", "gif", "svg" -> ShellIcons.Image to ShellColors.Lilac
-        "mp4", "mkv", "mov", "webm" -> ShellIcons.Movie to ShellColors.Lilac
-        "mp3", "wav", "flac", "ogg" -> ShellIcons.AudioFile to ShellColors.Lilac
-        "pem", "key", "pub", "crt" -> ShellIcons.VpnKey to ShellColors.Lilac
-        "log", "md", "txt", "pdf" -> ShellIcons.Description to ShellColors.Sky
-        else -> ShellIcons.Description to ShellColors.TextLo
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileRow(
-    icon: ImageVector, name: String, meta: String,
-    tint: Color, enabled: Boolean, onMore: (() -> Unit)? = null, onClick: () -> Unit,
+    file: RemoteFile?, name: String, meta: String,
+    enabled: Boolean, onMore: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
     Column(Modifier.padding(horizontal = PageGutter)) {
         Row(
@@ -720,18 +710,40 @@ private fun FileRow(
                 .heightIn(min = 64.dp).padding(start = 4.dp, top = 10.dp, bottom = 10.dp, end = if (onMore != null) 0.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            IconTile(icon, tint, 40.dp)
+            if (file == null) IconTile(ShellIcons.ArrowUpward, ShellColors.TextLo, 40.dp) else FileIcon(file)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (onMore != null) {
-                IconButton(onMore, enabled = enabled) { ShellIcon(ShellIcons.MoreVert, "More actions for $name", tint = ShellColors.TextLo) }
+                ShellyIconButton(onMore, enabled = enabled) { ShellIcon(ShellIcons.MoreVert, "More actions for $name", tint = ShellColors.TextLo) }
             } else {
                 ShellIcon(ShellIcons.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
             }
         }
         HorizontalDivider(Modifier.padding(start = 58.dp), color = CardBorder)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FileTile(file: RemoteFile, modifier: Modifier, enabled: Boolean, onMore: () -> Unit, open: () -> Unit) {
+    Surface(modifier, shape = CardShape, color = ShellColors.Surface) {
+        Box(Modifier.combinedClickable(enabled = enabled, onClickLabel = "Open", onClick = open,
+            onLongClickLabel = "More actions", onLongClick = onMore)) {
+            Column(Modifier.fillMaxWidth().padding(start = 5.dp, end = 5.dp, top = 25.dp, bottom = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                FileIcon(file, 36.dp)
+                Spacer(Modifier.height(4.dp))
+                Text(file.name, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                    minLines = 2, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis)
+            }
+            ShellyIconButton(onMore, Modifier.align(Alignment.TopEnd).size(36.dp), enabled = enabled) {
+                ShellIcon(ShellIcons.MoreHoriz, "More actions for ${file.name}",
+                    Modifier.offset(y = (-3).dp).size(19.dp), tint = ShellColors.TextLo)
+            }
+        }
     }
 }

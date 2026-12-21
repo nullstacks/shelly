@@ -1,5 +1,7 @@
 package com.shelly.app.ui.navigation
 
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -97,6 +99,7 @@ internal fun MonitorCard(
     row: MonitorRow,
     waiting: Boolean,
     request: (String) -> Unit,
+    stack: Boolean = false,
     logs: () -> Unit,
 ) {
     val process = row.mode == "Processes"
@@ -104,8 +107,8 @@ internal fun MonitorCard(
         when (row.mode) {
             "Processes" -> ShellIcons.Terminal to ShellColors.Sky
             "Services" -> ShellIcons.Layers to ShellColors.Lilac
-            "Docker" -> ShellIcons.Container to ShellColors.Sky
-            else -> ShellIcons.Box to ShellColors.Amber
+            "Docker" -> com.shelly.app.ui.components.BrandIcons.docker to ShellColors.Sky
+            else -> com.shelly.app.ui.components.BrandIcons.podman to ShellColors.Amber
         }
     SurfaceCard {
         Column(
@@ -135,14 +138,14 @@ internal fun MonitorCard(
                 }
                 if (!LocalWorkspace.current.readOnlyMonitor) Box {
                     var open by remember(row.id, row.name) { mutableStateOf(false) }
-                    IconButton({ open = true }, enabled = !waiting) {
+                    ShellyIconButton({ open = true }, enabled = !waiting) {
                         ShellIcon(
                             ShellIcons.MoreVert,
                             "Actions for ${row.name}",
                             tint = ShellColors.TextLo,
                         )
                     }
-                    ShellMenu(open, { open = false }) {
+                    ShellyMenu(open, { open = false }) {
                         for (verb in row.verbs) {
                             val symbol =
                                 when (verb) {
@@ -156,7 +159,7 @@ internal fun MonitorCard(
                             val tint =
                                 if (verb == "Terminate" || verb == "stop") ShellColors.Danger
                                 else ShellColors.TextHi
-                            ShellMenuItem(
+                            ShellyMenuItem(
                                 {
                                     Text(verb.replaceFirstChar { it.uppercaseChar() }, color = tint)
                                 },
@@ -172,22 +175,17 @@ internal fun MonitorCard(
                 }
             }
             if (process) {
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(end = 8.dp)) {
-                    val stack =
-                        maxWidth <
-                            286.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Meter("CPU", row.cpu, ShellColors.Sky)
-                            Meter("RAM", row.memory, ShellColors.Online)
-                            if (!stack) Elapsed(row.state, false)
-                        }
-                        if (stack) Elapsed(row.state, true)
+                Column(Modifier.fillMaxWidth().padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Meter("CPU", row.cpu, ShellColors.Sky)
+                        Meter("RAM", row.memory, ShellColors.Online)
+                        if (!stack) Elapsed(row.state, false)
                     }
+                    if (stack) Elapsed(row.state, true)
                 }
             } else
                 Row(
@@ -213,8 +211,8 @@ internal fun MonitorCard(
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
-                    TextButton(logs) {
-                        ShellIcon(ShellIcons.Logs, null, Modifier.size(16.dp))
+                    ShellyTextButton(logs) {
+                        ShellIcon(ShellIcons.compact(ShellIcons.Logs), null, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Logs")
                     }
