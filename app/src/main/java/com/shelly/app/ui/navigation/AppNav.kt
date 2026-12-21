@@ -352,6 +352,7 @@ fun AppNav(
                     openFiles = files.open, onCloseFiles = ::requestCloseFiles, terminalScheme = settings.scheme,
                     onResumeFiles = ::showFileTab,
                     localLinux = shellHosts.firstOrNull { it.local },
+                    onRecent = { nav.navigate("recent_activity") },
                 )
             }
             composable(Tab.MonitorTab.route){ if (workspace.visible(Tab.MonitorTab)) Monitor(hosts,{editHost()},if(!assistant.config.enabled)null else {id,text->
@@ -395,7 +396,11 @@ fun AppNav(
             composable("keys") { KeysScreen { nav.popBackStack() } }
             composable("snippets") { SnippetsScreen(repo) { nav.popBackStack() } }
             composable("known_hosts") { KnownHostsScreen(repo) { nav.popBackStack() } }
-            composable("recent_activity") { RecentActivityScreen(hosts, ::openHost) { nav.popBackStack() } }
+            composable("recent_activity") {
+                RecentActivityScreen(hosts, repo, ::openHost, ::openFiles,
+                    onHistory = { nav.navigate("history?host=${Uri.encode(it)}") },
+                    onBack = { nav.popBackStack() })
+            }
             composable(FilesRoute) {
                 val browser = files.active
                 val currentShell by terminal.active.collectAsStateWithLifecycle()

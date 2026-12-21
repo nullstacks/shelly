@@ -54,6 +54,7 @@ interface ShellRepository {
     suspend fun deleteCommand(id: String)
     /** Clears the history for one host, or for every host when [hostId] is null. */
     suspend fun clearHistory(hostId: String? = null)
+    suspend fun deleteCommands(ids: Set<String>)
     suspend fun saveSnippet(snippet: Snippet)
     suspend fun deleteSnippet(id: String)
     suspend fun forgetHost(endpoint: String)
@@ -62,6 +63,7 @@ interface ShellRepository {
     fun upsertHost(host: Host, password: String?)
     fun deleteHost(id: String)
     fun setFavorite(id: String, favorite: Boolean)
+    fun clearRecentConnections(ids: Set<String>)
     /** Copies a host's settings and saved password into a new host. Returns the copy's ID. */
     fun duplicateHost(id: String): String
     /** Appends a saved public key to ~/.ssh/authorized_keys on the host. */

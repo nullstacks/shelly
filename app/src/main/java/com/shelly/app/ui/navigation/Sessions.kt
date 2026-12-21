@@ -17,7 +17,6 @@ import com.shelly.app.data.*
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.terminal.*
 import com.shelly.app.ui.theme.*
-import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -149,7 +148,6 @@ internal fun Sessions(
     onPreviewProtection: (Boolean) -> Unit = {},
     showFileTab: (String) -> Unit = showFile,
 ) {
-    val scope = rememberCoroutineScope()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val foreground = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     DisposableEffect(showTerminalPreviews, tabs.isNotEmpty()) {
@@ -320,83 +318,16 @@ internal fun Sessions(
             hosts.filter { it.matchesHost(term) }
         }
         for (h in visible) key(h.id) {
-            var mux by remember { mutableStateOf(false) }
-            var name by remember { mutableStateOf("") }
-            var list by remember { mutableStateOf("") }
-            var kill by remember { mutableStateOf(false) }
             Panel(h.label, h.endpoint, system = h.displayOs) {
-                Actions {
-                    ShellySecondaryButton({
-                        vm.create(h.id)
+                ShellActions(
+                    host = h,
+                    allowTmux = !h.local && LocalWorkspace.current.shows(Feature.Tmux),
+                    execute = { device.execute(h.id, it) },
+                    open = { name ->
+                        if (name == null) vm.create(h.id) else vm.create(h.id, name, name)
                         vm.active.value?.let(open)
-                    }) {
-                        ShellIcon(ShellIcons.compact(ShellIcons.Add), null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("New shell")
-                    }
-                    if (!h.local && LocalWorkspace.current.shows(Feature.Tmux)) ShellyTextButton({
-                        mux = !mux
-                        if (mux)
-                            scope.launch {
-                                list =
-                                    runCatching {
-                                            device
-                                                .execute(
-                                                    h.id,
-                                                    "command -v tmux >/dev/null && { tmux list-sessions -F '#{session_name}' 2>/dev/null || echo 'No sessions'; } || echo 'tmux unavailable'",
-                                                )
-                                                .output
-                                        }
-                                        .getOrElse { "Could not check tmux" }
-                            }
-                    }) {
-                        Text("tmux")
-                    }
-                }
-                if (mux) {
-                    Text(list)
-                    ShellyField(
-                        name,
-                        { name = it },
-                        label = { Text("Existing or new session") },
-                        singleLine = true,
-                    )
-                    Actions {
-                        ShellyButton(
-                            {
-                                vm.create(h.id, name, name)
-                                vm.active.value?.let(open)
-                            },
-                            enabled = muxName.matches(name),
-                        ) {
-                            Text("Create or attach")
-                        }
-                        ShellyTextButton({ kill = true }, enabled = muxName.matches(name)) {
-                            Text("Terminate")
-                        }
-                    }
-                    Text(
-                        "Detach with Ctrl+B then D. Resume automatically on reconnect.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    if (kill)
-                        ShellyConfirmation("End tmux session?", h.label + " · " + name, { kill = false }) {
-                            val target = name
-                            scope.launch {
-                                list =
-                                    runCatching {
-                                            device
-                                                .execute(
-                                                    h.id,
-                                                    "tmux kill-session -t " + quote("=" + target),
-                                                )
-                                                .output
-                                                .ifEmpty { "Ended $target" }
-                                        }
-                                        .getOrElse { "Unable to end session" }
-                            }
-                        }
-                }
+                    },
+                )
             }
         }
         ShellySection(title = "Terminal preferences") {

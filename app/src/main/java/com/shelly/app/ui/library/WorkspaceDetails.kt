@@ -19,7 +19,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.shelly.app.data.Host
 import com.shelly.app.data.KnownHost
 import com.shelly.app.data.ShellRepository
 import com.shelly.app.data.Snippet
@@ -243,25 +242,5 @@ fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
             },
             dismissButton = { ShellyTextButton({ forgetting = null }) { Text("Cancel") } },
         )
-    }
-}
-
-@Composable
-fun RecentActivityScreen(hosts: List<Host>, onConnect: (String) -> Unit, onBack: () -> Unit) {
-    val recent = remember(hosts) {
-        hosts.filter { it.lastConnected != null }.sortedByDescending(Host::lastConnectedAt)
-    }
-    ScreenScaffold("Recent activity", compact = true, navigationIcon = { WorkspaceBack(onBack) }) {
-        if (recent.isEmpty()) {
-            WorkspaceEmpty(Pose.Recent, "No connections yet",
-                "Your saved hosts will appear here after you connect.", Modifier.align(Alignment.Center))
-        } else {
-            LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = LocalDockInset.current + 20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(recent, key = Host::id) { host ->
-                    WorkspaceRow(host.label, "Last connected ${host.lastConnected}", ShellIcons.History) { onConnect(host.id) }
-                }
-            }
-        }
     }
 }

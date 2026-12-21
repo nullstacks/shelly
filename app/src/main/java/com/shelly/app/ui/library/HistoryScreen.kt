@@ -49,11 +49,12 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
     val scope = rememberCoroutineScope()
     val snackbars = remember { SnackbarHostState() }
     var hostFilter by rememberSaveable { mutableStateOf(initialHostId) }
-    var searching by rememberSaveable { mutableStateOf(false) }
+    var source by rememberSaveable { mutableStateOf<CommandSource?>(null) }
+    var sourceMenu by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var hostMenu by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf<CommandRecord?>(null) }
-    var confirmClear by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<Set<String>?>(null) }
     // Hosts that appear in history, including ones since deleted, so old entries stay filterable.
     val historyHosts = remember(history, hosts) {
         val byId = hosts.associateBy { it.id }
@@ -71,13 +72,26 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
             hostMenu = false
         }
     }
-    val shown = remember(history, hostFilter, query) {
+    val shown = remember(history, hostFilter, query, source, hosts) {
         val term = query.trim()
-        history.filter { (hostFilter == null || it.hostId == hostFilter) && (term.isEmpty() || it.command.contains(term, true)) }
+        val matchingHosts = hosts.filter { it.matchesHost(term) }.mapTo(hashSetOf()) { it.id }
+        history.filter {
+            (hostFilter == null || it.hostId == hostFilter) && (source == null || it.source == source) &&
+                (term.isEmpty() || it.command.contains(term, true) || it.hostLabel.contains(term, true) || it.hostId in matchingHosts)
+        }
     }
     val days = remember(shown) {
         val zone = ZoneId.systemDefault()
         shown.groupBy { Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }.values.toList()
+    }
+
+    fun copyCommand(record: CommandRecord) {
+        val clip = ClipData.newPlainText("Command", record.command)
+        clip.description.extras = android.os.PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+        if (android.os.Build.VERSION.SDK_INT < 33) scope.launch { snackbars.showSnackbar("Command copied.") }
     }
 
     fun failed(error: Throwable, fallback: String) {
@@ -90,11 +104,10 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
         compact = true,
         navigationIcon = { WorkspaceBack(onBack) },
         actions = {
-            if (history.isNotEmpty()) {
-                ShellyIconButton({ searching = !searching; if (!searching) query = "" }) {
-                    ShellIcon(if (searching) ShellIcons.Close else ShellIcons.Search, if (searching) "Close search" else "Search commands")
+            if (shown.isNotEmpty()) {
+                ShellyIconButton({ pendingDelete = shown.mapTo(hashSetOf()) { it.id } }) {
+                    ShellIcon(ShellIcons.DeleteSweep, "Clear displayed commands")
                 }
-                ShellyIconButton({ confirmClear = true }) { ShellIcon(ShellIcons.DeleteSweep, "Clear history") }
             }
         },
         snackbarHost = { ShellySnackbarHost(snackbars) },
@@ -116,8 +129,10 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                     }
                 }
             }
-            if (searching) item { ShellySearchBar(query, { query = it }, "Search commands") }
-            if (historyHosts.size > 1 || hostFilter != null) item {
+            if (history.isNotEmpty()) item {
+                ShellySearchBar(query, { query = it }, "Search commands or hosts", Modifier.fillMaxWidth(), compact = true)
+            }
+            if (history.isNotEmpty()) item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box {
                         ShellyFilter(
@@ -128,6 +143,24 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                             trailingIcon = { ShellIcon(ShellIcons.compact(ShellIcons.ArrowDropDown), null, Modifier.size(18.dp)) },
                             shape = ControlShape,
                         )
+                    }
+                    Box {
+                        ShellyFilter(
+                            selected = source != null, onClick = { sourceMenu = true },
+                            label = { Text(source?.label ?: "All sources") },
+                            leadingIcon = { ShellIcon(ShellIcons.Tune, null, Modifier.size(18.dp)) },
+                            trailingIcon = { ShellIcon(ShellIcons.ArrowDropDown, null, Modifier.size(18.dp)) },
+                            shape = ControlShape,
+                        )
+                        ShellyMenu(sourceMenu, { sourceMenu = false }) {
+                            for (choice in listOf(null) + CommandSource.entries) {
+                                ShellyMenuItem(
+                                    text = { Text(choice?.label ?: "All sources") },
+                                    trailingIcon = { if (source == choice) ShellIcon(ShellIcons.Check, "Selected") },
+                                    onClick = { source = choice; sourceMenu = false },
+                                )
+                            }
+                        }
                     }
                     Text(countLabel(shown.size, "command"), Modifier.align(Alignment.CenterVertically),
                         color = ShellColors.TextLo, style = MaterialTheme.typography.labelLarge)
@@ -140,7 +173,10 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                         Modifier.padding(top = 48.dp))
                 }
                 shown.isEmpty() -> item {
-                    WorkspaceEmpty(ShellIcons.SearchOff, "No matching commands", "Try a different search or host.")
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        WorkspaceEmpty(ShellIcons.SearchOff, "No matching commands", "Try another host, source or search.")
+                        ShellyTextButton({ query = ""; source = null; hostFilter = null }) { Text("Reset filters") }
+                    }
                 }
             }
             days.forEach { records ->
@@ -152,7 +188,7 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                     )
                 }
                 items(records, key = CommandRecord::id, contentType = { "command" }) { record ->
-                    CommandRow(record, filterLabel == null) { selected = record }
+                    CommandRow(record, filterLabel == null, { copyCommand(record) }) { selected = record }
                 }
             }
         }
@@ -176,10 +212,8 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                 Spacer(Modifier.height(8.dp))
                 HorizontalDivider(color = CardBorder)
                 SheetRow(ShellIcons.ContentCopy, "Copy command") {
-                    context.getSystemService(ClipboardManager::class.java)
-                        .setPrimaryClip(ClipData.newPlainText("Command", record.command))
+                    copyCommand(record)
                     selected = null
-                    scope.launch { snackbars.showSnackbar("Command copied.") }
                 }
                 SheetRow(ShellIcons.DataObject, "Save as snippet") {
                     selected = null
@@ -201,40 +235,44 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
         }
     }
 
-    if (confirmClear) {
+    pendingDelete?.let { ids ->
         ShellyAlert(presentation = Presentation.Destructive,
-            onDismissRequest = { confirmClear = false },
-            title = { Text(if (filterLabel != null) "Clear history for $filterLabel?" else "Clear all command history?") },
-            text = { Text("This removes the saved commands from this device. Your shells' own history on the servers is not affected.") },
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete ${countLabel(ids.size, "command")}?") },
+            text = { Text("Only the displayed commands will be removed from this device. Server history stays unchanged.") },
             confirmButton = {
                 ShellyTextButton({
-                    confirmClear = false
+                    pendingDelete = null
                     scope.launch {
-                        runCatching { repo.clearHistory(hostFilter) }.onFailure { failed(it, "Could not clear history.") }
+                        runCatching { repo.deleteCommands(ids) }.onFailure { failed(it, "Could not clear history.") }
                     }
                 }) { Text("Clear", color = ShellColors.Danger) }
             },
-            dismissButton = { ShellyTextButton({ confirmClear = false }) { Text("Cancel") } },
+            dismissButton = { ShellyTextButton({ pendingDelete = null }) { Text("Cancel") } },
         )
     }
 }
 
 @Composable
-private fun CommandRow(record: CommandRecord, showHost: Boolean, onClick: () -> Unit) {
+private fun CommandRow(record: CommandRecord, showHost: Boolean, copy: () -> Unit, onClick: () -> Unit) {
     SurfaceCard(Modifier.clip(CardShape).clickable(onClickLabel = "Command options", onClick = onClick)) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("$", color = ShellColors.Online, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
-                Text(record.command, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("$", color = ShellColors.Online, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
+                    Text(record.command, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val time = Instant.ofEpochMilli(record.at).atZone(ZoneId.systemDefault())
+                    val meta = listOfNotNull(record.hostLabel.takeIf { showHost }, time.format(historyClock))
+                    Text(meta.joinToString(" · "), Modifier.weight(1f, fill = false), color = ShellColors.TextLo,
+                        style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (record.source != CommandSource.TYPED) SourceTag(record.source)
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val time = Instant.ofEpochMilli(record.at).atZone(ZoneId.systemDefault())
-                val meta = listOfNotNull(record.hostLabel.takeIf { showHost }, time.format(historyClock))
-                Text(meta.joinToString(" · "), Modifier.weight(1f, fill = false), color = ShellColors.TextLo,
-                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (record.source != CommandSource.TYPED) SourceTag(record.source)
-            }
+            ShellyIconButton(copy) { ShellIcon(ShellIcons.ContentCopy, "Copy command", Modifier.size(20.dp)) }
         }
     }
 }

@@ -54,6 +54,7 @@ fun ConnectionsScreen(
     terminalScheme: String = "Midnight",
     onResumeFiles: (String) -> Unit = { host -> onFiles(host) },
     localLinux: Host? = null,
+    onRecent: (() -> Unit)? = null,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf(false) }
@@ -104,9 +105,14 @@ fun ConnectionsScreen(
 
     BackHandler(input.isNotEmpty()) { updateInput(""); focus.clearFocus() }
 
-    fun LazyGridScope.hostRows(title: String, rows: List<Host>) {
+    fun LazyGridScope.hostRows(title: String, rows: List<Host>, activity: (() -> Unit)? = null) {
         if (rows.isEmpty()) return
-        item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel(title, topPadding = 10.dp, bottomPadding = 0.dp) }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel(title, Modifier.weight(1f), topPadding = 10.dp, bottomPadding = 0.dp)
+                if (activity != null) ShellyTextButton(activity) { Text("Recent activity") }
+            }
+        }
         items(rows, key = { "host-${it.id}" }, contentType = { "host" }) { host ->
             ConnectionRow(host, { openMatch(host.id) }, { onFiles(host.id) }, { onEdit(host.id) }) {
                 runCatching { onFavorite(host.id, !host.favorite) }
@@ -194,7 +200,13 @@ fun ConnectionsScreen(
                     GetStarted { onConfigure(null) }
                 }
                 hostRows("Pinned", pinned)
-                hostRows(if (recent.all { it.lastConnected != null }) "Recent hosts" else "Saved hosts", recent)
+                val activity = onRecent?.takeIf {
+                    workspace.shows(Feature.RecentConnections) && hosts.any { it.lastConnectedAt > 0 || it.lastConnected != null }
+                }
+                hostRows(if (recent.all { it.lastConnected != null }) "Recent hosts" else "Saved hosts", recent, activity)
+                if (recent.isEmpty() && activity != null) item(span = { GridItemSpan(maxLineSpan) }) {
+                    ShellyTextButton(activity) { Text("Recent activity") }
+                }
                 if (available.size > pinned.size + recent.size) item(span = { GridItemSpan(maxLineSpan) }) {
                     ShellyTextButton(onClick = onHosts) { Text("View all hosts (${hosts.size})") }
                 }
@@ -333,6 +345,9 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
                 Text(host.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(host.endpoint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
                     color = ShellColors.TextLo, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (host.lastConnectedAt > 0 && LocalWorkspace.current.shows(Feature.RecentConnections)) {
+                    Text(historyTime(host.lastConnectedAt), style = MaterialTheme.typography.labelSmall, color = ShellColors.TextLo)
+                }
                 com.shelly.app.ui.navigation.lastHealth[host.id]?.let {
                     Text(it,style=MaterialTheme.typography.labelSmall,color=ShellColors.Online)
                 }

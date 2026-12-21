@@ -116,6 +116,15 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     }
 
     @Synchronized
+    override fun clearRecentConnections(ids: Set<String>) {
+        val result = savedHosts.value.map { host ->
+            if (host.id in ids) host.copy(lastConnected = null, lastConnectedAt = 0) else host
+        }
+        store.saveHosts(result)
+        savedHosts.value = result
+    }
+
+    @Synchronized
     override fun setFavorite(id: String, favorite: Boolean) {
         val result = hosts.value.map { if (it.id == id) it.copy(favorite = favorite) else it }
         store.saveHosts(result)
@@ -505,6 +514,9 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     }
 
     override suspend fun deleteCommand(id: String) = updateHistory { history -> history.filterNot { it.id == id } }
+
+    override suspend fun deleteCommands(ids: Set<String>) =
+        updateHistory { records -> records.filterNot { it.id in ids } }
 
     override suspend fun clearHistory(hostId: String?) =
         updateHistory { history -> if (hostId == null) emptyList() else history.filterNot { it.hostId == hostId } }

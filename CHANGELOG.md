@@ -1,3 +1,9 @@
+# Shelly 0.23.0 · Command history, recent connections and tmux
+
+- Search command history by command or host, filter by source, and copy directly from a row. Clear only the matching entries after reviewing the count.
+- Find recent connections by date, host, group, or tag. Filter by connected or pinned hosts and open files or command history directly. Removing a recent connection keeps the saved host and its credentials.
+- Browse tmux sessions with window counts and attachment status. Attach in one tap, create a session, or confirm termination from its menu.
+
 # Shelly 0.22.0 · Pixel and Classic icons
 
 - Choose the new **Pixel** icons or the original **Classic** set in **Settings → Appearance → Icon style**. Shelly saves your choice independently of your theme.

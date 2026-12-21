@@ -1479,6 +1479,133 @@ class WorkspaceTest {
         compose.runOnIdle { assertTrue(download.canceled) }
     }
 
+    @Test @Config(qualifiers = "w320dp-h740dp-xhdpi")
+    fun tmuxUnavailableAndEmptyStates() {
+        var attempts = 0
+        compose.setContent {
+            ShellyTheme {
+                Column(Modifier.fillMaxSize().padding(16.dp)) {
+                    com.shelly.app.ui.navigation.ShellActions(Host("dev", "Dev box", "dev.example.org"), true, {
+                        when (++attempts) {
+                            1 -> ResultText("", 127)
+                            2 -> ResultText("no server running on /tmp/tmux-1000/default", 1)
+                            else -> ResultText("unexpected error", 1)
+                        }
+                    }) {}
+                }
+            }
+        }
+        compose.onNodeWithText("tmux").performClick()
+        compose.onNodeWithText("tmux is not installed on this host.").assertIsDisplayed()
+        compose.onNodeWithText("New session").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Refresh tmux sessions").performClick()
+        compose.onNodeWithText("No sessions yet", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("New session").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("bad name")
+        compose.onNodeWithText("Create or attach").assertIsNotEnabled()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithContentDescription("Refresh tmux sessions").performClick()
+        compose.onNodeWithText("Refresh to try again.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("tmux").performClick()
+        compose.onNodeWithContentDescription("Refresh tmux sessions").assertDoesNotExist()
+    }
+    @Test fun recentActivityFiltersAndRemovalPreserveHosts() {
+        val store = LocalShellStore(compose.activity)
+        val noon = java.time.LocalDate.now().atTime(12, 0).atZone(java.time.ZoneId.systemDefault())
+        fun at(hours: Long) = noon.minusHours(hours).toInstant().toEpochMilli()
+        store.saveHosts(listOf(
+            Host("dev", "Dev box", "dev.example.org", username = "alex", os = OsType.UBUNTU,
+                lastConnected = "Today", lastConnectedAt = at(1), favorite = true, tags = listOf("staging")),
+            Host("lab", "Home lab", "pi.local", username = "pi", os = OsType.RASPI,
+                lastConnected = "Today", lastConnectedAt = at(3)),
+            Host("db", "Database", "db.example.org", username = "admin", os = OsType.DEBIAN,
+                lastConnected = "Yesterday", lastConnectedAt = at(21)),
+            Host("unused", "Unused", "other.example.org"),
+        ))
+        ServiceLocator.initialize(compose.activity)
+        val repo = ServiceLocator.repo
+        var dark by mutableStateOf(false)
+        var action = ""
+        compose.setContent {
+            val hosts by repo.hosts.collectAsState()
+            ShellyTheme(appearance = if (dark) "Dark" else "Light") {
+                Box(Modifier.fillMaxSize().background(ShellColors.Ink)) {
+                    com.shelly.app.ui.library.RecentActivityScreen(hosts, repo, { action = "shell:$it" },
+                        { action = "files:$it" }, { action = "history:$it" }, {})
+                }
+            }
+        }
+        compose.onNodeWithText("Yesterday").assertIsDisplayed()
+        compose.onNodeWithText("Unused").assertDoesNotExist()
+        capture("recent-light")
+        compose.runOnIdle { dark = true }
+        capture("recent-dark")
+        compose.onNodeWithText("Pinned").performClick()
+        compose.onNodeWithText("Home lab").assertDoesNotExist()
+        compose.onNodeWithText("All").performClick()
+        compose.onNodeWithText("Home lab").performClick()
+        assertEquals("shell:lab", action)
+        compose.onNodeWithContentDescription("Files on Dev box").performClick()
+        assertEquals("files:dev", action)
+        compose.onNodeWithContentDescription("Options for Dev box").performClick()
+        compose.onNodeWithText("Command history").performClick()
+        assertEquals("history:dev", action)
+        compose.onNode(hasSetTextAction()).performTextInput("staging")
+        compose.onNodeWithText("Database").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Options for Dev box").performClick()
+        compose.onNodeWithText("Remove from recents").performClick()
+        compose.onNodeWithText("Remove").performClick()
+        compose.onNodeWithText("Reset filters").performClick()
+        compose.onNodeWithText("Dev box").assertDoesNotExist()
+        compose.onNodeWithText("Home lab").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Activity options").performClick()
+        compose.onNodeWithText("Clear all recents").performClick()
+        compose.onNodeWithText("Clear all").performClick()
+        compose.onNodeWithText("No connections yet").assertIsDisplayed()
+        val saved = store.hosts()
+        assertEquals(4, saved.size)
+        assertTrue(saved.single { it.id == "dev" }.favorite)
+        assertTrue(saved.all { it.lastConnectedAt == 0L && it.lastConnected == null })
+    }
+    @Test fun tmuxSessionActions() {
+        var opened: String? = null
+        var killed = false
+        var dark by mutableStateOf(false)
+        val host = Host("dev", "Dev box", "dev.example.org", username = "alex", os = OsType.UBUNTU)
+        compose.setContent {
+            ShellyTheme(appearance = if (dark) "Dark" else "Light") {
+                Column(Modifier.fillMaxSize().background(ShellColors.Ink).padding(16.dp)) {
+                    com.shelly.app.ui.navigation.Panel(host.label, host.endpoint, system = host.displayOs) {
+                        com.shelly.app.ui.navigation.ShellActions(host, true, { command ->
+                            if (command.startsWith("tmux kill-session")) {
+                                assertEquals("tmux kill-session -t '=test'", command)
+                                killed = true
+                                ResultText("", 0)
+                            } else ResultText("1\t0\t0" + if (killed) "" else "\n3\t1\ttest", 0)
+                        }) { opened = it }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("tmux").performClick()
+        compose.onNodeWithText("1 window · Detached").assertIsDisplayed()
+        compose.onNodeWithText("3 windows · Attached").assertIsDisplayed()
+        capture("tmux-light")
+        compose.runOnIdle { dark = true }
+        capture("tmux-dark")
+        compose.onNodeWithText("test").performClick()
+        assertEquals("test", opened)
+        compose.onNodeWithContentDescription("Actions for test").performClick()
+        compose.onNodeWithText("Terminate").performClick()
+        assertFalse(killed)
+        compose.onNodeWithText("Terminate").performClick()
+        compose.onNodeWithText("test").assertDoesNotExist()
+        assertTrue(killed)
+        compose.onNodeWithText("New session").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("build")
+        compose.onNodeWithText("Create or attach").performClick()
+        assertEquals("build", opened)
+    }
     @Test fun appMotionPersists() {
         launchApp()
         compose.onNodeWithText("Settings").performClick()
@@ -1502,13 +1629,31 @@ class WorkspaceTest {
                 Snippet("logs", "Recent logs", "journalctl -n 50")
             ))
             override val history = kotlinx.coroutines.flow.MutableStateFlow(snippets.value.mapIndexed { index, entry ->
-                CommandRecord(entry.id, "dev", "Dev box", entry.command, System.currentTimeMillis() - index * 60000L, CommandSource.TYPED)
+                CommandRecord(entry.id, "dev", "Dev box", entry.command, System.currentTimeMillis() - index * 60000L,
+                    listOf(CommandSource.TYPED, CommandSource.SNIPPET, CommandSource.PASTE)[index])
             })
+            override suspend fun deleteCommands(ids: Set<String>) {
+                history.value = history.value.filterNot { it.id in ids }
+            }
         }
         ServiceLocator::class.java.getDeclaredField("repo").apply { isAccessible = true }.set(null, fake)
         launchApp()
         compose.onNodeWithText("History").performClick()
         capture("history")
+        compose.onNodeWithText("All sources").performClick()
+        compose.onNode(hasText("Snippet") and hasAnyAncestor(isPopup())).performClick()
+        compose.onNodeWithText("df -h").assertDoesNotExist()
+        compose.onNodeWithText("free -h").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Copy command").performClick()
+        compose.onNodeWithContentDescription("Clear displayed commands").performClick()
+        compose.onNodeWithText("Delete 1 command?").assertIsDisplayed()
+        compose.onNodeWithText("Clear").performClick()
+        compose.onNodeWithText("Reset filters").performClick()
+        compose.onNodeWithText("df -h").assertIsDisplayed()
+        compose.onNodeWithText("free -h").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextInput("Dev box")
+        compose.onNodeWithText("2 commands").assertExists()
+        compose.onNode(hasSetTextAction()).performTextClearance()
         compose.onNodeWithText("Home").performClick()
         compose.onNodeWithText("Snippets").performClick()
         capture("snippets")

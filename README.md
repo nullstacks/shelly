@@ -4,11 +4,11 @@
 
 Shelly is an Android SSH client for managing servers from a phone or tablet. Keep multiple shells and files open, inspect Linux servers, and run reviewed commands across selected hosts.
 
-Build 47 includes the [native Compose redesign](docs/redesign/README.md).
+Shelly includes the [native Compose redesign](docs/redesign/README.md).
 
-**[What changed in 0.22.0](CHANGELOG.md)** · Android 8.0+
+**[What changed in 0.23.0](CHANGELOG.md)** · Android 8.0+
 
-[Download Shelly 0.22.0 · Build 47](https://github.com/nullstacks/shelly/releases/download/v0.22.0-build.47/Shelly-0.22.0-47-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
+[Download Shelly 0.23.0](https://github.com/nullstacks/shelly/releases/download/v0.23.0/Shelly-0.23.0-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
 
 ## Appearance
 
@@ -41,6 +41,16 @@ Turn on **Settings → Local Linux** to run a real Alpine Linux shell on the dev
 | 4 × 4 shortcut tray | Independent files tabs | Upload progress |
 | --- | --- | --- |
 | <img src="docs/workspace/terminal-more-keys.png" width="240" alt="Compact vertically scrolling shortcut grid"> | <img src="docs/workspace/parallel-files-tabs.png" width="240" alt="Independent report and log folders in the files workspace"> | <img src="docs/workspace/terminal-uploading.png" width="240" alt="Progress and cancel for a selected file"> |
+
+## Recent activity and tmux
+
+Open **Recent activity** from Home or **Library → Recent connections**. Each saved host appears once under the date of its last connection. Search by host, address, group, or tag, or filter by **Connected** and **Pinned**. Tap a host to open its shell or use the folder button to browse files. The row menu opens command history for that host, changes its pin, or removes its last connection time. Clearing recents keeps saved hosts, credentials, command history, and open sessions.
+
+In **Sessions**, expand **tmux** on a remote host. Each row shows the window count and whether a client is attached. Tap the row to attach, or choose **New session** and enter a name. To leave processes running, press Ctrl+B, then D. To stop a session, open its row menu and confirm **Terminate**.
+
+| Recent activity | tmux sessions |
+| --- | --- |
+| <img src="docs/workspace/recent-light.png" width="280" alt="Hosts grouped by last connection date"> | <img src="docs/workspace/tmux-dark.png" width="280" alt="Attached and detached tmux sessions with window counts"> |
 
 ## Sessions and Files
 
@@ -169,7 +179,7 @@ Stable releases use `com.shelly.app`. The preview uses `com.shelly.app.debug` an
 - **Lock the keyboard** with the padlock in the shortcut bar. Tapping the terminal then scrolls and selects without opening the on-screen keyboard.
 - **Use terminal shortcuts** for Tab, Ctrl, and the arrow keys. Open **More keys** for Esc, Alt, Home, End, Page Up, and Page Down. **Terminal actions** lets you change the text size, hide the shortcut row, and review multiline clipboard text before pasting.
 - **Browse and transfer files** over SSH File Transfer Protocol (SFTP). Search the current folder, sort by name or size, hide dotfiles, and pull down to refresh. Tap a file to preview text, code, logs, or images without downloading it, and tap **Edit** to change a text file and save it straight back to the server. Open a file's menu to download, rename, copy its path, or delete it. Transfers show their progress and can be canceled.
-- **Review your command history** in **Library → Command history**: every command you run, grouped by day, with search and a host filter. Copy a command, save it as a snippet, or run it again from **Terminal actions → Run from history**. Shelly reads each command from the terminal screen when you press Enter, so completions and recalled commands are recorded as the shell ran them, and input the shell hides, such as passwords, is never saved. Start a command with a space to keep it out of history, or turn recording off in **Settings → Command history**.
+- **Review your command history** in **Library → Command history**. Search by command or host and filter by host or source. Clearing history removes only matching entries after confirmation. Tap the copy icon to copy a command, save it as a snippet, or run it again from **Terminal actions → Run from history**. Shelly reads each command from the terminal screen when you press Enter, so completions and recalled commands are recorded as the shell ran them, and input the shell hides, such as passwords, is never saved. Start a command with a space to keep it out of history, or turn recording off in **Settings → Command history**.
 - **Pin and duplicate hosts.** Pinned hosts appear at the top of **Home**. Duplicate a host to reuse its settings for a similar server.
 - **Manage keys and commands** in the Library. Generate an Ed25519 key, import a private key, or install a public key on a server's `authorized_keys`, then switch the host to sign in with it. Review trusted fingerprints or save a command. Use **Terminal actions → Run a snippet** to find saved commands from the shell.
 - **Customize the terminal** with 18 color schemes, adjustable text size, and four bundled fonts that work offline. Open **Settings → Terminal appearance**.
