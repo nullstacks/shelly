@@ -27,6 +27,8 @@ import com.shelly.app.data.OsType
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.ui.connections.ConnectionsScreen
 import com.shelly.app.ui.navigation.AppNav
+import com.shelly.app.ui.navigation.ShellyWelcome
+import com.shelly.app.ui.navigation.ShellyWelcomeState
 import com.shelly.app.ui.navigation.Tab
 import androidx.compose.ui.unit.dp
 import com.shelly.app.ui.terminal.TerminalChrome
@@ -69,6 +71,46 @@ class WorkspaceTest {
             val settings by ServiceLocator.repo.settings.collectAsState()
             ShellyTheme(settings.accent, settings.appearance, settings.reduceTransparency) { AppNav(onSessionPreview) {} }
         }
+    }
+
+    @Test fun welcomeOpensHomeOnce() {
+        ServiceLocator.initialize(compose.activity)
+        val welcome = ShellyWelcomeState(compose.activity)
+        var appearance by mutableStateOf("Light")
+        compose.setContent {
+            ShellyTheme(appearance = appearance) {
+                if (welcome.visible) ShellyWelcome(welcome::finish) else AppNav {}
+            }
+        }
+        compose.onNodeWithText("Welcome to Shelly").assertIsDisplayed()
+        capture("welcome-light")
+        compose.runOnIdle { appearance = "Dark" }
+        capture("welcome-dark")
+        compose.onNodeWithText("Get started").performClick()
+        compose.onNodeWithText("Welcome to Shelly").assertDoesNotExist()
+        compose.onNodeWithText("Add your first host").assertIsDisplayed()
+        assertFalse(ShellyWelcomeState(compose.activity).visible)
+    }
+
+    @Test fun welcomeSkipsExistingWorkspaces() {
+        LocalShellStore(compose.activity).saveHosts(listOf(Host("host1", "Database", "db.test")))
+        assertFalse(ShellyWelcomeState(compose.activity).visible)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun welcomeFitsLargeText() {
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, 2f)
+            ) {
+                ShellyTheme { ShellyWelcome {} }
+            }
+        }
+        compose.onNodeWithText("Get started").assertIsDisplayed()
+        compose.onNodeWithText("Check server health").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Get started").assertIsDisplayed()
+        capture("welcome-large")
     }
 
     @Test fun mascotVariantsFitTheirSlots() {

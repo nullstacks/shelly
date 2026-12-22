@@ -1,3 +1,8 @@
+# Shelly 0.24.0 · Meet Shelly
+
+- Meet Shelly, a hermit crab with a purple spiral shell. Fourteen illustrations now appear in empty screens and status messages.
+- A one-time welcome page introduces SSH, SFTP and server monitoring. Tap **Get started** to open Home. If you already have saved workspace data, Shelly skips the introduction.
+
 # Shelly 0.23.1 · Home
 
 - Align the Recent activity button with the Recent hosts heading on Home.

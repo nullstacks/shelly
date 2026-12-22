@@ -43,6 +43,8 @@ import com.shelly.app.di.ServiceLocator
 import com.shelly.app.ui.components.BrandMark
 import com.shelly.app.ui.components.HostTrustDialog
 import com.shelly.app.ui.navigation.AppNav
+import com.shelly.app.ui.navigation.ShellyWelcome
+import com.shelly.app.ui.navigation.ShellyWelcomeState
 import com.shelly.app.data.AppSettings
 import com.shelly.app.ui.theme.BackgroundArt
 import com.shelly.app.ui.theme.ActionPadding
@@ -101,8 +103,11 @@ class MainActivity : FragmentActivity() {
 
     private fun loadWorkspace() {
         lifecycleScope.launch {
-            try {
-                withContext(Dispatchers.IO) { ServiceLocator.initialize(applicationContext) }
+            val welcome = try {
+                withContext(Dispatchers.IO) {
+                    ServiceLocator.initialize(applicationContext)
+                    ShellyWelcomeState(applicationContext)
+                }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -125,11 +130,11 @@ class MainActivity : FragmentActivity() {
                 }
                 return@launch
             }
-            showContent()
+            showContent(welcome)
         }
     }
 
-    private fun showContent() {
+    private fun showContent(welcome: ShellyWelcomeState) {
         // Combine Android's accessibility preference with the app's transition speed.
         val setting = Settings.Global.ANIMATOR_DURATION_SCALE
         fun systemScale() = Settings.Global.getFloat(contentResolver, setting, 1f).coerceAtLeast(0f)
@@ -162,7 +167,11 @@ class MainActivity : FragmentActivity() {
                     bars.isAppearanceLightNavigationBars = light
                 }
                 if (!settings.biometric || unlocked) {
-                    AppNav(onSessionPreview = ::protectSessionPreview, enableBiometric = ::enableBiometric)
+                    if (welcome.visible) {
+                        ShellyWelcome(onStart = welcome::finish)
+                    } else {
+                        AppNav(onSessionPreview = ::protectSessionPreview, enableBiometric = ::enableBiometric)
+                    }
                     HostTrustDialog(ServiceLocator.hostTrust)
                     com.shelly.app.data.ChallengeDialog()
                 } else {
