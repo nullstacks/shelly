@@ -1,9 +1,11 @@
-# Unreleased
+# Shelly 0.25.1 · Easier prompts and file selection
 
 - Close, delete and run prompts are now a solid panel on the bottom edge, with large filled buttons in thumb reach.
 - Long-press a file to select it, then tap others to download, copy, move, delete or change permissions together. Copies and moves never replace existing files, and an error names what finished.
 - File tools is now a short menu: create, upload a folder, select files, and jump to favorites or recent folders.
 - Sheets stay below the status bar and camera, and no longer show the screen through them.
+- Transfer cards line up and show size, speed and time left at a glance. Errors stay in view.
+- Fix File tools sometimes not opening after scrolling.
 - Fix overlapping terminal text when Android uses a large font size.
 
 # Shelly 0.25.0 · Dim theme, custom backgrounds and smoother navigation
