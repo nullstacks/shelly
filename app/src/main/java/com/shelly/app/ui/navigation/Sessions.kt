@@ -17,6 +17,12 @@ import com.shelly.app.data.*
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.terminal.*
 import com.shelly.app.ui.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -103,34 +109,23 @@ internal fun Actions(body: @Composable RowScope.() -> Unit) {
 
 @Composable
 internal fun SaveSessions(tabs: List<TerminalTab>, hosts: List<Host>) {
-    var started by remember { mutableStateOf(false) }
-    LaunchedEffect(tabs, tabs.map { it.title }, hosts) {
-        if (tabs.isNotEmpty()) started = true
-        if (started)
-            runCatching {
-                storage.note(
-                    "sessions",
-                    JSONArray()
-                        .apply {
-                            tabs.forEach { t ->
-                                hosts
-                                    .find { it.id == t.hostId }
-                                    ?.let { h ->
-                                        put(
-                                            JSONObject()
-                                                .put("id", h.id)
-                                                .put("endpoint", h.endpoint)
-                                                .put("title", t.title)
-                                                .put("mux", t.mux.orEmpty())
-                                        )
-                                    }
-                            }
-                        }
-                        .toString(),
-                )
-            }
+    val currentTabs by rememberUpdatedState(tabs)
+    val currentHosts by rememberUpdatedState(hosts)
+    LaunchedEffect(Unit) {
+        // Encrypting and committing can take several frames. One collector keeps the writes in order.
+        snapshotFlow { if (currentTabs.isEmpty()) null else sessionList(currentTabs, currentHosts) }
+            .dropWhile { it == null }.map { it ?: "[]" }.distinctUntilChanged().conflate()
+            .collect { list -> withContext(Dispatchers.IO) { runCatching { storage.note("sessions", list) } } }
     }
 }
+
+private fun sessionList(tabs: List<TerminalTab>, hosts: List<Host>): String = JSONArray().apply {
+    for (tab in tabs) {
+        val host = hosts.find { it.id == tab.hostId } ?: continue
+        put(JSONObject().put("id", host.id).put("endpoint", host.endpoint)
+            .put("title", tab.title).put("mux", tab.mux.orEmpty()))
+    }
+}.toString()
 
 @Composable
 internal fun Sessions(

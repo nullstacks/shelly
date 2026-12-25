@@ -53,7 +53,7 @@ internal fun BackgroundArt(
     val zoom = if (style.patterned) size.scale else 1f
     var dimensions by remember { mutableStateOf(IntSize.Zero) }
     val key = ArtKey(style, colors, zoom, swatch, dimensions)
-    val artwork by produceState<Artwork?>(null, key) {
+    val artwork by produceState<ImageBitmap?>(null, key) {
         value = artworkCache.get(key)
         // Measurement can change before this effect starts. Validate the exact size used
         // by the worker so a first-frame zero radius never reaches a radial gradient.
@@ -66,14 +66,17 @@ internal fun BackgroundArt(
                     AppBackground.DottedGrid -> dots(area, colors, zoom, swatch)
                     AppBackground.TopographicLines -> contours(area, colors, zoom, swatch)
                     else -> circuit(area, colors, zoom, swatch)
-                }.also { artworkCache.put(key, it) }
+                }.render(area, if (style.patterned) 1f else GradientScale).also { artworkCache.put(key, it) }
             }
         }
     }
     val art = Modifier.fillMaxSize().onSizeChanged { dimensions = it }.background(palette.Ink)
         .drawWithCache {
             val render = artwork
-            onDrawBehind { render?.invoke(this) }
+            val area = IntSize(this.size.width.roundToInt(), this.size.height.roundToInt())
+            onDrawBehind {
+                if (render != null) drawImage(render, dstSize = area, filterQuality = FilterQuality.Low)
+            }
         }
     // Keep headings and system icons readable over the brightest part of each gradient.
     val limit = when {
@@ -90,7 +93,31 @@ internal fun BackgroundArt(
 
 private typealias Artwork = DrawScope.() -> Unit
 private data class ArtKey(val style: AppBackground, val colors: ArtColors, val zoom: Float, val swatch: Boolean, val dimensions: IntSize)
-private val artworkCache = android.util.LruCache<ArtKey, Artwork>(10)
+
+// Gradients have no fine detail, so a quarter-size bitmap looks the same and takes a sixteenth of the memory.
+private const val GradientScale = .25f
+
+/** Paints once into a bitmap, so page transitions copy pixels instead of tracing thousands of lines per frame. */
+private fun Artwork.render(area: Size, scale: Float): ImageBitmap {
+    val width = (area.width * scale).roundToInt().coerceAtLeast(1)
+    val height = (area.height * scale).roundToInt().coerceAtLeast(1)
+    val image = ImageBitmap(width, height)
+    val paint = this
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+        androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, Canvas(image), area,
+    ) { scale(width / area.width, height / area.height, Offset.Zero) { paint() } }
+    image.prepareToDraw()
+    return image
+}
+
+/** Limited by memory. A full-screen pattern on a large phone takes about 18 MB. */
+internal const val ArtworkCacheBytes = 48 * 1024 * 1024
+private val artworkCache = object : android.util.LruCache<ArtKey, ImageBitmap>(ArtworkCacheBytes) {
+    override fun sizeOf(key: ArtKey, value: ImageBitmap) = value.width * value.height * 4
+}
+
+/** The visible art stays on screen. Only copies kept for reuse are released. */
+internal fun trimArtwork() = artworkCache.evictAll()
 
 /** The most a full-strength gradient may cover the page color, so text stays readable. */
 internal fun gradientLimit(dark: Boolean) = if (dark) .56f else .65f

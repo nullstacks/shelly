@@ -38,6 +38,7 @@ internal suspend fun ConnectionChain.execute(command: String, seconds: Int = 30)
             runInterruptible(Dispatchers.IO) { ch.connect(10000) }
             val out = ByteArrayOutputStream()
             val buf = ByteArray(8192)
+            var wait = 4L
             while (true) {
                 ensureActive()
                 val done = ch.isClosed
@@ -48,10 +49,13 @@ internal suspend fun ConnectionChain.execute(command: String, seconds: Int = 30)
                         if (n <= 0) break
                         check(out.size() + n <= 1048576) { "Output exceeded 1 MiB" }
                         out.write(buf, 0, n)
+                        wait = 4L
                     }
                 }
                 if (done) break
-                delay(50)
+                // Quick commands return promptly. Long, quiet ones settle at the slower rate.
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(50L)
             }
             ResultText(out.toString("UTF-8").trimEnd(), ch.exitStatus)
         } finally {

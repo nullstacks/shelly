@@ -1,5 +1,7 @@
 package com.shelly.app.ui.navigation
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.shelly.app.ui.design.*
 
 import android.Manifest
@@ -15,6 +17,8 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -66,6 +70,10 @@ import com.shelly.app.ui.components.LocalWorkspace
 import com.shelly.app.ui.settings.FeaturesScreen
 import com.shelly.app.ui.settings.BackgroundScreen
 import com.shelly.app.ui.theme.BackgroundArt
+import androidx.compose.runtime.DisposableEffect
+import com.shelly.app.data.AppSettings
+import com.shelly.app.data.Host
+import com.shelly.app.ui.terminal.TerminalTab
 import com.shelly.app.data.AppBackground
 import com.shelly.app.data.BackgroundColor
 import com.shelly.app.data.PatternSize
@@ -147,7 +155,10 @@ fun AppNav(
         }
     })
     val files: FileSessions = viewModel(factory = vmFactory { FileSessions(repo, ServiceLocator.hostTrust::confirm) })
-    val filePreview by files.active.preview.collectAsStateWithLifecycle()
+    // Only opening or closing a preview affects navigation. Its contents belong to the Files screen.
+    val activeFiles = files.active
+    val previewing by remember(activeFiles) { activeFiles.preview.map { it != null }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(activeFiles.preview.value != null)
     val assistant: AssistantViewModel = viewModel(factory = vmFactory { AssistantViewModel(ServiceLocator.aiStore) })
     val tabs by terminal.tabs.collectAsStateWithLifecycle()
     LaunchedEffect(tabs) { assistant.retainSessions(tabs) }
@@ -170,7 +181,7 @@ fun AppNav(
     LaunchedEffect(workspace.sessionPreviews, tabs) {
         if (!workspace.sessionPreviews) tabs.forEach { it.clearPreview() }
     }
-    val currentTab = if (route == FilesRoute && filePreview != null) null else
+    val currentTab = if (route == FilesRoute && previewing) null else
         tabFor(route)?.let { if (workspace.visible(it)) it else Tab.Connections }
     val wide = LocalConfiguration.current.screenWidthDp >= WideBreakpointDp
     LaunchedEffect(shellHosts) {
@@ -178,26 +189,7 @@ fun AppNav(
         val available = shellHosts.map { it.id }.toSet()
         terminal.tabs.value.filter { it.hostId !in available }.forEach { terminal.close(it.id) }
     }
-    val sessionLabels = remember(tabs, shellHosts) {
-        val byId = shellHosts.associateBy { it.id }
-        tabs.mapNotNull { byId[it.hostId]?.label }
-    }
-    val tunnelNames=Tunnels.jobs.keys.toList()
-    LaunchedEffect(sessionLabels, settings.backgroundSessions, Transfers.running,tunnelNames) {
-        SessionKeeper.update(appContext, (if (settings.backgroundSessions) sessionLabels else emptyList())+tunnelNames.map{"Tunnel · $it"}+if(Transfers.running) listOf("File transfer") else emptyList())
-    }
-    // Ask once per launch, when the first session opens, so the background notification can be shown.
-    var askedForNotifications by rememberSaveable { mutableStateOf(false) }
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(tabs.isNotEmpty(), settings.backgroundSessions,tunnelNames,Transfers.running) {
-        if (((tabs.isNotEmpty() && settings.backgroundSessions)||tunnelNames.isNotEmpty()||Transfers.running) && !askedForNotifications &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            askedForNotifications = true
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
+    SessionNotices(tabs, shellHosts, settings)
     // Leaving from the start screen would finish the activity and drop every shell. Keep them running instead.
     BackHandler(enabled = route == Tab.Connections.route && tabs.isNotEmpty() && settings.backgroundSessions) {
         (context as? Activity)?.moveTaskToBack(true)
@@ -229,7 +221,7 @@ fun AppNav(
         if (hostId != null){
             files.select(hostId)
             val cwd=tabs.find{it.id==terminal.active.value&&it.hostId==hostId}?.cwd.orEmpty()
-            if(route==TerminalRoute && cwd.isNotEmpty() && files.active.preview.value==null &&
+            if(nav.currentDestination?.route==TerminalRoute && cwd.isNotEmpty() && files.active.preview.value==null &&
                 runCatching {com.shelly.app.data.storage.note("follow.$hostId")=="yes"}.getOrDefault(false))files.active.open(cwd)
         }
         if (nav.currentDestination?.route == TerminalRoute && nav.previousBackStackEntry?.destination?.route == FilesRoute) {
@@ -280,21 +272,6 @@ fun AppNav(
         )
     }
 
-    val fileTabs = files.open.entries.mapNotNull { (id, browser) ->
-        key(id) {
-            val state by browser.state.collectAsStateWithLifecycle()
-            val host = shellHosts.firstOrNull { it.id == state.hostId }
-            host?.let {
-                val folder = state.path.trimEnd('/').substringAfterLast('/').ifBlank {
-                    if (state.path == "/") "/" else "Files"
-                }
-                WorkspaceDockItem(id, it.label + " · " + folder, WorkspaceTabType.Files,
-                    connected = state.path.isNotEmpty(), connecting = state.operation != null,
-                    subtitle = state.path, compactTitle = folder)
-            }
-        }
-    }
-
     var sharePrompt by remember{mutableStateOf(false)}
     LaunchedEffect(Transfers.shared){sharePrompt=Transfers.shared!=null}
     if(sharePrompt) ShellyAlert(presentation = Presentation.Action, onDismissRequest={Transfers.shared=null;sharePrompt=false},title={Text("Upload shared file?")},
@@ -323,9 +300,9 @@ fun AppNav(
     }
     LaunchedEffect(route, blocked) { if (blocked) select(Tab.Connections) }
 
-    val draftIntensity = remember(route) { mutableStateOf<Int?>(null) }
+    val draftIntensity = remember { mutableStateOf<Int?>(null) }
     // Avoid drawing complex paths underneath opaque readers and the terminal WebView.
-    val solid = route == TerminalRoute || (route == FilesRoute && filePreview != null)
+    val solid = route == TerminalRoute || (route == FilesRoute && previewing)
     DockScaffold(
         currentTab, tabs.size, wide, ::select, workspace,
         background = if (solid) AppBackground.Default else settings.background,
@@ -333,13 +310,20 @@ fun AppNav(
         backgroundColor = settings.backgroundColor, patternSize = settings.patternSize,
     ) {
         val motion = settings.appMotion
-        val slide = remember { ShellyMotion.push(340) }
-        fun enter(from: String?, to: String?, fallback: Int) =
-            if (motion.scale == 0f) EnterTransition.None
-            else slideInHorizontally(slide) { it * direction(from, to, fallback) }
-        fun exit(from: String?, to: String?, fallback: Int) =
-            if (motion.scale == 0f) ExitTransition.None
-            else slideOutHorizontally(slide) { -it * direction(from, to, fallback) }
+        // Tabs are peers, so they fade. Detail pages keep their direction. Pages are transparent over the
+        // shared background, so the page underneath clears quickly instead of showing through.
+        fun enter(from: String?, to: String?, side: Int): EnterTransition = when {
+            motion.scale == 0f -> EnterTransition.None
+            isTab(from) && isTab(to) -> fadeIn(ShellyMotion.tabIn)
+            side > 0 -> slideInHorizontally(ShellyMotion.page) { it }
+            else -> slideInHorizontally(ShellyMotion.page) { -it / 4 } + fadeIn(ShellyMotion.reveal)
+        }
+        fun exit(from: String?, to: String?, side: Int): ExitTransition = when {
+            motion.scale == 0f -> ExitTransition.None
+            isTab(from) && isTab(to) -> fadeOut(ShellyMotion.tabOut)
+            side > 0 -> slideOutHorizontally(ShellyMotion.page) { -it / 4 } + fadeOut(ShellyMotion.clear)
+            else -> slideOutHorizontally(ShellyMotion.page) { it }
+        }
         NavHost(
             nav, startDestination = Tab.Connections.route, modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds(),
             enterTransition = { enter(initialState.destination.route, targetState.destination.route, 1) },
@@ -367,7 +351,7 @@ fun AppNav(
                 }
             }) }
             composable(Tab.Sessions.route) {
-                Sessions(terminal,shellHosts,tabs,fileTabs,{id,folder,name->
+                Sessions(terminal,shellHosts,tabs,rememberFileTabs(files, shellHosts),{id,folder,name->
                     openFiles(id)
                     files.active.open(folder)
                     files.active.openPreview(com.shelly.app.ui.sftp.SftpLocation(id,folder),com.shelly.app.data.RemoteFile(name,false))
@@ -430,7 +414,7 @@ fun AppNav(
                 TerminalChrome(settings.workspace.connectionBarPosition,
                     Modifier.fillMaxSize().statusBarsPadding().imePadding().padding(bottom = if (bottom) inset else 0.dp),
                     connectionBar = {
-                        FilesConnectionBar(shellTabs + fileTabs, files.current?.let { "Files:$it" },
+                        FilesConnectionBar(shellTabs + rememberFileTabs(files, shellHosts), files.current?.let { "Files:$it" },
                             { nav.popBackStack() }, canAdd = hosts.isNotEmpty(),
                             onSelect = { item ->
                                 if (item.type == WorkspaceTabType.Terminal) openHost(item.id) else files.activate(item.id)
@@ -469,11 +453,13 @@ fun AppNav(
                 ) { nav.popBackStack() }
             }
             composable("background") {
+                DisposableEffect(Unit) { onDispose { draftIntensity.value = null } }
                 BackgroundScreen(repo, draftIntensity) { nav.popBackStack() }
             }
             composable("shortcut_editor") { com.shelly.app.ui.terminal.ShortcutEditor { nav.popBackStack() } }
             composable("features") { FeaturesScreen({nav.navigate("shortcut_editor")}) { nav.popBackStack() } }
             composable("backup"){
+                val tunnelNames = Tunnels.jobs.keys.toList()
                 // Name what blocks a restore; a bare disabled button gives no way forward.
                 val blockers = buildList {
                     if (tabs.isNotEmpty()) add(if (tabs.size == 1) "1 terminal session" else "${tabs.size} terminal sessions")
@@ -494,7 +480,7 @@ fun AppNav(
             composable("terminal_appearance") { TerminalAppearanceScreen(repo) { nav.popBackStack() } }
             composable(TerminalRoute) {
                 TerminalScreen(terminal, assistant, { nav.navigate("ai_settings") },
-                    files = fileTabs, resumeFiles = ::showFileTab, newFiles = ::openNewFiles,
+                    files = rememberFileTabs(files, shellHosts), resumeFiles = ::showFileTab, newFiles = ::openNewFiles,
                     onBack = { nav.popBackStack() })
             }
             composable(HostEditRoute, listOf(
@@ -562,12 +548,53 @@ internal fun DockScaffold(
     }
 }
 
-// Keep transparent pages edge to edge over the shared wallpaper.
-private fun direction(from: String?, to: String?, fallback: Int): Int {
-    val start = Tab.entries.indexOfFirst { it.route == from }
-    val end = Tab.entries.indexOfFirst { it.route == to }
-    return if (start >= 0 && end >= 0 && start != end) end.compareTo(start) else fallback
+/** Reads per-tab status here so its changes redraw one screen, not the whole navigation host. */
+@Composable
+private fun rememberFileTabs(files: FileSessions, shellHosts: List<Host>): List<WorkspaceDockItem> {
+    return files.open.entries.mapNotNull { (id, browser) ->
+        key(id) {
+            val state by browser.state.collectAsStateWithLifecycle()
+            val host = shellHosts.firstOrNull { it.id == state.hostId }
+            host?.let {
+                val folder = state.path.trimEnd('/').substringAfterLast('/').ifBlank {
+                    if (state.path == "/") "/" else "Files"
+                }
+                WorkspaceDockItem(id, it.label + " · " + folder, WorkspaceTabType.Files,
+                    connected = state.path.isNotEmpty(), connecting = state.operation != null,
+                    subtitle = state.path, compactTitle = folder)
+            }
+        }
+    }
 }
+
+/** Keeps the background service and its permission request in step with open work. Draws nothing. */
+@Composable
+private fun SessionNotices(tabs: List<TerminalTab>, shellHosts: List<Host>, settings: AppSettings) {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val sessionLabels = remember(tabs, shellHosts) {
+        val byId = shellHosts.associateBy { it.id }
+        tabs.mapNotNull { byId[it.hostId]?.label }
+    }
+    val tunnelNames=Tunnels.jobs.keys.toList()
+    LaunchedEffect(sessionLabels, settings.backgroundSessions, Transfers.running,tunnelNames) {
+        SessionKeeper.update(appContext, (if (settings.backgroundSessions) sessionLabels else emptyList())+tunnelNames.map{"Tunnel · $it"}+if(Transfers.running) listOf("File transfer") else emptyList())
+    }
+    // Ask once per launch, when the first session opens, so the background notification can be shown.
+    var askedForNotifications by rememberSaveable { mutableStateOf(false) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(tabs.isNotEmpty(), settings.backgroundSessions,tunnelNames,Transfers.running) {
+        if (((tabs.isNotEmpty() && settings.backgroundSessions)||tunnelNames.isNotEmpty()||Transfers.running) && !askedForNotifications &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askedForNotifications = true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}
+
+private fun isTab(route: String?) = Tab.entries.any { it.route == route }
 
 /** An inset dock on phones and a scrollable rail in short landscape windows. */
 @Composable

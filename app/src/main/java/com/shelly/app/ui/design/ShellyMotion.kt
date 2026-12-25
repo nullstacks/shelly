@@ -5,7 +5,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 
 internal object ShellyMotion {
-    fun push(durationMs: Int) = tween<IntOffset>(durationMs, easing = CubicBezierEasing(.3f, .08f, .25f, 1f))
+    val page = tween<IntOffset>(300, easing = CubicBezierEasing(.2f, .1f, .1f, 1f))
+    val clear = tween<Float>(110, easing = LinearEasing)
+    val reveal = tween<Float>(200, delayMillis = 60, easing = LinearOutSlowInEasing)
+    val tabIn = tween<Float>(160, easing = LinearOutSlowInEasing)
+    val tabOut = tween<Float>(90, easing = LinearEasing)
     val alert = tween<Float>(200, easing = LinearOutSlowInEasing)
     val press = spring<Float>(.76f, 620f)
     val thumb = spring<Dp>(.8f, 600f)
