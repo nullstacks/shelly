@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +67,12 @@ internal fun ShellActions(
                 ShellIcon(if (expanded) ShellIcons.ExpandLess else ShellIcons.ExpandMore, null, Modifier.size(18.dp))
             }
         }
+    }
+    // Keep an open panel alive while it is scrolled away, so returning does not reconnect.
+    val pinnable = LocalPinnableContainer.current
+    DisposableEffect(expanded, pinnable) {
+        val pin = if (expanded) pinnable?.pin() else null
+        onDispose { pin?.release() }
     }
     if (expanded) key(host.endpoint) { TmuxPanel(host, execute, open) }
 }

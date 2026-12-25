@@ -145,6 +145,7 @@ fun AppNav(
     enableBiometric: ((Boolean, String?) -> Unit) -> Unit,
 ) {
     val nav = rememberNavController()
+    androidx.activity.compose.ReportDrawn()
     val repo = ServiceLocator.repo
     val banner = LocalBanner.current
     val context = LocalContext.current

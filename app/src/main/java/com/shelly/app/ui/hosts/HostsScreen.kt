@@ -137,7 +137,7 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
                     }
                     items(hosts, key = { it.id }, contentType = { "host" }) { host ->
                         HostCard(
-                            host, { onConnect(host.id) }, { onEdit(host.id) }, onDelete = { deleteHost = host },
+                            host, Modifier.animateItem(), { onConnect(host.id) }, { onEdit(host.id) }, onDelete = { deleteHost = host },
                             onHistory = { onHistory(host.id) }, onFiles = { onFiles(host.id) },
                             onFavorite = {
                                 runCatching { vm.setFavorite(host.id, !host.favorite) }
@@ -183,6 +183,7 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
 @Composable
 private fun HostCard(
     host: Host,
+    modifier: Modifier,
     onConnect: () -> Unit,
     onEdit: () -> Unit,
     onFiles: () -> Unit,
@@ -193,7 +194,7 @@ private fun HostCard(
 ) {
     var menu by remember { mutableStateOf(false) }
     SurfaceCard(
-        Modifier.padding(horizontal = PageGutter, vertical = 4.dp).clip(CardShape)
+        modifier.padding(horizontal = PageGutter, vertical = 4.dp).clip(CardShape)
             .clickable(onClickLabel = "Connect to ${host.label}", onClick = onConnect),
     ) {
         Row(

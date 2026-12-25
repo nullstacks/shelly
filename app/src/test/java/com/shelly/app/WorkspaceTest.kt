@@ -450,6 +450,22 @@ class WorkspaceTest {
         assertEquals(base.copy(appearance = "Light"), store.settings())
     }
 
+    @Test fun openSessionsAreSavedInOrder() {
+        val saved = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val host = Host("dev", "Dev box", "dev.example.org")
+        var tabs by mutableStateOf(emptyList<TerminalTab>())
+        compose.setContent { com.shelly.app.ui.navigation.SaveSessions(tabs, listOf(host)) { Thread.sleep(20); saved += it } }
+        compose.waitForIdle()
+        assertTrue("Opening the app must not erase the previous workspace", saved.isEmpty())
+        val tab = TerminalTab("one", host.id, "work", "First")
+        compose.runOnIdle { tabs = listOf(tab) }
+        compose.waitUntil(5_000) { saved.lastOrNull()?.contains("\"mux\":\"work\"") == true }
+        compose.runOnIdle { for (length in 1..20) tab.title = "x".repeat(length) }
+        compose.waitUntil(5_000) { saved.last().contains("x".repeat(20)) }
+        compose.runOnIdle { tabs = emptyList() }
+        compose.waitUntil(5_000) { saved.last() == "[]" }
+    }
+
     @Test fun backgroundColorAndPatternSize() {
         val store = LocalShellStore(compose.activity)
         store.prefs.edit().putString("settings", """{"appearance":"Dim","accent":"Sky","background":"dots"}""").commit()

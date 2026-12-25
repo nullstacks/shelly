@@ -4,6 +4,9 @@ import com.shelly.app.ui.design.*
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -62,6 +65,22 @@ internal fun Page(
     }
 }
 
+/** [Page] for screens whose length depends on saved data. Only visible rows are composed. */
+@Composable
+internal fun LazyPage(title: String, content: LazyListScope.() -> Unit) {
+    val inset = LocalDockInset.current
+    ConstrainedContent(Modifier.statusBarsPadding().imePadding()) {
+        LazyColumn(
+            Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = PageGutter),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "title") { WorkspaceTitle(title, mark = true, horizontalPadding = 0.dp) }
+            content()
+            item(key = "end") { Spacer(Modifier.navigationBarsPadding().height(inset + 16.dp)) }
+        }
+    }
+}
+
 @Composable
 internal fun Panel(
     title: String,
@@ -108,14 +127,17 @@ internal fun Actions(body: @Composable RowScope.() -> Unit) {
 }
 
 @Composable
-internal fun SaveSessions(tabs: List<TerminalTab>, hosts: List<Host>) {
+internal fun SaveSessions(
+    tabs: List<TerminalTab>, hosts: List<Host>,
+    save: (String) -> Unit = { storage.note("sessions", it) },
+) {
     val currentTabs by rememberUpdatedState(tabs)
     val currentHosts by rememberUpdatedState(hosts)
     LaunchedEffect(Unit) {
         // Encrypting and committing can take several frames. One collector keeps the writes in order.
         snapshotFlow { if (currentTabs.isEmpty()) null else sessionList(currentTabs, currentHosts) }
             .dropWhile { it == null }.map { it ?: "[]" }.distinctUntilChanged().conflate()
-            .collect { list -> withContext(Dispatchers.IO) { runCatching { storage.note("sessions", list) } } }
+            .collect { list -> withContext(Dispatchers.IO) { runCatching { save(list) } } }
     }
 }
 
@@ -159,9 +181,24 @@ internal fun Sessions(
             runCatching { JSONArray(storage.note("sessions")) }.getOrDefault(JSONArray())
         )
     }
-    Page("Sessions") {
-        com.shelly.app.ui.sftp.QueueView()
-        if (tabs.isEmpty() && saved.length() > 0)
+    // Drafts change only when a file is edited, not when a session's status ticks, so read them once.
+    val drafts = remember {
+        runCatching { storage.extras().filter { it.startsWith("draft.") } }.getOrDefault(emptyList())
+            .mapNotNull { key -> runCatching { JSONObject(storage.note(key)) }.getOrNull() }
+    }
+    var filter by remember { mutableStateOf("") }
+    val visible = remember(hosts, filter) {
+        val term = if (hosts.size > 4) filter.trim() else ""
+        hosts.filter { it.matchesHost(term) }
+    }
+    val openShells = remember(tabs, hosts) {
+        val byId = hosts.associateBy { it.id }
+        tabs.mapNotNull { tab -> byId[tab.hostId]?.let { tab to it } }
+    }
+    LazyPage("Sessions") {
+        if (com.shelly.app.ui.sftp.Transfers.items.isNotEmpty())
+            item(key = "transfers") { com.shelly.app.ui.sftp.QueueView() }
+        if (tabs.isEmpty() && saved.length() > 0) item(key = "restore") {
             Panel(
                 "Previous workspace",
                 "Open fresh SSH shells or reattach tmux. Startup commands will be skipped.",
@@ -197,7 +234,8 @@ internal fun Sessions(
                     }
                 }
             }
-        if (hosts.none { !it.local })
+        }
+        if (hosts.none { !it.local }) item(key = "welcome") {
             WorkspaceStart(
                 Pose.Sessions,
                 "Your first shell",
@@ -205,11 +243,13 @@ internal fun Sessions(
                 "Add a host",
                 newHost,
             )
-        if (tabs.isNotEmpty())
+        }
+        if (tabs.isNotEmpty()) item(key = "shells") {
             SectionLabel("Open shells · ${tabs.size}", topPadding = 0.dp, bottomPadding = 0.dp)
-        for (t in tabs) {
-            val h = hosts.find { it.id == t.hostId } ?: continue
-            key(t) {
+        }
+        items(openShells, key = { (tab) -> "shell-" + tab.id }, contentType = { "shell" }) { (t, h) ->
+            // A reconnected shell keeps its row but starts with fresh state.
+            Box(Modifier.animateItem()) { key(t) {
                 val state by t.status.collectAsState()
                 var rename by remember(t) { mutableStateOf(false) }
                 Panel(
@@ -284,35 +324,28 @@ internal fun Sessions(
                         }
                     }
                 }
-            }
-        }
-        // Drafts change only when a file is edited, not when a session's status ticks, so read them once.
-        val drafts = remember {
-            runCatching { storage.extras().filter { it.startsWith("draft.") } }.getOrDefault(emptyList())
-                .mapNotNull { key -> runCatching { JSONObject(storage.note(key)) }.getOrNull() }
+            } }
         }
         for (d in drafts) {
             val h =
                 hosts.find {
                     it.id == d.optString("host") && it.endpoint == d.optString("endpoint")
                 } ?: continue
-            ShellyTextButton({ recover(h.id, d.optString("folder"), d.optString("file")) }) {
+            item { ShellyTextButton({ recover(h.id, d.optString("folder"), d.optString("file")) }) {
                 Text("Recover · " + h.label + " / " + d.optString("file"))
-            }
+            } }
         }
-        for (file in files) {
+        items(files, key = { "file-" + it.id }, contentType = { "file" }) { file ->
             WorkspaceRow("Files · " + file.title, file.subtitle.ifEmpty { "Opening folder" }, ShellIcons.FolderOpen,
                 tint = ShellColors.Amber) { showFileTab(file.id) }
         }
-        var filter by remember { mutableStateOf("") }
-        if (hosts.isNotEmpty())
+        if (hosts.isNotEmpty()) item(key = "start") {
             SectionLabel("Start a shell", topPadding = 6.dp, bottomPadding = 0.dp)
-        if (hosts.size > 4) ShellySearchBar(filter, { filter = it }, "Find a host", Modifier.fillMaxWidth(), compact = true)
-        val visible = remember(hosts, filter) {
-            val term = if (hosts.size > 4) filter.trim() else ""
-            hosts.filter { it.matchesHost(term) }
         }
-        for (h in visible) key(h.id) {
+        if (hosts.size > 4) item(key = "search") {
+            ShellySearchBar(filter, { filter = it }, "Find a host", Modifier.fillMaxWidth(), compact = true)
+        }
+        items(visible, key = { "host-" + it.id }, contentType = { "host" }) { h ->
             Panel(h.label, h.endpoint, system = h.displayOs) {
                 ShellActions(
                     host = h,
@@ -325,7 +358,7 @@ internal fun Sessions(
                 )
             }
         }
-        ShellySection(title = "Terminal preferences") {
+        item(key = "preferences") { ShellySection(title = "Terminal preferences") {
             SwitchRow(
                 "Auto reconnect", "Reopen dropped shells when the network returns", retry,
                 { on ->
@@ -340,7 +373,7 @@ internal fun Sessions(
                 tint = ShellColors.Sky, onClick = customizeKeys)
             if (message.isNotBlank()) Text(message, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
                 color = ShellColors.Danger)
-        }
+        } }
     }
     close?.let { t ->
         ShellyConfirmation("Disconnect shell?", "Unsaved shell work may stop.", { close = null },

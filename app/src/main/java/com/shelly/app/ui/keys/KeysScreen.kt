@@ -139,7 +139,7 @@ fun KeysScreen(onBack: () -> Unit) {
             items(shownKeys, key = SshKey::id, contentType = { "key" }) { key ->
                 WorkspaceRow(
                     key.name, "${key.type} · ${key.bits} bit", ShellIcons.VpnKey,
-                    Modifier.padding(horizontal = PageGutter), tint = ShellColors.Lilac,
+                    Modifier.animateItem().padding(horizontal = PageGutter), tint = ShellColors.Lilac,
                 ) { selectedId = key.id }
             }
         }

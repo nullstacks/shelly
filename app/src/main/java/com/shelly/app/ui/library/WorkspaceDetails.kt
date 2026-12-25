@@ -102,7 +102,7 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                     WorkspaceEmpty(ShellIcons.SearchOff, "No matching snippets", "Try a different name or command.")
                 }
                 items(shown, key = Snippet::id) { snippet ->
-                    SurfaceCard {
+                    SurfaceCard(Modifier.animateItem()) {
                         Row(
                             Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),

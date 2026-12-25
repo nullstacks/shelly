@@ -88,7 +88,7 @@ internal fun RecentActivityScreen(
                         groups.forEach { (day, entries) ->
                             item { SectionLabel(day, topPadding = 4.dp, bottomPadding = 0.dp) }
                             items(entries, key = Host::id) { host ->
-                                RecentConnection(host, { onConnect(host.id) }, { onFiles(host.id) },
+                                RecentConnection(host, Modifier.animateItem(), { onConnect(host.id) }, { onFiles(host.id) },
                                     { onHistory(host.id) }, { update { repo.setFavorite(host.id, !host.favorite) } },
                                     { clearing = listOf(host) })
                             }
@@ -115,12 +115,12 @@ internal fun RecentActivityScreen(
 
 @Composable
 private fun RecentConnection(
-    host: Host, connect: () -> Unit, files: () -> Unit, history: () -> Unit, pin: () -> Unit, remove: () -> Unit,
+    host: Host, modifier: Modifier, connect: () -> Unit, files: () -> Unit, history: () -> Unit, pin: () -> Unit, remove: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val time = if (host.lastConnectedAt > 0) Instant.ofEpochMilli(host.lastConnectedAt)
         .atZone(ZoneId.systemDefault()).format(timeFormat) else host.lastConnected.orEmpty()
-    SurfaceCard {
+    SurfaceCard(modifier) {
         Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Reconnect", onClick = connect)
             .padding(start = 14.dp, end = 2.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {

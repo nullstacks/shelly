@@ -62,6 +62,7 @@ class MainActivity : FragmentActivity() {
     private var authenticationResult: ((Boolean, String?) -> Unit)? = null
     private lateinit var biometricPrompt: BiometricPrompt
     private var sessionPreviewProtected = false
+    private var contentReady = false
 
     private fun applyCapturePolicy(biometric: Boolean, preview: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!preview)
@@ -93,7 +94,20 @@ class MainActivity : FragmentActivity() {
         })
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        holdLaunchScreen()
         loadWorkspace()
+    }
+
+    /** Skip drawing until there is content, so the launch screen leads straight to it without a blank frame. */
+    private fun holdLaunchScreen() {
+        val content = findViewById<android.view.View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!contentReady) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
     }
 
     override fun onTrimMemory(level: Int) {
@@ -117,6 +131,7 @@ class MainActivity : FragmentActivity() {
                 throw cancelled
             } catch (_: Exception) {
                 // Preserve encrypted profiles if Android Keystore is temporarily unavailable.
+                contentReady = true
                 setContent {
                     ShellyTheme {
                         Surface(Modifier.fillMaxSize(), color=ShellColors.Ink) {
@@ -158,6 +173,7 @@ class MainActivity : FragmentActivity() {
             override val scaleFactor: Float get() = system.value * speed.value
         }
         val parent = window.decorView.createLifecycleAwareWindowRecomposer(motion, lifecycle)
+        contentReady = true
         setContent(parent = parent) {
             val settings by ServiceLocator.repo.settings.collectAsStateWithLifecycle()
             SideEffect {
