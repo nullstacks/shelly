@@ -25,7 +25,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.shelly.app.ui.components.ShellIcons
+import com.shelly.app.ui.components.*
 import androidx.compose.ui.platform.LocalContext
 import com.shelly.app.data.*
 import com.shelly.app.di.ServiceLocator
@@ -33,6 +33,19 @@ import com.shelly.app.ui.navigation.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import org.json.JSONArray
 
 internal enum class TransferKind { Upload, Download, Operation }
@@ -191,11 +204,11 @@ internal fun TransferCard(t: Transfer) {
         }
     }
 }
-private val trust = ServiceLocator.hostTrust::confirm
+internal val trust = ServiceLocator.hostTrust::confirm
 
-private fun root(uri: Uri) = Docs.buildDocumentUriUsingTree(uri, Docs.getTreeDocumentId(uri))
+internal fun root(uri: Uri) = Docs.buildDocumentUriUsingTree(uri, Docs.getTreeDocumentId(uri))
 
-private suspend fun Transfer.sendTree(
+internal suspend fun Transfer.sendTree(
     r: ContentResolver,
     uri: Uri,
     loc: SftpLocation,
@@ -227,7 +240,7 @@ private suspend fun Transfer.sendTree(
     }
 }
 
-private suspend fun Transfer.fetchTree(
+internal suspend fun Transfer.fetchTree(
     r: ContentResolver,
     uri: Uri,
     loc: SftpLocation,
@@ -272,46 +285,9 @@ private suspend fun Transfer.fetchTree(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/** Resumable documents and running transfers, shown above the listing. */
 @Composable
-internal fun FileTools(
-    vm: SftpViewModel,
-    loc: SftpLocation,
-    files: List<RemoteFile>,
-    open: Boolean,
-    setOpen: (Boolean) -> Unit,
-    newFolder: () -> Unit,
-) {
-    val resolver = LocalContext.current.contentResolver
-    val picked = remember(loc) { mutableStateListOf<RemoteFile>() }
-    val favorite = "favorites." + loc.hostId
-    var paths by
-        remember(loc) {
-            mutableStateOf(
-                runCatching { JSONArray(storage.note(favorite)) }.getOrDefault(JSONArray())
-            )
-        }
-    var dest by remember(loc) { mutableStateOf("") }
-    var action by remember(loc) { mutableStateOf("") }
-    val upload =
-        rememberLauncherForActivityResult(OpenDocumentTree()) { uri ->
-            if (uri != null)
-                Transfers.add("Upload to ${loc.folder}", TransferKind.Upload) {
-                    withContext(Dispatchers.IO) { this@add.sendTree(resolver, root(uri), loc) }
-                    vm.refresh()
-                }
-        }
-    val download =
-        rememberLauncherForActivityResult(OpenDocumentTree()) { uri ->
-            val copy = picked.toList()
-            if (uri != null)
-                Transfers.add(copy.singleOrNull()?.name ?: "${copy.size} items", TransferKind.Download) {
-                    withContext(Dispatchers.IO) {
-                        this@add.fetchTree(resolver, root(uri), loc, copy)
-                    }
-                }
-        }
-    // File tools and Shell here live in the Files toolbar; only resumable documents stay here.
+internal fun FileActivity(vm: SftpViewModel) {
     if (vm.documents.isNotEmpty()) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Actions {
             for ((path, f) in vm.documents) ShellySecondaryButton({ vm.resume(path) }) {
@@ -320,177 +296,158 @@ internal fun FileTools(
         }
     }
     QueueView(Modifier.padding(horizontal = PageGutter, vertical = 4.dp))
-    if (open) {
-        ShellySheet({ setOpen(false) }) {
-            SheetHeader("File tools", "Done") { setOpen(false) }
-            LazyColumn(
-                Modifier.fillMaxWidth().weight(1f, fill = false).imePadding(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-            ) {
-                item {
-                    Text(loc.folder)
-                    var follow by
-                        remember(loc.hostId) {
-                            mutableStateOf(
-                                runCatching { storage.note("follow." + loc.hostId) == "yes" }
-                                    .getOrDefault(false)
-                            )
-                        }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ShellSwitch(
-                            follow,
-                            {
-                                val enabled = it
-                                runCatching {
-                                        storage.note(
-                                            "follow." + loc.hostId,
-                                            if (enabled) "yes" else "",
-                                        )
-                                    }
-                                    .onSuccess { follow = enabled }
-                                    .onFailure { vm.showError("Could not save folder preference.") }
-                            },
-                        )
-                        Text("Follow shell folder (OSC 7)")
-                    }
-                    ShellyTextButton({
-                        val l = (0 until paths.length()).map { paths.getString(it) }
-                        val next =
-                            JSONArray(if (loc.folder in l) l - loc.folder else l + loc.folder)
-                        runCatching { storage.note(favorite, next.toString()) }
-                            .onSuccess { paths = next }
-                            .onFailure { vm.showError("Could not save favorites.") }
-                    }) {
-                        Text(if ((0 until paths.length()).any { paths.optString(it) == loc.folder }) "Remove favorite" else "Add favorite")
-                    }
-                    for (i in 0 until paths.length()) ShellyTextButton({
-                        vm.open(paths.getString(i))
-                        setOpen(false)
-                    }) {
-                        ShellIcon(ShellIcons.compact(ShellIcons.Star), "Favorite", Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(paths.getString(i))
-                    }
-                    for (path in vm.recent) ShellyTextButton({
-                        vm.open(path)
-                        setOpen(false)
-                    }) {
-                        Text("Recent · $path")
-                    }
-                    ShellyField(
-                        dest,
-                        { dest = it },
-                        Modifier.fillMaxWidth(),
-                        label = { Text("Name, absolute folder or mode") },
-                    )
-                    FlowRow(Modifier.fillMaxWidth()) {
-                        ShellyTextButton({
-                            setOpen(false)
-                            newFolder()
-                        }) {
-                            Text("New folder")
-                        }
-                        ShellyTextButton({ action = "Create" }, enabled = isRemoteEntryName(dest)) {
-                            Text("New file")
-                        }
-                        ShellyTextButton({
-                            upload.launch(null)
-                            setOpen(false)
-                        }) {
-                            Text("Upload folder")
-                        }
-                    }
-                    FlowRow(Modifier.fillMaxWidth()) {
-                        for (a in listOf("Copy", "Move", "Permissions")) ShellyTextButton(
-                            { action = a },
-                            enabled =
-                                picked.isNotEmpty() &&
-                                    if (a == "Permissions") dest.matches(Regex("[0-7]{3}"))
-                                    else dest.startsWith("/"),
-                        ) {
-                            Text(a)
-                        }
-                        ShellyTextButton(
-                            {
-                                download.launch(null)
-                                setOpen(false)
-                            },
-                            enabled = picked.isNotEmpty(),
-                        ) {
-                            Text("Download")
-                        }
-                    }
-                    HorizontalDivider()
+}
+
+internal fun favoriteFolders(hostId: String): List<String> = runCatching {
+    JSONArray(storage.note("favorites.$hostId")).let { saved -> List(saved.length()) { saved.getString(it) } }
+}.getOrDefault(emptyList())
+
+/** Folder-level tools. Actions on files start from a selection in the listing. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FileTools(
+    vm: SftpViewModel, loc: SftpLocation, canSelect: Boolean, close: () -> Unit,
+    newFolder: () -> Unit, newFile: () -> Unit, uploadFolder: () -> Unit, select: () -> Unit,
+) {
+    var favorites by remember(loc.hostId) { mutableStateOf(favoriteFolders(loc.hostId)) }
+    var follow by remember(loc.hostId) {
+        mutableStateOf(runCatching { storage.note("follow." + loc.hostId) == "yes" }.getOrDefault(false))
+    }
+    fun toggleFavorite(path: String) {
+        val next = if (path in favorites) favorites - path else favorites + path
+        runCatching { storage.note("favorites." + loc.hostId, JSONArray(next).toString()) }
+            .onSuccess { favorites = next }
+            .onFailure { close(); vm.showError("Could not save favorites.") }
+    }
+    fun go(path: String) { close(); vm.open(path) }
+    val starred = loc.folder in favorites
+    val recent = vm.recent.filter { it != loc.folder && it !in favorites }
+
+    ShellySheet(close, containerColor = ShellColors.Ink) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(loc.folder.trimEnd('/').substringAfterLast('/').ifEmpty { "/" },
+                    Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(loc.folder, color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
+                    maxLines = 1, overflow = TextOverflow.StartEllipsis)
+            }
+            ShellyIconButton({ toggleFavorite(loc.folder) }) {
+                ShellIcon(ShellIcons.Star, if (starred) "Remove from favorites" else "Add to favorites",
+                    tint = if (starred) ShellColors.Amber else ShellColors.TextLo)
+            }
+            ShellyTextButton(close) { Text("Done", fontWeight = FontWeight.SemiBold) }
+        }
+        Column(
+            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+                .padding(start = PageGutter, end = PageGutter, top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ShellySection {
+                GroupRow("New folder", null, ShellIcons.CreateNewFolder, tint = ShellColors.Sky) { close(); newFolder() }
+                GroupDivider()
+                GroupRow("New file", null, ShellIcons.Description, tint = ShellColors.Lilac) { close(); newFile() }
+                GroupDivider()
+                GroupRow("Upload folder", "Send a folder from this phone", ShellIcons.FileUpload,
+                    tint = ShellColors.Online) { close(); uploadFolder() }
+                if (canSelect) {
+                    GroupDivider()
+                    GroupRow("Select files", "Download, copy, move or delete several", ShellIcons.SelectAll) { close(); select() }
                 }
-                items(files, key = { it.name }) { file ->
-                    val checked = file in picked
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .toggleable(checked, role = Role.Checkbox) {
-                            if (it) picked.add(file) else picked.remove(file)
-                        }.padding(horizontal = 8.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        ShellyCheck(checked, null)
-                        FileIcon(file, 28.dp)
-                        Text(file.name, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (favorites.isNotEmpty() || recent.isNotEmpty()) ShellySection(title = "Go to") {
+                (favorites.map { it to true } + recent.map { it to false }).forEachIndexed { index, (path, favorite) ->
+                    if (index > 0) GroupDivider()
+                    ShellyListRow(path.trimEnd('/').substringAfterLast('/').ifEmpty { "/" }, path,
+                        Modifier.clickable(onClickLabel = "Open folder") { go(path) },
+                        padding = PaddingValues(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), lineLimit = 1,
+                        leading = {
+                            IconTile(if (favorite) ShellIcons.Folder else ShellIcons.History,
+                                if (favorite) ShellColors.Amber else ShellColors.Offline, 32.dp)
+                        }) {
+                        if (favorite) ShellyIconButton({ toggleFavorite(path) }) {
+                            ShellIcon(ShellIcons.Star, "Remove $path from favorites", Modifier.size(20.dp), tint = ShellColors.Amber)
+                        }
                     }
                 }
+            }
+            ShellySection(title = "Terminal") {
+                SwitchRow("Follow terminal folder",
+                    "Open Files in the terminal’s current folder. Your shell must report its folder (OSC 7).",
+                    follow, { enabled ->
+                        runCatching { storage.note("follow." + loc.hostId, if (enabled) "yes" else "") }
+                            .onSuccess { follow = enabled }
+                            .onFailure { close(); vm.showError("Could not save folder preference.") }
+                    }, icon = ShellIcons.Terminal)
             }
         }
     }
-    if (action != "") {
-        val op = action
-        ShellyConfirmation("$op?", picked.joinToString { it.name } + " → " + dest, { action = "" }) {
-            val batch = picked.toList()
-            val target = dest
-            setOpen(false)
-            Transfers.add(op + " · " + target) {
-                if (op == "Create")
-                    device
-                        .upload(
-                            loc.hostId,
-                            loc.folder,
-                            loc.child(target),
-                            { byteArrayOf().inputStream() },
-                            trust,
-                        )
-                        .getOrThrow()
-                else
-                    for (f in batch) {
-                        val src = loc.child(f.name)
-                        val to = loc.copy(folder = target).child(f.name)
-                        when {
-                            op == "Move" ->
-                                device.rename(loc.hostId, loc.folder, src, to, trust).getOrThrow()
-                            // The local Alpine rootfs is edited directly; it has no SSH server to run these on.
-                            loc.hostId == com.shelly.app.data.LocalLinux.HostId ->
-                                kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
-                                    val files = com.shelly.app.data.LocalLinux.files()
-                                    if (op == "Permissions") files.chmod(src, target.toInt(8)) else files.copy(src, to)
-                                }
-                            op == "Permissions" ->
-                                device.sftp(loc.hostId, trust) {
-                                    chmod(
-                                        target.toInt(8),
-                                        src.replace("\\", "\\\\")
-                                            .replace("*", "\\*")
-                                            .replace("?", "\\?"),
-                                    )
-                                }
-                            else -> {
-                                val res =
-                                    device.execute(
-                                        loc.hostId,
-                                        "test ! -e ${quote(to)} && cp -Rn -- ${quote(src)} ${quote(to)}",
-                                    )
-                                check(res.exit == 0) {
-                                    res.output.ifBlank { "Copy failed or destination exists" }
-                                }
-                            }
-                        }
-                    }
-                vm.refresh()
+}
+
+/** Asks for whatever [action] still needs, then hands back the folder or mode to use. */
+@Composable
+internal fun BatchPrompt(
+    action: BatchAction, loc: SftpLocation, files: List<RemoteFile>, recent: List<String>,
+    dismiss: () -> Unit, accept: (String) -> Unit,
+) {
+    val count = countLabel(files.size, "item")
+    var field by rememberSaveable(action, stateSaver = TextFieldValue.Saver) {
+        val start = if (action == BatchAction.Permissions) "" else loc.folder.trimEnd('/') + "/"
+        mutableStateOf(TextFieldValue(start, TextRange(start.length)))
+    }
+    val target = field.text
+    val focus = remember { FocusRequester() }
+    val cancel: @Composable () -> Unit = { ShellyTextButton(dismiss) { Text("Cancel") } }
+    when (action) {
+        BatchAction.Delete -> ShellyAlert(presentation = Presentation.Destructive, onDismissRequest = dismiss,
+            title = { Text("Delete $count?") },
+            text = {
+                Text("${summarize(files.map { it.name })}\n\nThis is permanent." +
+                    if (files.any { it.isDir }) " Folders are deleted with everything inside them." else "")
+            },
+            confirmButton = { ShellyTextButton({ accept("") }) { Text("Delete") } }, dismissButton = cancel)
+        BatchAction.Permissions -> {
+            val meaning = describeMode(target)
+            ShellyAlert(presentation = Presentation.Form, onDismissRequest = dismiss,
+                title = { Text("Permissions for $count") },
+                text = {
+                    LaunchedEffect(Unit) { focus.requestFocus() }
+                    ShellyField(field, { if (it.text.length <= 3 && it.text.all { digit -> digit in '0'..'7' }) field = it },
+                        Modifier.fillMaxWidth().focusRequester(focus),
+                        label = { Text("Mode, such as 644") }, singleLine = true, isError = false, shape = ControlShape,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = Mono),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        supportingText = { Text(meaning ?: "Three digits: owner, group, everyone else.") })
+                },
+                confirmButton = { ShellyTextButton({ accept(target) }, enabled = meaning != null) { Text("Apply") } },
+                dismissButton = cancel)
+        }
+        BatchAction.Copy, BatchAction.Move -> {
+            val problem = destinationProblem(target, loc, files)
+            val untouched = cleanFolder(target) == cleanFolder(loc.folder)
+            val shortcuts = remember(loc.hostId) {
+                (favoriteFolders(loc.hostId) + recent).distinct().filter { it != loc.folder }.take(6)
             }
+            ShellyAlert(presentation = Presentation.Form, onDismissRequest = dismiss,
+                title = { Text("${action.label} $count") },
+                text = {
+                    Column {
+                        LaunchedEffect(Unit) { focus.requestFocus() }
+                        ShellyField(field, { field = it }, Modifier.fillMaxWidth().focusRequester(focus),
+                            label = { Text("To folder") }, singleLine = true, shape = ControlShape,
+                            isError = !problem.isNullOrEmpty() && !untouched,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = Mono),
+                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
+                            supportingText = { Text(problem?.ifEmpty { null } ?: "Existing files are never replaced.") })
+                        for (path in shortcuts) ShellyListRow(path, null,
+                            Modifier.clip(ControlShape).clickable(onClickLabel = "Use this folder") { field = TextFieldValue(path, TextRange(path.length)) },
+                            padding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), monospaceTitle = true, lineLimit = 1,
+                            leading = { ShellIcon(ShellIcons.Folder, null, Modifier.size(20.dp), tint = ShellColors.Amber) })
+                    }
+                },
+                confirmButton = { ShellyTextButton({ accept(target) }, enabled = problem == null) { Text(action.label) } },
+                dismissButton = cancel)
         }
     }
 }

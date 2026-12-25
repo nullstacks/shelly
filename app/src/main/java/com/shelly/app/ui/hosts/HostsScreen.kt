@@ -170,7 +170,7 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
             confirmButton = { ShellyTextButton({
                 deleteHost = null
                 runCatching { vm.delete(host.id) }.onFailure { error = it.message ?: "Could not delete the host." }
-            }) { Text("Delete", color = ShellColors.Danger) } },
+            }) { Text("Delete") } },
             dismissButton = { ShellyTextButton({ deleteHost = null }) { Text("Cancel") } },
         )
     }

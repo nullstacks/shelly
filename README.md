@@ -31,6 +31,7 @@ Turn on **Settings → Local Linux** to run a real Alpine Linux shell on the dev
 
 ## Terminal and files workspace
 
+- **Long-press a file** to start selecting. Download, copy, move, delete or change permissions for the whole selection. **File tools** creates files and folders, uploads a folder and opens favorite or recent folders.
 - **+ → New terminal / New files tab** from either workspace. Pick a host, then switch between SSH shells and file locations in the same connection strip. Two files tabs can browse different folders on the same host. Switching leaves their current folders, previews and drafts in memory.
 - **Settings → Terminal appearance → Connection bar position** is where you choose **Top** or **Bottom**. The connection strip and collapsed key rail have matching heights. The redundant Files button and Browse files option are gone from the terminal; use **+ → New files tab**.
 - **…** opens a compact four-column tray. Scroll vertically to reach the other keys. Your edited shortcut order and the terminal arrow keys are unchanged. Very short layouts use a scrollable menu to keep output visible.

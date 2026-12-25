@@ -187,7 +187,7 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                         runCatching { repo.deleteSnippet(snippet.id) }
                             .onFailure { if (it !is CancellationException) snackbars.showSnackbar(it.message ?: "Could not delete this snippet.") }
                     }
-                }) { Text("Delete", color = ShellColors.Danger) }
+                }) { Text("Delete") }
             },
             dismissButton = { ShellyTextButton({ deleting = null }) { Text("Cancel") } },
         )
@@ -238,7 +238,7 @@ fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
                         runCatching { repo.forgetHost(host.endpoint) }
                             .onFailure { if (it !is CancellationException) snackbars.showSnackbar(it.message ?: "Could not forget this fingerprint.") }
                     }
-                }) { Text("Forget", color = ShellColors.Danger) }
+                }) { Text("Forget") }
             },
             dismissButton = { ShellyTextButton({ forgetting = null }) { Text("Cancel") } },
         )

@@ -102,7 +102,7 @@ internal fun LocalLinuxScreen(onOpen: () -> Unit, closeSessions: () -> Unit, bac
                 confirmRemove = false
                 closeSessions()
                 LocalLinux.remove()
-            }) { Text("Remove", color = ShellColors.Danger) }
+            }) { Text("Remove") }
         },
         dismissButton = { ShellyTextButton({ confirmRemove = false }) { Text("Cancel") } },
     )

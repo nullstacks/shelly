@@ -2,6 +2,7 @@ package com.shelly.app.ui.design
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -20,12 +22,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.shelly.app.ui.components.GlassSurface
-import com.shelly.app.ui.components.LocalSolidControls
 import com.shelly.app.ui.theme.ShellColors
 
 internal enum class Presentation { Alert, Form, Action, Destructive, Disconnect }
@@ -56,7 +55,7 @@ private fun AlertWindow(bottom: Boolean, dismiss: () -> Unit, content: @Composab
     val host = LocalActionHost.current
     // Prompts launched inside an existing dialog must remain above that window.
     if (!bottom || host == null || host.view !== LocalView.current) {
-        Dialog(dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) { content() }
+        Dialog(dismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = !bottom)) { content() }
         return
     }
     val sheet: @Composable () -> Unit = {
@@ -78,12 +77,15 @@ private fun AlertWindow(bottom: Boolean, dismiss: () -> Unit, content: @Composab
     }
 }
 
-internal val LocalAlertTint = staticCompositionLocalOf<Color?> { null }
+internal enum class AlertRole { Primary, Danger, Neutral }
+
+/** Set around a prompt's buttons, so any Shelly button placed there takes the prompt's filled style. */
+internal val LocalAlertRole = staticCompositionLocalOf<AlertRole?> { null }
 
 @Composable
-private fun AlertAction(color: Color, modifier: Modifier = Modifier, block: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalAlertTint provides color, LocalContentColor provides color) {
-        Box(modifier.heightIn(min = 50.dp), contentAlignment = Alignment.Center) { block() }
+private fun AlertAction(role: AlertRole, modifier: Modifier = Modifier, block: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalAlertRole provides role) {
+        Box(modifier, contentAlignment = Alignment.Center) { block() }
     }
 }
 
@@ -98,7 +100,7 @@ internal fun ShellyConfirmation(
         dismissButton = { ShellyTextButton(close) { Text("Cancel") } })
 }
 
-/** Simple prompts use an alert. Commands and destructive actions keep Cancel separate. */
+/** Simple prompts and forms use a centered card. Commands and destructive actions use a panel on the bottom edge of phones. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun ShellyAlert(
@@ -115,71 +117,61 @@ internal fun ShellyAlert(
     val form = presentation == Presentation.Form
     val compact = LocalConfiguration.current.screenWidthDp < 600
     val bottom = actions && compact
+    val role = if (presentation == Presentation.Disconnect || presentation == Presentation.Destructive) AlertRole.Danger
+        else AlertRole.Primary
     // Keep gesture clearance even while system bars are transiently hidden.
-    val hostBottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
-    val clearance = if (bottom) maxOf(32.dp, hostBottom) else hostBottom
-    val tint = if (presentation == Presentation.Disconnect || presentation == Presentation.Destructive) ShellColors.Danger else ShellColors.Accent
-    val radius = RoundedCornerShape(28.dp)
+    val gestures = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
+    val shape = if (bottom) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RoundedCornerShape(28.dp)
     AlertWindow(bottom, onDismissRequest) {
         val entrance = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { entrance.animateTo(1f, ShellyMotion.alert) }
-        Box(Modifier.fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets(bottom = clearance)))
-            .imePadding().padding(14.dp),
-            contentAlignment = if (bottom) Alignment.BottomCenter else Alignment.Center) {
+        LaunchedEffect(Unit) { entrance.animateTo(1f, if (bottom) ShellyMotion.panel else ShellyMotion.alert) }
+        val area = if (bottom) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .imePadding().padding(top = 14.dp)
+            else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets(bottom = gestures))).imePadding().padding(14.dp)
+        Box(Modifier.fillMaxSize().then(area), contentAlignment = if (bottom) Alignment.BottomCenter else Alignment.Center) {
             Box(Modifier.matchParentSize().clickable(
                 interactionSource = remember { MutableInteractionSource() }, indication = null,
                 onClick = onDismissRequest,
             ))
-            Column(
-                Modifier.widthIn(max = if (form) 520.dp else if (actions) 440.dp else 322.dp)
+            Surface(
+                Modifier.then(if (bottom) Modifier else Modifier.widthIn(max = if (form) 520.dp else if (actions) 440.dp else 340.dp))
                     .fillMaxWidth().graphicsLayer {
                         val fraction = entrance.value
-                        alpha = fraction
-                        if (bottom) translationY = 10.dp.toPx() * (1f - fraction)
-                        else { scaleX = .91f + fraction * .09f; scaleY = scaleX }
-                    },
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                        if (bottom) translationY = size.height * (1f - fraction)
+                        else { alpha = fraction; scaleX = .94f + fraction * .06f; scaleY = scaleX }
+                    }
+                    // Taps on the panel itself must not reach the dismiss area behind it.
+                    .pointerInput(Unit) { detectTapGestures { } },
+                shape = shape, color = ShellColors.Surface, contentColor = ShellColors.TextHi,
+                border = BorderStroke(Dp.Hairline, ShellColors.Outline), shadowElevation = 7.dp,
             ) {
-                GlassSurface(modifier = Modifier.weight(1f, fill = false).fillMaxWidth(), shape = radius) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Column(
-                            Modifier.weight(1f, fill = false).fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            if (icon != null) CompositionLocalProvider(LocalContentColor provides tint) { icon() }
-                            if (title != null) Box(Modifier.semantics { heading() }) {
-                                ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)) { title() }
-                            }
-                            if (text != null) {
-                                val scrolling = if (ownsScroll) Modifier else Modifier.verticalScroll(rememberScrollState())
-                                Box(scrolling) {
-                                    ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(
-                                        textAlign = if (form) TextAlign.Start else TextAlign.Center)) { text() }
-                                }
-                            }
+                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp,
+                    bottom = if (bottom && WindowInsets.ime.getBottom(LocalDensity.current) == 0) maxOf(gestures, 20.dp) + 12.dp else 20.dp)) {
+                    Column(
+                        Modifier.weight(1f, fill = false).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (icon != null) CompositionLocalProvider(LocalContentColor provides
+                            if (role == AlertRole.Danger) ShellColors.Danger else ShellColors.Accent) { icon() }
+                        if (title != null) Box(Modifier.semantics { heading() }) {
+                            ProvideTextStyle(MaterialTheme.typography.titleLarge) { title() }
                         }
-                        HorizontalDivider(thickness = Dp.Hairline, color = ShellColors.Outline)
-                        if (actions || dismissButton == null) {
-                            AlertAction(tint, Modifier.fillMaxWidth(), confirmButton)
-                        } else if (form || LocalDensity.current.fontScale > 1.25f) {
-                            AlertAction(tint, Modifier.fillMaxWidth(), confirmButton)
-                            HorizontalDivider(thickness = Dp.Hairline, color = ShellColors.Outline)
-                            AlertAction(ShellColors.Accent, Modifier.fillMaxWidth(), dismissButton)
-                        } else {
-                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                                AlertAction(ShellColors.Accent, Modifier.weight(1f), dismissButton)
-                                VerticalDivider(thickness = Dp.Hairline, color = ShellColors.Outline)
-                                AlertAction(tint, Modifier.weight(1f), confirmButton)
+                        if (text != null) {
+                            val scrolling = if (ownsScroll) Modifier else Modifier.verticalScroll(rememberScrollState())
+                            CompositionLocalProvider(LocalContentColor provides if (form) ShellColors.TextHi else ShellColors.TextLo) {
+                                Box(scrolling) { ProvideTextStyle(MaterialTheme.typography.bodyLarge) { text() } }
                             }
                         }
                     }
-                }
-                if (actions && dismissButton != null) {
-                    GlassSurface(modifier = Modifier.fillMaxWidth(), shape = radius) {
-                        AlertAction(ShellColors.Accent, Modifier.fillMaxWidth(), dismissButton)
+                    Spacer(Modifier.height(20.dp))
+                    if (dismissButton == null) AlertAction(role, Modifier.fillMaxWidth(), confirmButton)
+                    else if (LocalDensity.current.fontScale > 1.25f) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AlertAction(role, Modifier.fillMaxWidth(), confirmButton)
+                        AlertAction(AlertRole.Neutral, Modifier.fillMaxWidth(), dismissButton)
+                    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        AlertAction(AlertRole.Neutral, Modifier.weight(1f), dismissButton)
+                        AlertAction(role, Modifier.weight(1f), confirmButton)
                     }
                 }
             }
@@ -198,12 +190,15 @@ internal fun ShellySheet(
     dragHandle: (@Composable () -> Unit)? = { SheetGrip() },
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Tall sheets stop below the status bar and camera instead of running underneath them.
+    val bars = WindowInsets.safeDrawing.asPaddingValues()
+    val window = with(LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
+    val limit = (window - bars.calculateTopPadding() - bars.calculateBottomPadding() - 40.dp).coerceAtLeast(160.dp)
     ModalBottomSheet(
         onDismissRequest, sheetState = sheetState, shape = shape, sheetMaxWidth = 580.dp,
-        containerColor = containerColor.copy(alpha = if (LocalSolidControls.current) 1f else .985f),
-        contentColor = contentColor, scrimColor = Color.Black.copy(.36f), tonalElevation = 0.dp,
-        dragHandle = dragHandle, content = content,
-    )
+        containerColor = containerColor, contentColor = contentColor,
+        scrimColor = Color.Black.copy(.5f), tonalElevation = 0.dp, dragHandle = dragHandle,
+    ) { Column(Modifier.heightIn(max = limit), content = content) }
 }
 
 @Composable

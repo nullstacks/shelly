@@ -291,7 +291,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                 else "The enable switch takes effect immediately. Other edits will be lost.") },
             confirmButton = {
                 ShellyTextButton({ if (clear) vm.clearAll() else onBack(); dismiss() }) {
-                    Text(if (clear) "Clear" else "Discard", color = ShellColors.Danger)
+                    Text(if (clear) "Clear" else "Discard")
                 }
             },
             dismissButton = { ShellyTextButton(dismiss) { Text("Cancel") } })

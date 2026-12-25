@@ -362,7 +362,7 @@ internal fun FilePreviewScreen(
                 title = { Text("Discard your changes?") },
                 text = { Text("Your edits to ${file.name} haven't been saved.") },
                 confirmButton = {
-                    ShellyTextButton({ confirmDiscard = false; position.draft = null }) { Text("Discard", color = ShellColors.Danger) }
+                    ShellyTextButton({ confirmDiscard = false; position.draft = null }) { Text("Discard") }
                 },
                 dismissButton = { ShellyTextButton({ confirmDiscard = false }) { Text("Keep editing") } },
             )
@@ -374,7 +374,7 @@ internal fun FilePreviewScreen(
                 title = { Text("File changed on the server") },
                 text = { Text("${file.name} was modified after you opened it. Saving now replaces those changes with yours.") },
                 confirmButton = {
-                    ShellyTextButton({ position.draft?.let { onSave(it.text, true) } }) { Text("Save anyway", color = ShellColors.Danger) }
+                    ShellyTextButton({ position.draft?.let { onSave(it.text, true) } }) { Text("Save anyway") }
                 },
                 dismissButton = { ShellyTextButton(onDismissProblem) { Text("Keep editing") } },
             )

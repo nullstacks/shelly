@@ -111,6 +111,8 @@ internal class TerminalBridge(
             // The hidden xterm input would otherwise show Android's paste-only menu.
             setOnLongClickListener { true }
             settings.javaScriptEnabled = true
+            // The terminal has its own text size. System scaling enlarges glyphs but not the cells they sit in.
+            settings.textZoom = 100
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.setSupportMultipleWindows(false)

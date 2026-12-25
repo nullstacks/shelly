@@ -259,7 +259,7 @@ private fun FileSessionCard(host: Host, browser: SftpViewModel, resume: () -> Un
     if (confirm) ShellyAlert(presentation = Presentation.Destructive, onDismissRequest = { confirm = false },
         title = { Text("Discard unsaved edits?") },
         text = { Text("Closing Files will discard your changes to " + preview?.file?.name + ".") },
-        confirmButton = { ShellyTextButton(close, enabled = !busy) { Text("Discard", color = ShellColors.Danger) } },
+        confirmButton = { ShellyTextButton(close, enabled = !busy) { Text("Discard") } },
         dismissButton = { ShellyTextButton({ confirm = false }) { Text("Keep open") } })
 }
 

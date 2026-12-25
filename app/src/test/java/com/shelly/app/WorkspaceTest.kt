@@ -470,6 +470,31 @@ class WorkspaceTest {
         await { it == "[]" }
     }
 
+    @Test fun batchStopsAtFailureAndRetriesOnlyTheRest() = runBlocking {
+        val left = mutableListOf("a", "b", "c")
+        val ran = mutableListOf<String>()
+        val failure = runCatching {
+            com.shelly.app.ui.sftp.runBatch(left) { if (it == "b") error("Denied."); ran += it }
+        }.exceptionOrNull()
+        assertEquals("Stopped at b. Denied. Finished: a.", failure?.message)
+        assertEquals(listOf("b", "c"), left)
+        com.shelly.app.ui.sftp.runBatch(left) { ran += it }
+        assertEquals(listOf("a", "b", "c"), ran)
+        assertTrue(left.isEmpty())
+    }
+
+    @Test fun fileDestinationsAndModesAreChecked() {
+        val here = com.shelly.app.ui.sftp.SftpLocation("dev", "/home/alex")
+        val files = listOf(RemoteFile("site", true), RemoteFile("notes.txt", false))
+        fun problem(path: String) = com.shelly.app.ui.sftp.destinationProblem(path, here, files)
+        assertEquals(null, problem("/srv"))
+        assertEquals(null, problem("/home/alex/site-old/"))
+        for (path in listOf("", "srv", "/home/alex/", "/home/alex/site", "/home/alex/site/deep")) assertTrue(path, problem(path) != null)
+        assertEquals("Owner: read, write\nGroup: read\nEveryone else: no access", com.shelly.app.ui.sftp.describeMode("640"))
+        for (mode in listOf("", "64", "888", "6444")) assertEquals(null, com.shelly.app.ui.sftp.describeMode(mode))
+        assertEquals("a, b, c and 2 more", com.shelly.app.ui.sftp.summarize(listOf("a", "b", "c", "d", "e")))
+    }
+
     @Test fun backgroundColorAndPatternSize() {
         val store = LocalShellStore(compose.activity)
         store.prefs.edit().putString("settings", """{"appearance":"Dim","accent":"Sky","background":"dots"}""").commit()
@@ -1335,7 +1360,7 @@ class WorkspaceTest {
         checkBottomActions("Disconnect")
         val cancel = compose.onNodeWithText("Cancel")
         assertTrue(cancel.fetchSemanticsNode().boundsInRoot.bottom <=
-            compose.activity.window.decorView.height - with(compose.density) { 70.dp.toPx() })
+            compose.activity.window.decorView.height - with(compose.density) { 54.dp.toPx() })
         cancel.performTouchInput { click() }
         compose.onNodeWithText("Cancel").assertDoesNotExist()
     }
@@ -2404,9 +2429,33 @@ class WorkspaceTest {
             compose.onNodeWithText("File tools").performClick()
             compose.onNodeWithText("Done").assertIsDisplayed()
             captureOverlay("file-tools", isDialog())
-            compose.onNode(hasText("sites") and hasAnyAncestor(isDialog())).performScrollTo().performClick()
-            compose.onNodeWithText("Done").assertIsDisplayed().performClick()
+            compose.onNode(hasText("New folder") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+            compose.onNodeWithText("Name, absolute folder or mode").assertDoesNotExist()
+            compose.onNodeWithText("Select files").performClick()
             compose.onNodeWithText("Done").assertDoesNotExist()
+            compose.onNodeWithText("Select files").assertIsDisplayed()
+            compose.onNodeWithText("Download").assertIsNotEnabled()
+            compose.onNodeWithText("Select all").performClick()
+            compose.onNodeWithText("selected", substring = true).assertIsDisplayed()
+            capture("files-selecting")
+            compose.onNodeWithText("Clear").performClick()
+            compose.onNodeWithText("logs").performClick()
+            compose.onNodeWithText("1 selected").assertIsDisplayed()
+            compose.onNodeWithText("Copy").performClick()
+            compose.onNodeWithText("Copy 1 item").assertIsDisplayed()
+            compose.onNode(hasText("Copy") and hasAnyAncestor(isDialog())).assertIsNotEnabled()
+            compose.onNodeWithText("Cancel").performClick()
+            compose.onNodeWithText("More").performClick()
+            compose.onNodeWithText("Delete").performClick()
+            compose.onNodeWithText("Delete 1 item?").assertIsDisplayed()
+            captureOverlay("files-delete", isDialog())
+            compose.onNodeWithText("Cancel").performClick()
+            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithText("1 selected").assertDoesNotExist()
+            compose.onNodeWithText("File tools").assertIsDisplayed()
+            compose.onNodeWithText("logs").performTouchInput { longClick() }
+            compose.onNodeWithText("1 selected").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Stop selecting").performClick()
             val tile = compose.onNodeWithText("logs")
             val menu = compose.onNodeWithContentDescription("More actions for logs")
             val bounds = tile.getUnclippedBoundsInRoot()
@@ -2782,11 +2831,12 @@ class WorkspaceTest {
         val confirm = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
         val cancel = compose.onNodeWithText("Cancel").fetchSemanticsNode().boundsInRoot
         assertTrue(confirm.height > 0 && cancel.height > 0)
-        assertTrue(confirm.bottom <= cancel.top)
-        assertTrue(cancel.top > dialog.bottom - dialog.height * .30f)
+        // Side by side with Cancel first, or stacked with the action first when text is large.
+        assertTrue(if (compose.density.fontScale > 1.25f) confirm.bottom <= cancel.top else cancel.right <= confirm.left)
+        assertTrue(confirm.top > dialog.bottom - dialog.height * .30f)
         val activityBottom = compose.activity.window.decorView.height.toFloat()
         assertTrue(dialog.bottom <= activityBottom)
-        assertTrue(cancel.bottom <= activityBottom - with(compose.density) { 46.dp.toPx() })
+        assertTrue(maxOf(confirm.bottom, cancel.bottom) <= activityBottom - with(compose.density) { 16.dp.toPx() })
     }
 
     private fun captureOverlay(name: String, matcher: SemanticsMatcher) {

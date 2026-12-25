@@ -246,7 +246,7 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                     scope.launch {
                         runCatching { repo.deleteCommands(ids) }.onFailure { failed(it, "Could not clear history.") }
                     }
-                }) { Text("Clear", color = ShellColors.Danger) }
+                }) { Text("Clear") }
             },
             dismissButton = { ShellyTextButton({ pendingDelete = null }) { Text("Cancel") } },
         )

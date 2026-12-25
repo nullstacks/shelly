@@ -23,13 +23,27 @@ import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
 
 @Composable
-private fun AlertButton(onClick: () -> Unit, enabled: Boolean, modifier: Modifier, content: @Composable RowScope.() -> Unit) {
-    val tint = LocalAlertTint.current ?: ShellColors.Accent
-    TextButton(onClick, modifier.fillMaxWidth().heightIn(min = 50.dp), enabled = enabled,
-        shape = RoundedCornerShape(0.dp), colors = ButtonDefaults.textButtonColors(contentColor = tint)) {
-        ProvideTextStyle(MaterialTheme.typography.titleMedium, content = { content() })
+private fun AlertButton(
+    role: AlertRole, onClick: () -> Unit, enabled: Boolean, modifier: Modifier, content: @Composable RowScope.() -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val (fill, label) = when (role) {
+        AlertRole.Primary -> ShellColors.Accent to MaterialTheme.colorScheme.onPrimary
+        AlertRole.Danger -> DangerFill to Color.White
+        AlertRole.Neutral -> ShellColors.Raised to ShellColors.TextHi
+    }
+    Button(onClick, modifier.fillMaxWidth().heightIn(min = 52.dp).pressFeedback(source), enabled = enabled,
+        shape = RoundedCornerShape(16.dp), interactionSource = source,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = label,
+            disabledContainerColor = ShellColors.Raised.copy(.6f), disabledContentColor = ShellColors.TextLo.copy(.6f))) {
+        ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(
+            fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center), content = { content() })
     }
 }
+
+/** White text stays readable on this red in every appearance. The brighter text red does not allow that. */
+private val DangerFill = Color(0xFFD70015)
 
 @Composable
 internal fun ShellyButton(
@@ -37,7 +51,7 @@ internal fun ShellyButton(
     shape: Shape = CircleShape, contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
     interactionSource: MutableInteractionSource? = null, content: @Composable RowScope.() -> Unit,
 ) {
-    if (LocalAlertTint.current != null) return AlertButton(onClick, enabled, modifier, content)
+    LocalAlertRole.current?.let { return AlertButton(it, onClick, enabled, modifier, content) }
     val source = interactionSource ?: remember { MutableInteractionSource() }
     Button(onClick, modifier.pressFeedback(source), enabled, shape = shape,
         colors = ButtonDefaults.buttonColors(containerColor = ShellColors.Accent),
@@ -50,7 +64,7 @@ internal fun ShellyTextButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 10.dp),
     colors: ButtonColors = ButtonDefaults.textButtonColors(), content: @Composable RowScope.() -> Unit,
 ) {
-    if (LocalAlertTint.current != null) return AlertButton(onClick, enabled, modifier, content)
+    LocalAlertRole.current?.let { return AlertButton(it, onClick, enabled, modifier, content) }
     val source = remember { MutableInteractionSource() }
     TextButton(onClick, modifier.pressFeedback(source), enabled, colors = colors,
         interactionSource = source, contentPadding = contentPadding, content = content)
@@ -62,7 +76,7 @@ internal fun ShellySecondaryButton(
     shape: Shape = CircleShape, contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
     border: BorderStroke? = null, content: @Composable RowScope.() -> Unit,
 ) {
-    if (LocalAlertTint.current != null) return AlertButton(onClick, enabled, modifier, content)
+    LocalAlertRole.current?.let { return AlertButton(it, onClick, enabled, modifier, content) }
     val source = remember { MutableInteractionSource() }
     FilledTonalButton(onClick, modifier.pressFeedback(source), enabled, shape = shape, border = border,
         colors = ButtonDefaults.filledTonalButtonColors(containerColor =

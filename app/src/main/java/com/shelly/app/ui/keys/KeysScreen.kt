@@ -319,7 +319,7 @@ fun KeysScreen(onBack: () -> Unit) {
                     runCatching { withContext(Dispatchers.IO) { repo.deleteKey(key.id) } }
                         .onFailure { if (it !is CancellationException) snackbar.showSnackbar(it.message ?: "Could not delete the key.") }
                 }
-            }) { Text("Delete", color = ShellColors.Danger) } },
+            }) { Text("Delete") } },
             dismissButton = { ShellyTextButton({ deleting = null }) { Text("Cancel") } },
         )
     }

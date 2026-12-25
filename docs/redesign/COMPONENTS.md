@@ -38,3 +38,9 @@ Automation uses the same host row and matching logic with checkboxes. Group sele
 Keep screen data immutable between emissions. Host sorting is cached separately from filtering. The lazy picker composes visible rows and resets its scroll position for a changed query. Use theme colors and typography, `ShellyMotion` for motion timings and `ShellySearchBar` for search. The design-system test flags direct platform controls and duplicate shared declarations in feature screens.
 
 Run the Compose tests with `SHELLY_SCREENSHOTS` set to a writable directory to capture the picker examples. Review both light and dark appearances, keyboard resizing and large fonts. Measure frame pacing on device before reporting a speed change.
+
+## Prompts and sheets
+
+Use `ShellyAlert` or `ShellyConfirmation` for prompts. `Action`, `Destructive` and `Disconnect` appear as a panel on the bottom edge of phones, and `Alert` and `Form` as a centered card. Put plain Shelly buttons in the button slots: `LocalAlertRole` gives them the filled style. Do not color their labels, because destructive buttons already have a red fill. Focus the first field of a form when it opens.
+
+`ShellySheet` is opaque and stops below the status bar. Give long content its own scrolling area.

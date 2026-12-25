@@ -29,7 +29,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -53,7 +56,9 @@ import com.shelly.app.data.RemoteFile
 import com.shelly.app.data.readableSize
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal enum class FileOrder(val title: String, val comparator: Comparator<RemoteFile>) {
     Name("Name (A–Z)", compareBy { it.name.lowercase() }),
@@ -92,6 +97,16 @@ internal fun SftpScreen(
     var downloadTarget by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var newFolder by rememberSaveable(s.hostId, s.path) { mutableStateOf<String?>(null) }
     var toolsOpen by remember(s.hostId, s.path) { mutableStateOf(false) }
+    var newFile by rememberSaveable(s.hostId, s.path) { mutableStateOf<String?>(null) }
+    var selecting by rememberSaveable(s.hostId, s.path) { mutableStateOf(false) }
+    // Names survive a refresh and the system folder picker. Entries that disappear simply stop matching.
+    var picked by rememberSaveable(s.hostId, s.path) { mutableStateOf(listOf<String>()) }
+    val chosen = remember(s.files, picked) { val names = picked.toSet(); s.files.filter { it.name in names } }
+    var batch by rememberSaveable(s.hostId, s.path) { mutableStateOf<BatchAction?>(null) }
+    val stopSelecting = { selecting = false; picked = emptyList() }
+    val toggle = { file: RemoteFile -> picked = if (file.name in picked) picked - file.name else picked + file.name }
+    // Host and folder, then any names to download.
+    var folderTarget by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var filter by vm::filter
     var searching by vm::searching
     var gridView by vm::gridView
@@ -148,6 +163,41 @@ internal fun SftpScreen(
             )
         }
     }
+    val uploadFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val target = folderTarget
+        folderTarget = null
+        if (uri != null && target != null) {
+            val to = SftpLocation(target[0], target[1])
+            Transfers.add("Upload to ${to.folder}", TransferKind.Upload) {
+                withContext(Dispatchers.IO) { this@add.sendTree(resolver, root(uri), to) }
+                vm.refresh()
+            }
+        }
+    }
+    val downloadFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val target = folderTarget
+        folderTarget = null
+        val from = target?.let { SftpLocation(it[0], it[1]) }
+        if (uri != null && from != null && from == vm.location) {
+            val names = target.drop(2).toSet()
+            val files = vm.state.value.files.filter { it.name in names }
+            if (files.isNotEmpty()) {
+                stopSelecting()
+                Transfers.add(files.singleOrNull()?.name ?: "${files.size} items", TransferKind.Download) {
+                    withContext(Dispatchers.IO) { this@add.fetchTree(resolver, root(uri), from, files) }
+                }
+            }
+        }
+    }
+    fun pickFolder(launcher: androidx.activity.result.ActivityResultLauncher<Uri?>, target: List<String>) {
+        folderTarget = target
+        try {
+            launcher.launch(null)
+        } catch (_: ActivityNotFoundException) {
+            folderTarget = null
+            vm.showError("Android could not open a folder picker.")
+        }
+    }
     val busy = s.operation != null
     val location = vm.location
     // Only a pull shows the refresh indicator; other folder loads use the inline progress card.
@@ -165,7 +215,13 @@ internal fun SftpScreen(
             else -> vm.up()
         }
     }
+    BackHandler(selecting) { stopSelecting() }
     val listState = vm.folderScroll
+    var transfers by remember { mutableIntStateOf(Transfers.items.size) }
+    LaunchedEffect(Transfers.items.size) {
+        if (Transfers.items.size > transfers) listState.scrollToItem(0)
+        transfers = Transfers.items.size
+    }
     val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
     val crumbState = rememberLazyListState()
     val crumbCount = s.path.split('/').count(String::isNotEmpty)
@@ -206,7 +262,10 @@ internal fun SftpScreen(
         title = "Files",
         compact = true,
         titleContent = {
-            if (searching) {
+            if (selecting) {
+                Text(if (chosen.isEmpty()) "Select files" else "${chosen.size} selected",
+                    Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, maxLines = 1)
+            } else if (searching) {
                 val searchFocus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { searchFocus.requestFocus() }
                 ShellySearchBar(filter, { filter = it }, "Search this folder", Modifier.focusRequester(searchFocus), compact = true)
@@ -231,11 +290,17 @@ internal fun SftpScreen(
             }
         },
         navigationIcon = {
-            if (searching) ShellyIconButton({ closeSearch() }) { ShellIcon(ShellIcons.ArrowBack, "Close search") }
+            if (selecting) ShellyIconButton(stopSelecting) { ShellIcon(ShellIcons.Close, "Stop selecting") }
+            else if (searching) ShellyIconButton({ closeSearch() }) { ShellIcon(ShellIcons.ArrowBack, "Close search") }
             else if (!embeddedDock) WorkspaceBack(onBack)
         },
         actions = {
-            if (s.hostId != null) {
+            if (selecting) {
+                val all = visibleFiles.isNotEmpty() && visibleFiles.all { it.name in picked }
+                ShellyTextButton({
+                    picked = if (all) emptyList() else (picked + visibleFiles.map { it.name }).distinct()
+                }, enabled = visibleFiles.isNotEmpty()) { Text(if (all) "Clear" else "Select all") }
+            } else if (s.hostId != null) {
                 if (searching) {
                     FileViewOptions(gridView, { gridView = !gridView }, order, { order = it }, showHidden, { showHidden = it }, window, { window = it }, enabled = !busy)
                 } else {
@@ -248,7 +313,7 @@ internal fun SftpScreen(
         },
         snackbarHost = { ShellySnackbarHost(snackbars) },
         floatingActionButton = {
-            if (location != null) {
+            if (location != null && !selecting) {
                 ShellFab(
                     "Upload", ShellIcons.FileUpload,
                     onClick = {
@@ -293,7 +358,8 @@ internal fun SftpScreen(
                     }
                 }){Text("Upload shared file $name here")}
             }
-            if(location!=null && !busy)item{FileTools(vm,location,visibleFiles,toolsOpen,{toolsOpen=it}){newFolder=""}}
+            // Always present, so a refresh cannot scroll a transfer or its error out of view.
+            item(key = "activity") { FileActivity(vm) }
             if (hosts.isEmpty()) {
                 item {
                     EmptyState(ShellIcons.FolderOpen, "Connect to a host",
@@ -382,7 +448,7 @@ internal fun SftpScreen(
                             }
                         }
                     }
-                    if (s.path != "/") {
+                    if (s.path != "/" && !selecting) {
                         item {
                             FileRow(null, "Parent folder", "..", enabled = !busy) {
                                 focus.clearFocus()
@@ -416,6 +482,8 @@ internal fun SftpScreen(
                                     val file = visibleFiles.getOrNull(row * gridColumns + column)
                                     if (file == null) Spacer(Modifier.weight(1f))
                                     else FileTile(file, Modifier.weight(1f), enabled = !busy && location != null,
+                                        selected = if (selecting) file.name in picked else null,
+                                        onSelect = { selecting = true; toggle(file) },
                                         onMore = { focus.clearFocus(); actionsFor = file }) {
                                         openFile(file)
                                     }
@@ -428,6 +496,8 @@ internal fun SftpScreen(
                         FileRow(
                             file, file.name, details, enabled = !busy && location != null,
                             onMore = { focus.clearFocus(); actionsFor = file },
+                            selected = if (selecting) file.name in picked else null,
+                            onSelect = { selecting = true; toggle(file) },
                         ) {
                             openFile(file)
                         }
@@ -440,11 +510,34 @@ internal fun SftpScreen(
         }
         }
         }
+        if (selecting && location != null) SelectionBar(
+            enabled = chosen.isNotEmpty() && !busy,
+            Modifier.align(Alignment.BottomCenter)
+                .then(if (LocalDockInset.current == 0.dp) Modifier.navigationBarsPadding() else Modifier)
+                .padding(start = 12.dp, end = 12.dp, bottom = LocalDockInset.current + 8.dp),
+            download = { pickFolder(downloadFolder, listOf(location.hostId, location.folder) + chosen.map { it.name }) },
+            choose = { batch = it },
+        )
     }
 
+    if (toolsOpen && location != null) FileTools(
+        vm, location, canSelect = visibleFiles.isNotEmpty(), close = { toolsOpen = false },
+        newFolder = { newFolder = "" }, newFile = { newFile = "" },
+        uploadFolder = { pickFolder(uploadFolder, listOf(location.hostId, location.folder)) },
+        select = { focus.clearFocus(); selecting = true },
+    )
+    batch?.let { action ->
+        if (location != null && chosen.isNotEmpty()) BatchPrompt(action, location, chosen, vm.recent, { batch = null }) { target ->
+            val names = chosen.map { it.name }
+            batch = null
+            stopSelecting()
+            startBatch(action, location, names, target) { if (vm.location == location) vm.refresh() }
+        }
+    }
     actionsFor?.let { file ->
         FileActionsSheet(
             file,
+            onSelect = { actionsFor = null; selecting = true; picked = listOf(file.name) },
             onDismiss = { actionsFor = null },
             onOpen = { actionsFor = null; location?.let { vm.openEntry(it, file) } },
             onPreview = { actionsFor = null; location?.let { vm.openEntry(it, file) } },
@@ -502,9 +595,36 @@ internal fun SftpScreen(
                 ShellyTextButton({
                     deleting = null
                     location?.let { vm.delete(it, file) }
-                }, enabled = !busy) { Text("Delete", color = ShellColors.Danger) }
+                }, enabled = !busy) { Text("Delete") }
             },
             dismissButton = { ShellyTextButton({ deleting = null }) { Text("Cancel") } },
+        )
+    }
+    newFile?.let { name ->
+        val trimmed = name.trim()
+        val invalid = trimmed.isNotEmpty() && !isRemoteEntryName(trimmed)
+        val taken = s.files.any { it.name == trimmed }
+        ShellyAlert(presentation = Presentation.Form, onDismissRequest = { newFile = null }, title = { Text("New file") },
+            text = {
+                val start = remember { FocusRequester() }
+                LaunchedEffect(Unit) { start.requestFocus() }
+                ShellTextField(name, { newFile = it }, "File name", Modifier.focusRequester(start), isError = invalid || taken,
+                    supportingText = if (invalid) "Enter a single file name."
+                        else if (taken) "Something in this folder already has that name." else null)
+            },
+            confirmButton = {
+                ShellyTextButton({
+                    newFile = null
+                    location?.let { here ->
+                        Transfers.add("Create $trimmed") {
+                            com.shelly.app.data.device.upload(here.hostId, here.folder, here.child(trimmed),
+                                { byteArrayOf().inputStream() }, com.shelly.app.di.ServiceLocator.hostTrust::confirm).getOrThrow()
+                            vm.refresh()
+                        }
+                    }
+                }, enabled = trimmed.isNotEmpty() && !invalid && !taken && location != null && !busy) { Text("Create") }
+            },
+            dismissButton = { ShellyTextButton({ newFile = null }) { Text("Cancel") } },
         )
     }
     newFolder?.let { name ->
@@ -512,7 +632,9 @@ internal fun SftpScreen(
         val invalid = trimmedName.isNotEmpty() && !isRemoteEntryName(trimmedName)
         ShellyAlert(presentation = Presentation.Form, onDismissRequest = { newFolder = null }, title = { Text("New folder") },
             text = {
-                ShellTextField(name, { newFolder = it }, "Folder name", isError = invalid,
+                val start = remember { FocusRequester() }
+                LaunchedEffect(Unit) { start.requestFocus() }
+                ShellTextField(name, { newFolder = it }, "Folder name", Modifier.focusRequester(start), isError = invalid,
                     supportingText = if (invalid) "Enter a single folder name." else null)
             },
             confirmButton = {
@@ -525,6 +647,47 @@ internal fun SftpScreen(
         )
     }
 }
+
+@Composable
+private fun SelectionBar(enabled: Boolean, modifier: Modifier, download: () -> Unit, choose: (BatchAction) -> Unit) {
+    var more by remember { mutableStateOf(false) }
+    Surface(modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
+        border = BorderStroke(1.dp, CardBorder), shadowElevation = 6.dp) {
+        Row(Modifier.padding(4.dp)) {
+            BarAction("Download", ShellIcons.FileDownload, enabled, Modifier.weight(1f), download)
+            BarAction("Copy", ShellIcons.ContentCopy, enabled, Modifier.weight(1f)) { choose(BatchAction.Copy) }
+            BarAction("Move", ShellIcons.ArrowForward, enabled, Modifier.weight(1f)) { choose(BatchAction.Move) }
+            Box(Modifier.weight(1f)) {
+                BarAction("More", ShellIcons.MoreHoriz, enabled, Modifier.fillMaxWidth()) { more = true }
+                ShellyMenu(more, { more = false }) {
+                    ShellyMenuItem({ Text("Permissions") }, { more = false; choose(BatchAction.Permissions) },
+                        leadingIcon = { ShellIcon(ShellIcons.Key, null) })
+                    ShellyMenuItem({ Text("Delete", color = ShellColors.Danger) }, { more = false; choose(BatchAction.Delete) },
+                        leadingIcon = { ShellIcon(ShellIcons.DeleteOutline, null, tint = ShellColors.Danger) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BarAction(label: String, icon: ImageVector, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(ControlShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .heightIn(min = 56.dp).padding(vertical = 8.dp).alpha(if (enabled) 1f else .4f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+        ShellIcon(icon, null, Modifier.size(22.dp), tint = ShellColors.Accent)
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Opens on tap and starts a selection on long press. While selecting, [selected] is not null and a tap toggles. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.fileTap(enabled: Boolean, selected: Boolean?, onSelect: (() -> Unit)?, open: () -> Unit) =
+    if (selected != null && onSelect != null) toggleable(selected, enabled = enabled, role = Role.Checkbox) { onSelect() }
+    else combinedClickable(enabled = enabled, onClickLabel = "Open", onClick = open,
+        onLongClickLabel = if (onSelect != null) "Select" else null, onLongClick = onSelect)
 
 @Composable
 private fun OperationProgress(label: String, progress: Float?, cancelable: Boolean, onCancel: () -> Unit) {
@@ -574,6 +737,7 @@ private fun FolderSummary(files: List<RemoteFile>, hiddenCount: Int) {
 @Composable
 private fun FileActionsSheet(
     file: RemoteFile,
+    onSelect: () -> Unit,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onPreview: () -> Unit,
@@ -602,6 +766,7 @@ private fun FileActionsSheet(
                 SheetAction(ShellIcons.Visibility, "Preview", onClick = onPreview)
                 SheetAction(ShellIcons.FileDownload, "Download", onClick = onDownload)
             }
+            SheetAction(ShellIcons.SelectAll, "Select", onClick = onSelect)
             SheetAction(ShellIcons.DriveFileRenameOutline, "Rename", onClick = onRename)
             SheetAction(ShellIcons.ContentCopy, "Copy path", onClick = onCopyPath)
             SheetAction(ShellIcons.DeleteOutline, "Delete", ShellColors.Danger, onDelete)
@@ -675,7 +840,7 @@ private fun FileViewOptions(
         }
 }
 
-private fun countLabel(count: Int, noun: String) = "$count $noun" + if (count == 1) "" else "s"
+internal fun countLabel(count: Int, noun: String) = "$count $noun" + if (count == 1) "" else "s"
 
 internal fun ContentResolver.documentName(uri: Uri): String {
     val name = query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -695,18 +860,15 @@ internal fun ContentResolver.documentSize(uri: Uri): Long? =
 @Composable
 private fun FileRow(
     file: RemoteFile?, name: String, meta: String,
-    enabled: Boolean, onMore: (() -> Unit)? = null, onClick: () -> Unit,
+    enabled: Boolean, onMore: (() -> Unit)? = null, selected: Boolean? = null, onSelect: (() -> Unit)? = null,
+    onClick: () -> Unit,
 ) {
     Column(Modifier.padding(horizontal = PageGutter)) {
         Row(
             Modifier.fillMaxWidth()
-                .combinedClickable(
-                    enabled = enabled,
-                    onClickLabel = "Open",
-                    onLongClickLabel = if (onMore != null) "More actions" else null,
-                    onLongClick = onMore,
-                    onClick = onClick,
-                )
+                .clip(ControlShape)
+                .background(if (selected == true) ShellColors.AccentSurface else Color.Transparent)
+                .fileTap(enabled, selected, onSelect, onClick)
                 .heightIn(min = 64.dp).padding(start = 4.dp, top = 10.dp, bottom = 10.dp, end = if (onMore != null) 0.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -716,7 +878,9 @@ private fun FileRow(
                 if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (onMore != null) {
+            if (selected != null) {
+                ShellyCheck(selected, null, Modifier.padding(end = 12.dp))
+            } else if (onMore != null) {
                 ShellyIconButton(onMore, enabled = enabled) { ShellIcon(ShellIcons.MoreVert, "More actions for $name", tint = ShellColors.TextLo) }
             } else {
                 ShellIcon(ShellIcons.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
@@ -728,10 +892,12 @@ private fun FileRow(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileTile(file: RemoteFile, modifier: Modifier, enabled: Boolean, onMore: () -> Unit, open: () -> Unit) {
-    Surface(modifier, shape = CardShape, color = ShellColors.Surface) {
-        Box(Modifier.combinedClickable(enabled = enabled, onClickLabel = "Open", onClick = open,
-            onLongClickLabel = "More actions", onLongClick = onMore)) {
+private fun FileTile(
+    file: RemoteFile, modifier: Modifier, enabled: Boolean, selected: Boolean?,
+    onSelect: () -> Unit, onMore: () -> Unit, open: () -> Unit,
+) {
+    Surface(modifier, shape = CardShape, color = if (selected == true) ShellColors.AccentSurface else ShellColors.Surface) {
+        Box(Modifier.fileTap(enabled, selected, onSelect, open)) {
             Column(Modifier.fillMaxWidth().padding(start = 5.dp, end = 5.dp, top = 25.dp, bottom = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 FileIcon(file, 36.dp)
@@ -740,7 +906,8 @@ private fun FileTile(file: RemoteFile, modifier: Modifier, enabled: Boolean, onM
                     minLines = 2, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     overflow = TextOverflow.Ellipsis)
             }
-            ShellyIconButton(onMore, Modifier.align(Alignment.TopEnd).size(36.dp), enabled = enabled) {
+            if (selected != null) ShellyCheck(selected, null, Modifier.align(Alignment.TopEnd).padding(6.dp))
+            else ShellyIconButton(onMore, Modifier.align(Alignment.TopEnd).size(36.dp), enabled = enabled) {
                 ShellIcon(ShellIcons.MoreHoriz, "More actions for ${file.name}",
                     Modifier.offset(y = (-3).dp).size(19.dp), tint = ShellColors.TextLo)
             }
