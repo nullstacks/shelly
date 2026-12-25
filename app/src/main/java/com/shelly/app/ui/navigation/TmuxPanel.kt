@@ -172,7 +172,7 @@ private fun TmuxPanel(host: Host, execute: suspend (String) -> ResultText, open:
     }
     ending?.let { target ->
         ShellyConfirmation("End tmux session?", "This stops all processes in “$target” on ${host.label}.",
-            { ending = null }, label = "Terminate") {
+            { ending = null }, label = "Terminate", presentation = Presentation.Destructive) {
             scope.launch {
                 loading = true
                 try {

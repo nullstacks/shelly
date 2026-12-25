@@ -1760,6 +1760,7 @@ class WorkspaceTest {
         compose.onNodeWithContentDescription("Actions for test").performClick()
         compose.onNodeWithText("Terminate").performClick()
         assertFalse(killed)
+        capture("tmux-end")
         compose.onNodeWithText("Terminate").performClick()
         compose.onNodeWithText("test").assertDoesNotExist()
         assertTrue(killed)
