@@ -1,3 +1,9 @@
+# Unreleased
+
+- Fix tmux sessions failing to load in Sessions, and find tmux in common package manager locations.
+- Add a softer **Dim** appearance. **Dark** remains pure black.
+- Sky is now the default accent for new installs.
+
 # Shelly 0.24.0 · Meet Shelly
 
 - Meet Shelly, a hermit crab with a purple spiral shell. Fourteen illustrations now appear in empty screens and status messages.

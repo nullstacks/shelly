@@ -39,13 +39,14 @@ fun wallpaperScheme(dark: Boolean): ColorScheme? {
     return if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
 }
 
-class ShellPalette(val dark: Boolean, accent: AppAccent, dynamic: ColorScheme? = null) {
+/** [dim] softens the dark palette with cool charcoal surfaces instead of pure black. */
+class ShellPalette(val dark: Boolean, accent: AppAccent, dynamic: ColorScheme? = null, dim: Boolean = false) {
     // Neutral, low-chroma surfaces: each elevation step is a small, even lift so cards read
     // as layers without heavy outlines.
-    val Ink = if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
-    val Surface = if (dark) Color(0xFF1C1C1E) else Color.White
-    val Raised = if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
-    val Outline = if (dark) Color(0xFF38383A) else Color(0xFFD1D1D6)
+    val Ink = if (dim) Color(0xFF111318) else if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
+    val Surface = if (dim) Color(0xFF1F232B) else if (dark) Color(0xFF1C1C1E) else Color.White
+    val Raised = if (dim) Color(0xFF2B303A) else if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+    val Outline = if (dim) Color(0xFF3A404C) else if (dark) Color(0xFF38383A) else Color(0xFFD1D1D6)
     val FieldOutline = if (dark) Color(0xFF6E7689) else Color(0xFF7A8093)
     val Accent = dynamic?.primary ?: if (dark) accent.color else accent.light
     val AccentSurface = if (dark && dynamic == null) accent.container
@@ -56,11 +57,11 @@ class ShellPalette(val dark: Boolean, accent: AppAccent, dynamic: ColorScheme? =
     val Online = if (dark) Color(0xFF30D158) else Color(0xFF1B7734)
     val Offline = if (dark) Color(0xFFA5AFC5) else Color(0xFF555E75)
     val Danger = if (dark) Color(0xFFFF453A) else Color(0xFFD70015)
-    val TextHi = if (dark) Color(0xFFFFFFFF) else Color(0xFF000000)
-    val TextLo = if (dark) Color(0xFFAEAEB2) else Color(0xFF636366)
+    val TextHi = if (dim) Color(0xFFF2F3F7) else if (dark) Color(0xFFFFFFFF) else Color(0xFF000000)
+    val TextLo = if (dim) Color(0xFFAEB1BA) else if (dark) Color(0xFFAEAEB2) else Color(0xFF636366)
 }
 
-private val LocalPalette = staticCompositionLocalOf { ShellPalette(true, AppAccent.Blue) }
+private val LocalPalette = staticCompositionLocalOf { ShellPalette(true, AppAccent.Sky) }
 val ShellColors: ShellPalette @Composable get() = LocalPalette.current
 
 /** Horizontal inset for the app's content. */
@@ -112,7 +113,7 @@ private val type = Typography(
 
 @Composable
 fun ShellyTheme(
-    accentName: String = "Blue",
+    accentName: String = "Sky",
     appearance: String = "System",
     reduceTransparency: Boolean = false,
     haptics: Boolean = false,
@@ -123,9 +124,10 @@ fun ShellyTheme(
         "Light" -> false
         else -> true
     }
+    val dim = appearance == "Dim"
     val accent = AppAccent.from(accentName)
     val dynamic = if (accent == AppAccent.Wallpaper) wallpaperScheme(dark) else null
-    val palette = remember(dark, accent, dynamic) { ShellPalette(dark, accent, dynamic) }
+    val palette = remember(dark, dim, accent, dynamic) { ShellPalette(dark, accent, dynamic, dim) }
     MaterialTheme(
         colorScheme = palette.scheme(dynamic),
         typography = type,

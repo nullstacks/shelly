@@ -210,7 +210,10 @@ class WorkspaceTest {
         launchApp()
         compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("System").assertIsSelected()
-        compose.onNodeWithContentDescription("Blue").assertIsSelected()
+        compose.onNodeWithContentDescription("Sky").assertIsSelected()
+        compose.onNodeWithText("Dim").performClick().assertIsSelected()
+        assertEquals(original.copy(appearance = "Dim"), store.settings())
+        capture("settings-dim")
         compose.onNodeWithText("Dark").performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Violet").performClick().assertIsSelected()
         assertEquals(original.copy(appearance = "Dark", accent = "Violet"), store.settings())
@@ -1631,11 +1634,14 @@ class WorkspaceTest {
                 Column(Modifier.fillMaxSize().background(ShellColors.Ink).padding(16.dp)) {
                     com.shelly.app.ui.navigation.Panel(host.label, host.endpoint, system = host.displayOs) {
                         com.shelly.app.ui.navigation.ShellActions(host, true, { command ->
-                            if (command.startsWith("tmux kill-session")) {
-                                assertEquals("tmux kill-session -t '=test'", command)
+                            if (command.contains("tmux kill-session")) {
+                                assertTrue(command.contains("=test"))
                                 killed = true
                                 ResultText("", 0)
-                            } else ResultText("1\t0\t0" + if (killed) "" else "\n3\t1\ttest", 0)
+                            } else {
+                                assertFalse("tmux sanitizes tabs", command.contains('\t'))
+                                ResultText("Welcome!\n1:0:0" + if (killed) "" else "\n3:1:test", 0)
+                            }
                         }) { opened = it }
                     }
                 }

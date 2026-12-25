@@ -20,7 +20,7 @@ data class AppSettings(
     val backgroundSessions: Boolean = true,
     /** Save commands run in terminal sessions, encrypted on this device. */
     val recordHistory: Boolean = true,
-    val accent: String = "Blue",
+    val accent: String = "Sky",
     val appearance: String = "System",
     val workspace: WorkspaceSettings = WorkspaceSettings(),
     val background: AppBackground = AppBackground.Default,

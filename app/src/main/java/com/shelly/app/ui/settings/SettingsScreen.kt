@@ -211,10 +211,10 @@ private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, on
                 val large = maxWidth < 276.dp * scale
                 FlowRow(
                     Modifier.fillMaxWidth().background(palette.Ink, ControlShape).padding(4.dp).selectableGroup(),
-                    maxItemsInEachRow = if (maxWidth < 192.dp * scale) 1 else 3,
+                    maxItemsInEachRow = if (maxWidth < 192.dp * scale) 1 else if (large) 2 else 4,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    for ((label, icon) in listOf("System" to ShellIcons.System, "Light" to ShellIcons.LightMode, "Dark" to ShellIcons.Moon)) {
+                    for ((label, icon) in listOf("System" to ShellIcons.System, "Light" to ShellIcons.LightMode, "Dim" to ShellIcons.Moon, "Dark" to ShellIcons.Moon)) {
                         val active = label == settings.appearance
                         val tint = if (active) palette.TextHi else palette.TextLo
                         val item = Modifier.weight(1f).heightIn(min = 48.dp).clip(MaterialTheme.shapes.extraSmall)
@@ -275,10 +275,10 @@ private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, on
 private fun AppearanceSample(label: String, accent: androidx.compose.ui.graphics.Color) {
     androidx.compose.foundation.Canvas(Modifier.size(34.dp, 46.dp).clip(ControlShape)) {
         val white = androidx.compose.ui.graphics.Color.White
-        val black = androidx.compose.ui.graphics.Color.Black
+        val black = if (label == "Dim") androidx.compose.ui.graphics.Color(0xFF1F232B) else androidx.compose.ui.graphics.Color.Black
         val dark = when (label) {
             "Light" -> size.width
-            "Dark" -> 0f
+            "Dim", "Dark" -> 0f
             else -> size.width / 2
         }
         drawRect(white)

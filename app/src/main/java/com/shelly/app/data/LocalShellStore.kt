@@ -156,7 +156,7 @@ internal class LocalShellStore(
             fontId = json.optString("fontId", "system"),
             backgroundSessions = json.optBoolean("backgroundSessions", true),
             recordHistory = json.optBoolean("recordHistory", true),
-            accent = json.optString("accent", if (json.length() == 0) "Blue" else "Violet"),
+            accent = json.optString("accent", if (json.length() == 0) "Sky" else "Violet"),
             appearance = json.optString("appearance", if (json.length() == 0) "System" else "Dark"),
             appMotion = AppMotion.entries.find { it.name == json.optString("appMotion", json.optString("navigationMotion")) } ?: AppMotion.Smooth,
             reduceTransparency = json.optBoolean("reduceTransparency", false),
