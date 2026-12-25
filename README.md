@@ -6,9 +6,9 @@ Shelly is an Android SSH client for managing servers from a phone or tablet. Kee
 
 Shelly includes the [native Compose redesign](docs/redesign/README.md).
 
-**[What changed in 0.24.0](CHANGELOG.md)** · Android 8.0+
+**[What changed in 0.25.0](CHANGELOG.md)** · Android 8.0+
 
-[Download Shelly 0.24.0](https://github.com/nullstacks/shelly/releases/download/v0.24.0/Shelly-0.24.0-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
+[Download Shelly 0.25.0](https://github.com/nullstacks/shelly/releases/download/v0.25.0/Shelly-0.25.0-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
 
 ## Appearance
 

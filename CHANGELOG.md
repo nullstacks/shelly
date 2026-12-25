@@ -1,10 +1,11 @@
-# Unreleased
+# Shelly 0.25.0 · Dim theme, custom backgrounds and smoother navigation
 
 - Fix tmux sessions failing to load in Sessions, and find tmux in common package manager locations.
 - Add a softer **Dim** appearance. **Dark** remains pure black. **System** now uses Dim at night.
 - App backgrounds can match your theme and accent, or use a color you choose. Adjust the pattern size of dots, contours and circuits. Existing backgrounds keep their original colors.
 - Smoother navigation: tabs fade, pages slide, and backgrounds no longer redraw on every frame. Sessions stays responsive with many hosts, and the launch screen leads straight to Home.
 - Sky is now the default accent for new installs.
+- This release uses a new signing key, so it cannot install over 0.24.0 or earlier. Export a backup from **Settings → Backup & restore**, uninstall the old version, then install this one and restore.
 
 # Shelly 0.24.0 · Meet Shelly
 
