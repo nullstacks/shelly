@@ -164,13 +164,14 @@ internal fun TransferCard(t: Transfer) {
     }
     Surface(shape = CardShape, color = ShellColors.Surface, modifier = Modifier.fillMaxWidth(),
         border = BorderStroke(1.dp, tone.copy(alpha = .16f))) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).background(tone.copy(alpha = .13f), CircleShape), contentAlignment = Alignment.Center) {
+        Column(Modifier.padding(vertical = 12.dp)) {
+            // The close button carries its own touch padding, so its glyph sits as far in as the leading icon.
+            Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).background(tone.copy(alpha = .13f), CircleShape), contentAlignment = Alignment.Center) {
                     ShellIcon(symbol, null, Modifier.size(21.dp), tint = tone)
                 }
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text(if (t.active && value != null) "$label · ${(value * 100).toInt()}%" else label,
+                Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(if (t.active && !t.paused && value == 1f) "Finishing" else if (t.active && value != null) "$label · ${(value * 100).toInt()}%" else label,
                         style = MaterialTheme.typography.labelMedium, color = tone, fontWeight = FontWeight.SemiBold)
                     Text(if (t.active) t.currentFile ?: t.name else t.name, maxLines = 1,
                         overflow = TextOverflow.MiddleEllipsis, style = MaterialTheme.typography.titleSmall, color = ShellColors.TextHi)
@@ -193,13 +194,19 @@ internal fun TransferCard(t: Transfer) {
             if (t.active && t.status != "Queued") {
                 ShellyProgress(
                     progress = if (value == null && !t.paused) null else ({ value ?: 0f }),
-                    modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp).fillMaxWidth(),
                     color = tone, trackColor = ShellColors.TextLo.copy(alpha = .16f),
                 )
             }
             if (failed || (t.active && t.currentFile != null)) {
-                Text(if (t.paused) t.status.substringBefore(" · ") else t.status, Modifier.padding(top = 6.dp),
-                    style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+                // Amount on the left, speed and time on the right, matching the ends of the bar.
+                val amount = if (t.active) t.status.substringBefore(" · ") else t.status
+                val pace = if (t.active && !t.paused) t.status.substringAfter(" · ", "") else ""
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(amount, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+                    if (pace.isNotEmpty()) Text(pace, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+                }
             }
         }
     }
@@ -295,7 +302,7 @@ internal fun FileActivity(vm: SftpViewModel) {
             }
         }
     }
-    QueueView(Modifier.padding(horizontal = PageGutter, vertical = 4.dp))
+    QueueView(Modifier.padding(horizontal = PageGutter).padding(top = 12.dp))
 }
 
 internal fun favoriteFolders(hostId: String): List<String> = runCatching {

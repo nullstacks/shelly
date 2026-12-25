@@ -373,7 +373,7 @@ internal fun SftpScreen(
                     // Host and current folder share one compact card so the file list starts higher on the screen.
                     Surface(
                         shape = ControlShape, color = ShellColors.Surface, border = BorderStroke(1.dp, CardBorder),
-                        modifier = Modifier.padding(horizontal = PageGutter).padding(top = DetailTopInset).fillMaxWidth(),
+                        modifier = Modifier.padding(horizontal = PageGutter).padding(top = 12.dp, bottom = 8.dp).fillMaxWidth(),
                     ) {
                         Column {
                             HostSelector(hosts, hosts.firstOrNull { it.id == s.hostId },
@@ -448,9 +448,9 @@ internal fun SftpScreen(
                             }
                         }
                     }
-                    if (s.path != "/" && !selecting) {
+                    if (s.path != "/") {
                         item {
-                            FileRow(null, "Parent folder", "..", enabled = !busy) {
+                            FileRow(null, "Parent folder", "..", enabled = !busy && !selecting, divider = !selecting) {
                                 focus.clearFocus()
                                 vm.up()
                             }
@@ -861,15 +861,18 @@ internal fun ContentResolver.documentSize(uri: Uri): Long? =
 private fun FileRow(
     file: RemoteFile?, name: String, meta: String,
     enabled: Boolean, onMore: (() -> Unit)? = null, selected: Boolean? = null, onSelect: (() -> Unit)? = null,
-    onClick: () -> Unit,
+    divider: Boolean = selected == null, onClick: () -> Unit,
 ) {
-    Column(Modifier.padding(horizontal = PageGutter)) {
+    // Icons line up with the host card. Spacing is the same in both modes, so rows stay under the finger.
+    Column(Modifier.padding(horizontal = PageGutter).padding(top = 2.dp)) {
         Row(
             Modifier.fillMaxWidth()
                 .clip(ControlShape)
                 .background(if (selected == true) ShellColors.AccentSurface else Color.Transparent)
                 .fileTap(enabled, selected, onSelect, onClick)
-                .heightIn(min = 64.dp).padding(start = 4.dp, top = 10.dp, bottom = 10.dp, end = if (onMore != null) 0.dp else 4.dp),
+                .alpha(if (file == null && !divider) .4f else 1f)
+                .heightIn(min = 68.dp).padding(start = 12.dp, top = 10.dp, bottom = 10.dp,
+                    end = if (selected != null) 13.dp else if (onMore != null) 0.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (file == null) IconTile(ShellIcons.ArrowUpward, ShellColors.TextLo, 40.dp) else FileIcon(file)
@@ -879,14 +882,14 @@ private fun FileRow(
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (selected != null) {
-                ShellyCheck(selected, null, Modifier.padding(end = 12.dp))
+                ShellyCheck(selected, null)
             } else if (onMore != null) {
                 ShellyIconButton(onMore, enabled = enabled) { ShellIcon(ShellIcons.MoreVert, "More actions for $name", tint = ShellColors.TextLo) }
             } else {
                 ShellIcon(ShellIcons.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
             }
         }
-        HorizontalDivider(Modifier.padding(start = 58.dp), color = CardBorder)
+        HorizontalDivider(Modifier.padding(start = 66.dp, top = 2.dp), color = if (divider) CardBorder else Color.Transparent)
     }
 }
 
@@ -896,7 +899,8 @@ private fun FileTile(
     file: RemoteFile, modifier: Modifier, enabled: Boolean, selected: Boolean?,
     onSelect: () -> Unit, onMore: () -> Unit, open: () -> Unit,
 ) {
-    Surface(modifier, shape = CardShape, color = if (selected == true) ShellColors.AccentSurface else ShellColors.Surface) {
+    Surface(modifier, shape = CardShape, color = if (selected == true) ShellColors.AccentSurface else ShellColors.Surface,
+        contentColor = ShellColors.TextHi) {
         Box(Modifier.fileTap(enabled, selected, onSelect, open)) {
             Column(Modifier.fillMaxWidth().padding(start = 5.dp, end = 5.dp, top = 25.dp, bottom = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
