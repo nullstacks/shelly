@@ -20,13 +20,19 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-private const val ListSessions = "command -v tmux >/dev/null || exit 127; " +
-    "LC_ALL=C tmux list-sessions -F '#{session_windows}\t#{session_attached}\t#{session_name}'"
+// Exec channels skip the login profile, so add the usual package manager locations.
+private fun tmuxCommand(script: String) = "sh -c " + quote(
+    "PATH=\"\$PATH:/usr/local/bin:/opt/homebrew/bin:/opt/local/bin:/home/linuxbrew/.linuxbrew/bin:" +
+        "\$HOME/.local/bin\"; export PATH; " + script)
+
+// tmux replaces tabs with underscores for non-UTF-8 clients. Session names cannot contain colons.
+private val ListSessions = tmuxCommand("command -v tmux >/dev/null || exit 127; " +
+    "LC_ALL=C tmux list-sessions -F '#{session_windows}:#{session_attached}:#{session_name}'")
 
 private data class SessionInfo(val name: String, val windows: Int, val attached: Boolean)
 
 private fun parseSession(line: String): SessionInfo? {
-    val fields = line.split('\t', limit = 3)
+    val fields = line.trim().split(':', limit = 3)
     if (fields.size != 3) return null
     val windows = fields[0].toIntOrNull() ?: return null
     val clients = fields[1].toIntOrNull() ?: return null
@@ -84,9 +90,10 @@ private fun TmuxPanel(host: Host, execute: suspend (String) -> ResultText, open:
             unavailable = result.exit == 127
             sessions = when {
                 unavailable -> emptyList()
-                result.exit == 0 -> result.output.lineSequence().filter { it.isNotBlank() }
-                    .map { parseSession(it) ?: error("Unexpected tmux response") }.toList()
-                result.output.startsWith("no server running") || result.output.startsWith("no sessions") ||
+                // Shell startup files may print extra lines around the session list.
+                result.exit == 0 -> result.output.lineSequence().mapNotNull(::parseSession).toList()
+                    .also { check(it.isNotEmpty() || result.output.isBlank()) { "Unexpected tmux response" } }
+                result.output.contains("no server running") || result.output.contains("no sessions") ||
                     result.output.contains("No such file or directory") -> emptyList()
                 else -> error("Could not list sessions")
             }
@@ -162,7 +169,7 @@ private fun TmuxPanel(host: Host, execute: suspend (String) -> ResultText, open:
             scope.launch {
                 loading = true
                 try {
-                    check(execute("tmux kill-session -t " + quote("=" + target)).exit == 0)
+                    check(execute(tmuxCommand("tmux kill-session -t " + quote("=" + target))).exit == 0)
                     sessions = sessions.filterNot { it.name == target }
                     refresh()
                 } catch (_: Exception) {
