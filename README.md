@@ -261,3 +261,9 @@ Back up `shelly-release.jks` and its password somewhere safe: every future updat
 For the bundled Mosh and PRoot executables, their licences (PRoot is GPL-2.0; its source is linked there), and native bridge build instructions, see [native/README.md](native/README.md).
 
 Shelly uses Jetpack Compose for its UI, JSch for SSH and SFTP, and xterm.js for the terminal. [Bundled font and color scheme notices](app/src/main/assets/terminal/)
+
+## License and contributing
+
+Shelly is source-available, not open source. You can use it, read the code and build it for yourself, but you may not publish it on Google Play or any other store, or distribute your own builds, without written permission. See the [license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Accessibility](ACCESSIBILITY.md) · [Code of conduct](CODE_OF_CONDUCT.md)

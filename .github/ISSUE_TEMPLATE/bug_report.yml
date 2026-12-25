@@ -1,0 +1,47 @@
+name: Bug report
+description: Something in Shelly is broken or behaves unexpectedly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Remove passwords, keys, tokens and server addresses before posting.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Sessions
+        2. Tap ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Shelly version
+      placeholder: 0.25.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version
+      placeholder: Pixel 8, Android 16
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Server system, if relevant
+      placeholder: Ubuntu 22.04, tmux 3.2a
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or logs
+      description: Hide private details first.

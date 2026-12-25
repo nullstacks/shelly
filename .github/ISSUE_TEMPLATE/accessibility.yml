@@ -1,0 +1,27 @@
+name: Accessibility report
+description: Something is hard or impossible to use
+labels: [accessibility]
+body:
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What were you trying to do, and what got in the way?
+    validations:
+      required: true
+  - type: input
+    id: technology
+    attributes:
+      label: Assistive technology or setting
+      placeholder: TalkBack, large text, switch access
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Shelly version
+    validations:
+      required: true
