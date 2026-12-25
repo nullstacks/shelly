@@ -459,11 +459,15 @@ class WorkspaceTest {
         assertTrue("Opening the app must not erase the previous workspace", saved.isEmpty())
         val tab = TerminalTab("one", host.id, "work", "First")
         compose.runOnIdle { tabs = listOf(tab) }
-        compose.waitUntil(5_000) { saved.lastOrNull()?.contains("\"mux\":\"work\"") == true }
+        fun await(expected: (String) -> Boolean) = compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            saved.lastOrNull()?.let(expected) == true
+        }
+        await { it.contains("\"mux\":\"work\"") }
         compose.runOnIdle { for (length in 1..20) tab.title = "x".repeat(length) }
-        compose.waitUntil(5_000) { saved.last().contains("x".repeat(20)) }
+        await { it.contains("x".repeat(20)) }
         compose.runOnIdle { tabs = emptyList() }
-        compose.waitUntil(5_000) { saved.last() == "[]" }
+        await { it == "[]" }
     }
 
     @Test fun backgroundColorAndPatternSize() {
