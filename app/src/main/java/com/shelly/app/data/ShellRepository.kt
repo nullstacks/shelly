@@ -25,6 +25,8 @@ data class AppSettings(
     val workspace: WorkspaceSettings = WorkspaceSettings(),
     val background: AppBackground = AppBackground.Default,
     val backgroundIntensity: Int = AppBackground.InitialIntensity,
+    val backgroundColor: BackgroundColor = BackgroundColor.Original,
+    val patternSize: PatternSize = PatternSize.Medium,
     val reduceTransparency: Boolean = false,
     val appMotion: AppMotion = AppMotion.Smooth,
 )

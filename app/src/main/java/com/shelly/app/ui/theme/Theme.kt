@@ -40,7 +40,7 @@ fun wallpaperScheme(dark: Boolean): ColorScheme? {
 }
 
 /** [dim] softens the dark palette with cool charcoal surfaces instead of pure black. */
-class ShellPalette(val dark: Boolean, accent: AppAccent, dynamic: ColorScheme? = null, dim: Boolean = false) {
+class ShellPalette(val dark: Boolean, accent: AppAccent, dynamic: ColorScheme? = null, val dim: Boolean = false) {
     // Neutral, low-chroma surfaces: each elevation step is a small, even lift so cards read
     // as layers without heavy outlines.
     val Ink = if (dim) Color(0xFF111318) else if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
@@ -124,7 +124,7 @@ fun ShellyTheme(
         "Light" -> false
         else -> true
     }
-    val dim = appearance == "Dim"
+    val dim = appearance == "Dim" || (appearance == "System" && dark)
     val accent = AppAccent.from(accentName)
     val dynamic = if (accent == AppAccent.Wallpaper) wallpaperScheme(dark) else null
     val palette = remember(dark, dim, accent, dynamic) { ShellPalette(dark, accent, dynamic, dim) }

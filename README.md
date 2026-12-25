@@ -98,7 +98,7 @@ Drag the scrollbar at the right edge of a text preview to move through long file
 
 ## App backgrounds
 
-Choose **Settings → Appearance → App background** to switch between Default, Ambient mesh, Aurora glow, Dotted grid, Topographic lines and Circuit pattern. Tap a tile to apply it, use the slider to adjust its intensity, then tap the expand icon to see it full screen. The backgrounds adapt to light and dark mode. Terminal colors and file previews stay independent.
+Choose **Settings → Appearance → App background** to switch between Default, Ambient mesh, Aurora glow, Dotted grid, Topographic lines and Circuit pattern. Tap a tile to apply it, use the slider to adjust its intensity, then tap the expand icon to see it full screen. **Color** can match the theme and accent, keep the original artwork colors, or use one of six fixed colors. Dots, contours and circuits also have a **Pattern size**. The backgrounds adapt to every appearance. Terminal colors and file previews stay independent.
 
 | Dark appearance | Light appearance | Aurora glow on Home |
 | --- | --- | --- |
@@ -140,7 +140,7 @@ In a terminal, choose **Find output** or search the selected text. The counter s
 - In **Home**, paste a host address with the clipboard button, review it, then tap the arrow. The shortcuts below it open Hosts, Files, Snippets, and History. Closing a session here asks for confirmation.
 - Choose **Browse files** from a host menu or from **Terminal actions** to go directly to that server in SFTP. Tap the terminal icon to open or resume that host’s shell. Tap the folder icon in the shell to return to your file.
 - In **Hosts**, filter by **Pinned** or **Connected**, or search by group, tag, name, username, address, or port. When adding a host, open **Add an SSH key** or **Manage keys** and return with Back to keep the draft.
-- Choose **Settings → Appearance** for System, Light, Dim or Dark. Dim uses soft charcoal; Dark uses pure black. Choose a fixed app accent or use your Android wallpaper colors on Android 12 and newer. Terminal colors stay independent. See the [dark workspace](docs/workspace/welcome-dark.png) and [server metrics](docs/workspace/health-summary.png).
+- Choose **Settings → Appearance** for System, Light, Dim or Dark. Dim uses soft charcoal; Dark uses pure black. System uses Dim when your phone is in dark mode. Choose a fixed app accent or use your Android wallpaper colors on Android 12 and newer. Terminal colors stay independent. See the [dark workspace](docs/workspace/welcome-dark.png) and [server metrics](docs/workspace/health-summary.png).
 
 <details>
 <summary>Screenshots from the 0.5.2 release</summary>

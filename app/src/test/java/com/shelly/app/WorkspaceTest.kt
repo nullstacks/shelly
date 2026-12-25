@@ -37,11 +37,10 @@ import com.shelly.app.ui.terminal.TerminalKeyBar
 import com.shelly.app.ui.terminal.TerminalStatus
 import com.shelly.app.ui.terminal.AssistantSheet
 import com.shelly.app.ui.terminal.TerminalTab
-import com.shelly.app.ui.theme.ShellyTheme
 import com.shelly.app.ui.components.HostChoice
 import com.shelly.app.ui.components.Pose
 import com.shelly.app.ui.components.ShellBuddy
-import com.shelly.app.ui.theme.ShellColors
+import com.shelly.app.ui.theme.*
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
@@ -428,7 +427,7 @@ class WorkspaceTest {
         assertEquals(6, AppBackground.entries.size)
         for (style in AppBackground.entries.drop(1)) {
             compose.onNodeWithText(style.label).performScrollTo().performClick().assertIsSelected()
-            assertEquals(base.copy(background = style), store.settings())
+            assertEquals(base.copy(background = style, backgroundColor = BackgroundColor.Theme), store.settings())
             if (style == AppBackground.AmbientMesh) capture("background-picker")
             compose.onNodeWithContentDescription("Preview background").performClick()
             awaitDarkArtwork()
@@ -440,13 +439,71 @@ class WorkspaceTest {
         compose.onNodeWithText("42%").assertIsDisplayed()
         assertEquals(42, store.settings().backgroundIntensity)
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithText("Circuit pattern").assertIsDisplayed()
+        compose.onNodeWithText("Circuit pattern · Match theme").assertIsDisplayed()
         compose.onNodeWithText("Light").performClick()
         compose.onNodeWithText("App background").performClick()
         compose.onNodeWithText("Circuit pattern").assertIsSelected()
         capture("background-picker-light")
         compose.onNodeWithText("Default").performScrollTo().performClick().assertIsSelected()
-        assertEquals(base.copy(appearance = "Light", backgroundIntensity = 42), store.settings())
+        assertEquals(base.copy(appearance = "Light", backgroundIntensity = 42, backgroundColor = BackgroundColor.Theme), store.settings())
+        compose.onNodeWithText("Reset adjustments").performScrollTo().performClick()
+        assertEquals(base.copy(appearance = "Light"), store.settings())
+    }
+
+    @Test fun backgroundColorAndPatternSize() {
+        val store = LocalShellStore(compose.activity)
+        store.prefs.edit().putString("settings", """{"appearance":"Dim","accent":"Sky","background":"dots"}""").commit()
+        assertEquals(BackgroundColor.Original, store.settings().backgroundColor)
+        launchApp()
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("App background").performClick()
+        compose.onNodeWithContentDescription("Original").performScrollTo().assertIsSelected()
+        compose.onNodeWithContentDescription("Mint").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("Large").performScrollTo().performClick().assertIsSelected()
+        assertEquals(BackgroundColor.Mint, store.settings().backgroundColor)
+        assertEquals(PatternSize.Large, store.settings().patternSize)
+        capture("background-colors")
+        compose.onNodeWithText("Reset adjustments").performScrollTo().performClick()
+        assertEquals(BackgroundColor.Theme, store.settings().backgroundColor)
+        assertEquals(PatternSize.Medium, store.settings().patternSize)
+        assertEquals(AppBackground.DottedGrid, store.settings().background)
+        compose.onNodeWithText("Aurora glow").performScrollTo().performClick()
+        compose.onNodeWithText("Pattern size").assertDoesNotExist()
+        store.prefs.edit().putString("settings", """{"backgroundColor":"future","patternSize":"future"}""").commit()
+        assertEquals(BackgroundColor.Original, store.settings().backgroundColor)
+        assertEquals(PatternSize.Medium, store.settings().patternSize)
+    }
+
+    @Test fun themedGradientsKeepTextReadable() {
+        for (accent in AppAccent.entries) for ((dark, dim) in listOf(false to false, true to false, true to true)) {
+            val palette = ShellPalette(dark, accent, dim = dim)
+            for (style in listOf(AppBackground.AmbientMesh, AppBackground.AuroraGlow)) {
+                val art = artColors(style, dark, palette.Ink, palette.Accent)
+                for (color in art.base + art.stops) {
+                    val behind = color.copy(alpha = gradientLimit(dark))
+                        .let { androidx.core.graphics.ColorUtils.compositeColors(it.toArgb(), palette.Ink.toArgb()) }
+                    val contrast = androidx.core.graphics.ColorUtils.calculateContrast(palette.TextHi.toArgb(), behind)
+                    assertTrue("$accent $style dark=$dark dim=$dim: $contrast", contrast >= 4.5)
+                }
+            }
+        }
+    }
+
+    @Test fun systemUsesDimAtNight() {
+        var ink = androidx.compose.ui.graphics.Color.Unspecified
+        var night by mutableStateOf(true)
+        var appearance by mutableStateOf("System")
+        compose.setContent {
+            val configuration = android.content.res.Configuration(androidx.compose.ui.platform.LocalConfiguration.current).apply {
+                uiMode = if (night) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO
+            }
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides configuration) {
+                ShellyTheme(appearance = appearance) { ink = ShellColors.Ink }
+            }
+        }
+        compose.runOnIdle { assertEquals(androidx.compose.ui.graphics.Color(0xFF111318), ink); appearance = "Dark" }
+        compose.runOnIdle { assertEquals(androidx.compose.ui.graphics.Color.Black, ink); appearance = "System"; night = false }
+        compose.runOnIdle { assertEquals(androidx.compose.ui.graphics.Color(0xFFF2F2F7), ink) }
     }
 
     @Test fun backgroundOldAndUnknownPreferencesStaySafe() {

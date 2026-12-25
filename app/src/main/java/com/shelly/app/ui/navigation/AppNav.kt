@@ -67,6 +67,8 @@ import com.shelly.app.ui.settings.FeaturesScreen
 import com.shelly.app.ui.settings.BackgroundScreen
 import com.shelly.app.ui.theme.BackgroundArt
 import com.shelly.app.data.AppBackground
+import com.shelly.app.data.BackgroundColor
+import com.shelly.app.data.PatternSize
 import com.shelly.app.data.SshTarget
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.di.vmFactory
@@ -328,6 +330,7 @@ fun AppNav(
         currentTab, tabs.size, wide, ::select, workspace,
         background = if (solid) AppBackground.Default else settings.background,
         intensity = draftIntensity.value ?: settings.backgroundIntensity,
+        backgroundColor = settings.backgroundColor, patternSize = settings.patternSize,
     ) {
         val motion = settings.appMotion
         val slide = remember { ShellyMotion.push(340) }
@@ -520,6 +523,8 @@ internal fun DockScaffold(
     workspace: WorkspaceSettings = WorkspaceSettings(),
     background: AppBackground = AppBackground.Default,
     intensity: Int = AppBackground.InitialIntensity,
+    backgroundColor: BackgroundColor = BackgroundColor.Original,
+    patternSize: PatternSize = PatternSize.Medium,
     content: @Composable RowScope.() -> Unit,
 ) {
     val destinations = Tab.entries.filter(workspace::visible)
@@ -531,7 +536,7 @@ internal fun DockScaffold(
     }
     val showDock = tab != null && !wide && !keyboardOpen
     Box(Modifier.fillMaxSize()) {
-        BackgroundArt(background, intensity, Modifier.matchParentSize())
+        BackgroundArt(background, intensity, Modifier.matchParentSize(), color = backgroundColor, size = patternSize)
         Scaffold(
             modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent,
             contentColor = ShellColors.TextHi, contentWindowInsets = WindowInsets(0),

@@ -1,7 +1,8 @@
 # Unreleased
 
 - Fix tmux sessions failing to load in Sessions, and find tmux in common package manager locations.
-- Add a softer **Dim** appearance. **Dark** remains pure black.
+- Add a softer **Dim** appearance. **Dark** remains pure black. **System** now uses Dim at night.
+- App backgrounds can match your theme and accent, or use a color you choose. Adjust the pattern size of dots, contours and circuits. Existing backgrounds keep their original colors.
 - Sky is now the default accent for new installs.
 
 # Shelly 0.24.0 · Meet Shelly

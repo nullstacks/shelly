@@ -163,6 +163,8 @@ internal class LocalShellStore(
             workspace = WorkspaceSettings.decode(json.optJSONObject("workspace")),
             background = AppBackground.from(json.optString("background")),
             backgroundIntensity = json.optInt("backgroundIntensity", AppBackground.InitialIntensity).coerceIn(10, 100),
+            backgroundColor = BackgroundColor.from(json.optString("backgroundColor")),
+            patternSize = PatternSize.from(json.optString("patternSize")),
         )
     }
 
@@ -178,6 +180,7 @@ internal class LocalShellStore(
         .put("appMotion", settings.appMotion.name)
         .put("background", settings.background.id)
         .put("backgroundIntensity", settings.backgroundIntensity)
+        .put("backgroundColor", settings.backgroundColor.id).put("patternSize", settings.patternSize.id)
         .put("workspace", settings.workspace.encode()).toString())
         val previous = settings()
         if (previous.biometric != settings.biometric || previous.strictHostKeys != settings.strictHostKeys) {

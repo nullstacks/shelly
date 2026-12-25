@@ -216,7 +216,8 @@ class MainActivity : FragmentActivity() {
     @Composable
     private fun UnlockScreen(settings: AppSettings) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            BackgroundArt(settings.background, settings.backgroundIntensity, Modifier.fillMaxSize())
+            BackgroundArt(settings.background, settings.backgroundIntensity, Modifier.fillMaxSize(),
+                color = settings.backgroundColor, size = settings.patternSize)
             Column(
                 Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

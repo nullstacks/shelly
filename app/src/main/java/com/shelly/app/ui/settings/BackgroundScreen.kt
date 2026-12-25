@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shelly.app.data.AppBackground
 import com.shelly.app.data.AppSettings
+import com.shelly.app.data.BackgroundColor
+import com.shelly.app.data.PatternSize
 import com.shelly.app.data.ShellRepository
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
@@ -43,13 +45,15 @@ internal fun BackgroundLink(settings: AppSettings, open: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (settings.background == AppBackground.Default) IconTile(ShellIcons.Wallpaper, ShellColors.Accent, 36.dp)
+        if (settings.background == AppBackground.Default && settings.backgroundColor == BackgroundColor.Original) IconTile(ShellIcons.Wallpaper, ShellColors.Accent, 36.dp)
         else Box(Modifier.size(36.dp).clip(RoundedCornerShape(32)).border(1.dp, CardBorder, RoundedCornerShape(32))) {
-            BackgroundArt(settings.background, 100, Modifier.matchParentSize(), swatch = true)
+            BackgroundArt(settings.background, 100, Modifier.matchParentSize(), swatch = true,
+                color = settings.backgroundColor, size = settings.patternSize)
         }
         Column(Modifier.weight(1f)) {
             Text("App background", style = MaterialTheme.typography.titleMedium)
-            Text(settings.background.label, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+            val color = settings.backgroundColor.takeIf { it != BackgroundColor.Original }?.let { " · ${it.label}" }.orEmpty()
+            Text(settings.background.label + color, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
         }
         ShellIcon(ShellIcons.KeyboardArrowRight, null, tint = ShellColors.TextLo)
     }
@@ -108,11 +112,39 @@ internal fun BackgroundScreen(
                             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 for (style in row) {
-                                    BackgroundTile(style, style == current, Modifier.weight(1f).fillMaxHeight()) {
-                                        if (style != current) save { it.copy(background = style) }
+                                    BackgroundTile(style, settings, style == current, Modifier.weight(1f).fillMaxHeight()) {
+                                        if (style != current) save {
+                                            // Leaving the plain default starts with art that suits the theme.
+                                            val color = if (it.background == AppBackground.Default &&
+                                                it.backgroundColor == BackgroundColor.Original) BackgroundColor.Theme
+                                                else it.backgroundColor
+                                            it.copy(background = style, backgroundColor = color)
+                                        }
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+                val colors = BackgroundColor.entries
+                SurfaceCard {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Color", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Text(settings.backgroundColor.label, style = MaterialTheme.typography.labelLarge, color = ShellColors.Accent)
+                        }
+                        ShellyColorPicker(colors.map { colorOption(it) }, colors.indexOf(settings.backgroundColor)) { index ->
+                            save { it.copy(backgroundColor = colors[index]) }
+                        }
+                    }
+                }
+                if (current.patterned) SurfaceCard {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Pattern size", style = MaterialTheme.typography.titleMedium)
+                        ShellySegments(PatternSize.entries.map { it.label }, settings.patternSize.ordinal) { index ->
+                            save { it.copy(patternSize = PatternSize.entries[index]) }
                         }
                     }
                 }
@@ -134,6 +166,14 @@ internal fun BackgroundScreen(
                         }
                     }
                 }
+                val initial = if (current == AppBackground.Default) BackgroundColor.Original else BackgroundColor.Theme
+                if (settings.backgroundColor != initial || settings.patternSize != PatternSize.Medium ||
+                    settings.backgroundIntensity != AppBackground.InitialIntensity) {
+                    ShellyTextButton({
+                        save { it.copy(backgroundColor = initial, patternSize = PatternSize.Medium,
+                            backgroundIntensity = AppBackground.InitialIntensity) }
+                    }, Modifier.align(Alignment.CenterHorizontally)) { Text("Reset adjustments") }
+                }
                 Text("Your terminal and file previews keep their own colors.",
                     style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
             }
@@ -148,7 +188,16 @@ internal fun BackgroundScreen(
 }
 
 @Composable
-private fun BackgroundTile(style: AppBackground, selected: Boolean, modifier: Modifier, choose: () -> Unit) {
+private fun colorOption(color: BackgroundColor): ShellyColorOption = when (color) {
+    BackgroundColor.Theme -> ShellyColorOption(color.label, ShellColors.Accent, ShellIcons.Palette)
+    BackgroundColor.Original -> ShellyColorOption(color.label, ShellColors.Lilac, brush = androidx.compose.ui.graphics.Brush.sweepGradient(
+        listOf(AppAccent.Sky, AppAccent.Violet, AppAccent.Rose, AppAccent.Peach, AppAccent.Sky)
+            .map { if (ShellColors.dark) it.color else it.light }))
+    else -> AppAccent.from(color.name).let { ShellyColorOption(color.label, if (ShellColors.dark) it.color else it.light) }
+}
+
+@Composable
+private fun BackgroundTile(style: AppBackground, settings: AppSettings, selected: Boolean, modifier: Modifier, choose: () -> Unit) {
     Surface(
         modifier.clip(CardShape).selectable(selected, role = Role.RadioButton, onClick = choose),
         shape = CardShape,
@@ -157,7 +206,10 @@ private fun BackgroundTile(style: AppBackground, selected: Boolean, modifier: Mo
     ) {
         Column {
             Box(Modifier.fillMaxWidth().height(102.dp).clipToBounds()) {
-                BackgroundArt(style, 100, Modifier.matchParentSize(), swatch = true)
+                // Show what choosing this tile would apply, including the switch away from the plain default.
+                val color = if (settings.background == AppBackground.Default && style != AppBackground.Default &&
+                    settings.backgroundColor == BackgroundColor.Original) BackgroundColor.Theme else settings.backgroundColor
+                BackgroundArt(style, 100, Modifier.matchParentSize(), swatch = true, color = color, size = settings.patternSize)
                 if (selected) Box(
                     Modifier.align(Alignment.TopEnd).padding(10.dp).size(26.dp)
                         .background(ShellColors.Accent, CircleShape),

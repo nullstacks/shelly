@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import com.shelly.app.data.AppBackground
+import com.shelly.app.data.BackgroundColor
+import com.shelly.app.data.PatternSize
 import kotlin.math.*
 
 /**
@@ -33,28 +35,37 @@ internal fun BackgroundArt(
     intensity: Int,
     modifier: Modifier = Modifier,
     swatch: Boolean = false,
+    color: BackgroundColor = BackgroundColor.Original,
+    size: PatternSize = PatternSize.Medium,
 ) {
     val palette = ShellColors
+    val source = when (color) {
+        BackgroundColor.Theme -> palette.Accent
+        BackgroundColor.Original -> null
+        else -> AppAccent.from(color.name).let { if (palette.dark) it.color else it.light }
+    }
     if (style == AppBackground.Default) {
-        Spacer(modifier.background(palette.Ink))
+        Spacer(modifier.background(if (source == null) palette.Ink else source.over(palette.Ink, if (palette.dark) .09f else .07f)))
         return
     }
     val dark = palette.dark
+    val colors = remember(style, dark, palette.Ink, source) { artColors(style, dark, palette.Ink, source) }
+    val zoom = if (style.patterned) size.scale else 1f
     var dimensions by remember { mutableStateOf(IntSize.Zero) }
-    val key = ArtKey(style, dark, swatch, dimensions)
+    val key = ArtKey(style, colors, zoom, swatch, dimensions)
     val artwork by produceState<Artwork?>(null, key) {
         value = artworkCache.get(key)
         // Measurement can change before this effect starts. Validate the exact size used
         // by the worker so a first-frame zero radius never reaches a radial gradient.
         if (value == null && key.dimensions.width > 0 && key.dimensions.height > 0) {
             value = withContext(Dispatchers.Default) {
-                val size = key.dimensions.toSize()
+                val area = key.dimensions.toSize()
                 when (style) {
-                    AppBackground.AmbientMesh -> mesh(size, dark)
-                    AppBackground.AuroraGlow -> aurora(size, dark)
-                    AppBackground.DottedGrid -> dots(size, dark, swatch)
-                    AppBackground.TopographicLines -> contours(size, dark, swatch)
-                    else -> circuit(size, dark, swatch)
+                    AppBackground.AmbientMesh -> mesh(area, colors)
+                    AppBackground.AuroraGlow -> aurora(area, colors)
+                    AppBackground.DottedGrid -> dots(area, colors, zoom, swatch)
+                    AppBackground.TopographicLines -> contours(area, colors, zoom, swatch)
+                    else -> circuit(area, colors, zoom, swatch)
                 }.also { artworkCache.put(key, it) }
             }
         }
@@ -67,7 +78,7 @@ internal fun BackgroundArt(
     // Keep headings and system icons readable over the brightest part of each gradient.
     val limit = when {
         swatch -> 1f
-        style == AppBackground.AmbientMesh || style == AppBackground.AuroraGlow -> if (dark) .56f else .65f
+        style == AppBackground.AmbientMesh || style == AppBackground.AuroraGlow -> gradientLimit(dark)
         else -> 1f
     }
     Box(modifier) {
@@ -78,18 +89,68 @@ internal fun BackgroundArt(
 }
 
 private typealias Artwork = DrawScope.() -> Unit
-private data class ArtKey(val style: AppBackground, val dark: Boolean, val swatch: Boolean, val dimensions: IntSize)
+private data class ArtKey(val style: AppBackground, val colors: ArtColors, val zoom: Float, val swatch: Boolean, val dimensions: IntSize)
 private val artworkCache = android.util.LruCache<ArtKey, Artwork>(10)
 
+/** The most a full-strength gradient may cover the page color, so text stays readable. */
+internal fun gradientLimit(dark: Boolean) = if (dark) .56f else .65f
+
+// Compose lerp works in Oklab, where a faint tint over pure black rounds away to nothing.
+private fun Color.over(page: Color, amount: Float) = copy(alpha = amount).compositeOver(page)
+
+/** [base] fills the page, [stops] color the gradients and [tint] draws the pattern lines. */
+internal data class ArtColors(val base: List<Color>, val stops: List<Color> = emptyList(), val tint: Color = Color.Unspecified)
+
+private fun colors(vararg values: Long) = values.map { Color(it) }
+
+/** Without a [source] this returns the original artwork colors. Otherwise every shade comes from it. */
+internal fun artColors(style: AppBackground, dark: Boolean, ink: Color, source: Color?): ArtColors {
+    if (source == null) return when (style) {
+        AppBackground.AmbientMesh -> if (dark) ArtColors(colors(0xFF071C4D, 0xFF182B83, 0xFF010731),
+            colors(0xFF2468FF, 0xFFA857FC, 0xFF885CEA, 0xFFDD586F, 0xFFEC6DCC, 0xFF7285DE, 0xFFEF9089))
+            else ArtColors(colors(0xFFE4EDFF, 0xFFD3D5FF, 0xFFF3F6FF),
+                colors(0xFF8DB7FF, 0xFFBD93EF, 0xFFBA9AEA, 0xFFFFAEAB, 0xFFFFADDE, 0xFFA5B6E8, 0xFFFFD6AF))
+        AppBackground.AuroraGlow -> ArtColors(listOf(ink),
+            if (dark) colors(0xFF101942, 0xFF1A2055, 0xFF573891, 0xFFBA5799, 0xFFFF7087, 0xFFFFAC77)
+            else colors(0xFFF5F6FF, 0xFFECEBFF, 0xFFC8BAF5, 0xFFDAA1E5, 0xFFFFA5AA, 0xFFFFD5A4))
+        AppBackground.DottedGrid -> ArtColors(colors(if (dark) 0xFF161924 else 0xFFF3F5FB), tint = Color(if (dark) 0xFFBDC9EB else 0xFF505E86))
+        AppBackground.TopographicLines -> ArtColors(colors(if (dark) 0xFF090A10 else 0xFFF4F5FA), tint = Color(if (dark) 0xFFD3DBF4 else 0xFF42527C))
+        AppBackground.CircuitPattern -> ArtColors(colors(if (dark) 0xFF151824 else 0xFFF1F4FB), tint = Color(if (dark) 0xFFB9C6E7 else 0xFF354B7B))
+        AppBackground.Default -> ArtColors(listOf(ink))
+    }
+    val hsl = FloatArray(3).also { androidx.core.graphics.ColorUtils.colorToHSL(source.toArgb(), it) }
+    // Lean toward violet and pink so warm accents never drift through muddy greens.
+    val lean = if ((285f - hsl[0] + 360f) % 360f <= 180f) 1f else -1f
+    // Neighboring hues give the gradients depth. The luminance bound keeps text readable over yellows and greens.
+    fun shade(turn: Float, light: Float): Color {
+        val shifted = Color.hsl((hsl[0] + turn * lean + 360f) % 360f, hsl[1].coerceAtMost(.85f), light)
+        var mixed = shifted
+        var step = 0f
+        while (step < 1f && if (dark) mixed.luminance() > .42f else mixed.luminance() < .52f) {
+            step += .04f
+            mixed = lerp(shifted, if (dark) Color.Black else Color.White, step.coerceAtMost(1f))
+        }
+        return mixed
+    }
+    fun wash(amount: Float) = source.over(ink, amount)
+    return when (style) {
+        AppBackground.AmbientMesh -> ArtColors(
+            if (dark) listOf(wash(.16f), wash(.28f), wash(.05f)) else listOf(wash(.12f), wash(.18f), wash(.05f)),
+            listOf(-14f, 24f, 12f, 44f, 32f, -6f, 52f).map { shade(it, if (dark) .58f else .80f) })
+        AppBackground.AuroraGlow -> ArtColors(listOf(ink), listOf(wash(if (dark) .10f else .04f), wash(if (dark) .16f else .08f)) +
+            if (dark) listOf(shade(0f, .38f), shade(16f, .52f), shade(32f, .62f), shade(48f, .70f))
+            else listOf(shade(0f, .86f), shade(16f, .82f), shade(32f, .80f), shade(48f, .84f)))
+        else -> ArtColors(listOf(wash(if (dark) .07f else .05f)),
+            tint = Color.hsl(hsl[0], hsl[1].coerceAtMost(.75f), if (dark) .82f else .34f))
+    }
+}
+
 // Elliptical pools of color overlap across the central diagonal, fading to deep blue at the edges.
-private fun mesh(size: Size, dark: Boolean): Artwork {
-    val base = Brush.verticalGradient(
-        if (dark) listOf(Color(0xFF071C4D), Color(0xFF182B83), Color(0xFF010731))
-        else listOf(Color(0xFFE4EDFF), Color(0xFFD3D5FF), Color(0xFFF3F6FF))
-    )
+private fun mesh(size: Size, colors: ArtColors): Artwork {
+    val base = Brush.verticalGradient(colors.base)
     data class Pool(val center: Offset, val brush: Brush, val aspect: Float)
-    fun pool(x: Float, y: Float, rx: Float, ry: Float, night: Long, day: Long): Pool {
-        val c = Color(if (dark) night else day)
+    fun pool(x: Float, y: Float, rx: Float, ry: Float, stop: Int): Pool {
+        val c = colors.stops[stop]
         val center = Offset(x * size.width, y * size.height)
         val radius = rx * size.width
         val fade = Brush.radialGradient(
@@ -99,13 +160,13 @@ private fun mesh(size: Size, dark: Boolean): Artwork {
         return Pool(center, fade, ry * size.height / radius)
     }
     val pools = listOf(
-        pool(-.14f, .27f, .88f, .38f, 0xFF2468FF, 0xFF8DB7FF),
-        pool(.08f, .39f, .95f, .36f, 0xFFA857FC, 0xFFBD93EF),
-        pool(.98f, .56f, .82f, .29f, 0xFF885CEA, 0xFFBA9AEA),
-        pool(.83f, .50f, .66f, .22f, 0xFFDD586F, 0xFFFFAEAB),
-        pool(.25f, .412f, .68f, .226f, 0xFFEC6DCC, 0xFFFFADDE),
-        pool(.5f, .51f, .69f, .22f, 0xFF7285DE, 0xFFA5B6E8),
-        pool(.48f, .446f, .60f, .162f, 0xFFEF9089, 0xFFFFD6AF),
+        pool(-.14f, .27f, .88f, .38f, 0),
+        pool(.08f, .39f, .95f, .36f, 1),
+        pool(.98f, .56f, .82f, .29f, 2),
+        pool(.83f, .50f, .66f, .22f, 3),
+        pool(.25f, .412f, .68f, .226f, 4),
+        pool(.5f, .51f, .69f, .22f, 5),
+        pool(.48f, .446f, .60f, .162f, 6),
     )
     return {
         drawRect(base)
@@ -116,13 +177,11 @@ private fun mesh(size: Size, dark: Boolean): Artwork {
 }
 
 // A broad dark oval leaves two curved bands of coral and violet at the ends of the screen.
-private fun aurora(size: Size, dark: Boolean): Artwork {
-    val colors = if (dark) listOf(0xFF101942, 0xFF1A2055, 0xFF573891, 0xFFBA5799, 0xFFFF7087, 0xFFFFAC77)
-        else listOf(0xFFF5F6FF, 0xFFECEBFF, 0xFFC8BAF5, 0xFFDAA1E5, 0xFFFFA5AA, 0xFFFFD5A4)
+private fun aurora(size: Size, colors: ArtColors): Artwork {
     val stops = listOf(0f, .50f, .68f, .80f, .865f, .94f)
     val radius = size.width * 1.26f
     val gradient = Brush.radialGradient(
-        *stops.mapIndexed { i, stop -> stop to Color(colors[i]) }.toTypedArray(),
+        *stops.mapIndexed { i, stop -> stop to colors.stops[i] }.toTypedArray(),
         center = size.center, radius = radius,
     )
     val sy = .548f * size.height / radius
@@ -133,8 +192,8 @@ private fun aurora(size: Size, dark: Boolean): Artwork {
     }
 }
 
-private fun dots(size: Size, dark: Boolean, swatch: Boolean): Artwork {
-    val spacing = max(size.minDimension, size.maxDimension / 2.5f) / (if (swatch) 15f else 46f)
+private fun dots(size: Size, colors: ArtColors, zoom: Float, swatch: Boolean): Artwork {
+    val spacing = max(size.minDimension, size.maxDimension / 2.5f) / (if (swatch) 15f else 46f) * zoom
     val columns = ceil(size.width / spacing).toInt()
     val rows = ceil(size.height / spacing).toInt()
     val points = buildList<Offset> {
@@ -142,22 +201,21 @@ private fun dots(size: Size, dark: Boolean, swatch: Boolean): Artwork {
             add(Offset((i + .5f) * spacing, (j + .5f) * spacing))
         }
     }
-    val tint = if (dark) Color(0xFFBDC9EB) else Color(0xFF505E86)
     return {
-        drawRect(if (dark) Color(0xFF161924) else Color(0xFFF3F5FB))
-        drawPoints(points, PointMode.Points, tint.copy(alpha = if (swatch) .31f else .17f),
+        drawRect(colors.base.first())
+        drawPoints(points, PointMode.Points, colors.tint.copy(alpha = if (swatch) .31f else .17f),
             strokeWidth = spacing * .18f, cap = StrokeCap.Round)
     }
 }
 
 // Sample a warped height field. Interpolate contour crossings inside each triangle to
 // keep the lines continuous through saddles, bends and isolated closed summits.
-private fun contours(size: Size, dark: Boolean, swatch: Boolean): Artwork {
+private fun contours(size: Size, colors: ArtColors, zoom: Float, swatch: Boolean): Artwork {
     val unit = max(size.minDimension, size.maxDimension / 2.5f)
     val step = unit / if (swatch) 46 else 96
     val cols = ceil(size.width / step).toInt() + 1
     val rows = ceil(size.height / step).toInt() + 1
-    val frequency = (if (swatch) 2.5 else 5.2) * step / unit
+    val frequency = (if (swatch) 2.5 else 5.2) * step / unit / zoom
     fun height(i: Int, j: Int): Float {
         val x = i * frequency
         val y = j * frequency
@@ -195,16 +253,15 @@ private fun contours(size: Size, dark: Boolean, swatch: Boolean): Artwork {
         segment(k + 1, k + cols + 1, k + cols)
     }
     val stroke = Stroke(width = unit / if (swatch) 150 else 460, cap = StrokeCap.Round)
-    val tint = if (dark) Color(0xFFD3DBF4) else Color(0xFF42527C)
     return {
-        drawRect(if (dark) Color(0xFF090A10) else Color(0xFFF4F5FA))
-        drawPath(path, tint.copy(alpha = if (swatch) .25f else .155f), style = stroke)
+        drawRect(colors.base.first())
+        drawPath(path, colors.tint.copy(alpha = if (swatch) .25f else .155f), style = stroke)
     }
 }
 
 // Parallel traces with 45-degree elbows and hollow plated contacts, in board coordinates.
-private fun circuit(size: Size, dark: Boolean, swatch: Boolean): Artwork {
-    val unit = max(size.minDimension, size.maxDimension / 2.25f) / if (swatch) 220f else 400f
+private fun circuit(size: Size, colors: ArtColors, zoom: Float, swatch: Boolean): Artwork {
+    val unit = max(size.minDimension, size.maxDimension / 2.25f) / (if (swatch) 220f else 400f) * zoom
     val width = size.width / unit
     val height = size.height / unit
     val traces = Path()
@@ -220,6 +277,8 @@ private fun circuit(size: Size, dark: Boolean, swatch: Boolean): Artwork {
         for (i in steps.indices step 2) {
             px += steps[i]
             py += steps[i + 1]
+            // A smaller pattern shows more of the board, so carry its outer traces off the screen.
+            if (zoom < 1f && i == steps.size - 2 && abs(steps[i + 1]) >= 170f) py += height * sign(steps[i + 1])
             traces.lineTo(px, py)
         }
     }
@@ -264,7 +323,7 @@ private fun circuit(size: Size, dark: Boolean, swatch: Boolean): Artwork {
         pad(x + 266, y + 89)
         track(x + 133, y + 111, 0f,41f, 24f,24f, 0f,190f)
     }
-    val color = if (dark) Color(0xFFB9C6E7) else Color(0xFF354B7B)
+    val color = colors.tint
     fun fade(alpha: Float) = Brush.radialGradient(
         0f to color.copy(alpha = alpha), .5f to color.copy(alpha = alpha * .58f),
         1f to color.copy(alpha = alpha * .045f),
@@ -275,7 +334,7 @@ private fun circuit(size: Size, dark: Boolean, swatch: Boolean): Artwork {
     val line = Stroke(if (swatch) 1.45f else 1f, join = StrokeJoin.Round)
     val ring = Stroke(1.4f)
     return {
-        drawRect(if (dark) Color(0xFF151824) else Color(0xFFF1F4FB))
+        drawRect(colors.base.first())
         scale(unit, unit, Offset.Zero) {
             drawPath(traces, tracks, style = line)
             drawPath(contacts, pads, style = ring)

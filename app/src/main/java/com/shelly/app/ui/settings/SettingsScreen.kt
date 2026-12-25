@@ -3,14 +3,12 @@ package com.shelly.app.ui.settings
 import com.shelly.app.ui.design.*
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -233,39 +230,12 @@ private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, on
                 Text("App accent", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 Text(current.name, color = palette.Accent, style = MaterialTheme.typography.labelLarge)
             }
-            BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
-                val options = AppAccent.entries.filter { it != AppAccent.Wallpaper || wallpaper != null }
-                val columns = if (maxWidth >= 40.dp * options.size) options.size
-                    else (maxWidth / 48.dp).toInt().coerceIn(1, (options.size + 1) / 2)
-                val cell = (maxWidth / columns).coerceAtMost(64.dp)
-                Column(Modifier.fillMaxWidth()) {
-                    for (line in options.chunked(columns)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            for (accent in line) {
-                                val selected = accent == current
-                                val color = if (accent == AppAccent.Wallpaper) wallpaper!!.primary
-                                    else if (palette.dark) accent.color else accent.light
-                                Box(
-                                    Modifier.width(cell).height(48.dp).clip(CircleShape)
-                                        .semantics { contentDescription = accent.name }
-                                        .selectable(selected, role = Role.RadioButton) { onAccent(accent) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Box(Modifier.size(40.dp)
-                                        .then(if (selected) Modifier.border(2.dp, color, CircleShape) else Modifier)
-                                        .padding(5.dp).background(color, CircleShape),
-                                        contentAlignment = Alignment.Center) {
-                                        if (selected || accent == AppAccent.Wallpaper)
-                                            ShellIcon(if (selected) ShellIcons.Check else ShellIcons.Wallpaper, null,
-                                                Modifier.size(18.dp), tint = palette.Ink)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-             BackgroundLink(settings, onBackground)
+            val options = AppAccent.entries.filter { it != AppAccent.Wallpaper || wallpaper != null }
+            ShellyColorPicker(options.map {
+                if (it == AppAccent.Wallpaper) ShellyColorOption(it.name, wallpaper!!.primary, ShellIcons.Wallpaper)
+                else ShellyColorOption(it.name, if (palette.dark) it.color else it.light)
+            }, options.indexOf(current)) { onAccent(options[it]) }
+            BackgroundLink(settings, onBackground)
         }
     }
 }
@@ -275,7 +245,7 @@ private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, on
 private fun AppearanceSample(label: String, accent: androidx.compose.ui.graphics.Color) {
     androidx.compose.foundation.Canvas(Modifier.size(34.dp, 46.dp).clip(ControlShape)) {
         val white = androidx.compose.ui.graphics.Color.White
-        val black = if (label == "Dim") androidx.compose.ui.graphics.Color(0xFF1F232B) else androidx.compose.ui.graphics.Color.Black
+        val black = if (label != "Dark") androidx.compose.ui.graphics.Color(0xFF1F232B) else androidx.compose.ui.graphics.Color.Black
         val dark = when (label) {
             "Light" -> size.width
             "Dim", "Dark" -> 0f

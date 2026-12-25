@@ -65,7 +65,8 @@ internal fun ShellySecondaryButton(
     if (LocalAlertTint.current != null) return AlertButton(onClick, enabled, modifier, content)
     val source = remember { MutableInteractionSource() }
     FilledTonalButton(onClick, modifier.pressFeedback(source), enabled, shape = shape, border = border,
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = ShellColors.Accent.copy(.12f),
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor =
+            if (ShellColors.dim) ShellColors.AccentSurface else ShellColors.Accent.copy(.12f),
             contentColor = ShellColors.Accent), interactionSource = source, contentPadding = contentPadding, content = content)
 }
 
