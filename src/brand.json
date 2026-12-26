@@ -1,0 +1,119 @@
+{
+  "name": "Shelly",
+  "domain": "nullstacks.github.io/shelly",
+  "accent": "#a96fff",
+  "palette": {
+    "paper": "#fbf8ff",
+    "ink": "#1b1036",
+    "accents": [
+      "#ffd23f",
+      "#3fc4b6"
+    ]
+  },
+  "dark": true,
+  "logo": {
+    "from": "navbar",
+    "kind": "badge",
+    "light": false,
+    "ratio": 1
+  },
+  "phoneLogo": {
+    "x": 46,
+    "y": 46
+  },
+  "fonts": {
+    "display": "Gabarito",
+    "body": "Figtree",
+    "weight": 700,
+    "faces": [
+      {
+        "family": "Gabarito",
+        "file": "font-0.woff2",
+        "weight": "400 900"
+      },
+      {
+        "family": "Figtree",
+        "file": "font-1.woff2",
+        "weight": "300 900"
+      }
+    ]
+  },
+  "headline": "Your servers, in your pocket.",
+  "shout": "Meet Shelly.",
+  "footer": "nullstacks.github.io/shelly",
+  "intro": [
+    "Terminal",
+    "Files",
+    "Tunnels"
+  ],
+  "prompt": "ssh pi@raspberrypi.local",
+  "chips": [
+    "Light",
+    "Dim",
+    "Dark"
+  ],
+  "keys": [
+    "Ctrl",
+    "B"
+  ],
+  "words": [
+    "Terminal",
+    "Files",
+    "Monitor",
+    "Tunnels"
+  ],
+  "topics": [
+    "Terminal",
+    "Files",
+    "Monitor",
+    "Tunnels",
+    "Automation",
+    "Snippets",
+    "tmux",
+    "Mosh"
+  ],
+  "ends": "for Android",
+  "command": "ssh pi@raspberrypi.local",
+  "rows": [
+    {
+      "title": "Keep every shell open",
+      "text": "Tabs, tmux and Mosh",
+      "icon": "Terminal"
+    },
+    {
+      "title": "Fix that config file",
+      "text": "Browse and edit over SFTP",
+      "icon": "FolderOpen"
+    },
+    {
+      "title": "See why the fan is loud",
+      "text": "Live CPU, memory and disk",
+      "icon": "MonitorHeart"
+    },
+    {
+      "title": "Reach the dashboard",
+      "text": "SSH tunnels from your phone",
+      "icon": "Route"
+    }
+  ],
+  "icons": [
+    "Terminal",
+    "FolderOpen",
+    "MonitorHeart",
+    "Route",
+    "DataObject",
+    "History",
+    "crab-home.png",
+    "crab-monitor.png",
+    "crab-access.png"
+  ],
+  "shots": [
+    "shot-sessions.png",
+    "shot-monitor.png",
+    "shot-home.png",
+    "shot-files.png"
+  ],
+  "screen": "tablet.png",
+  "closeup": "closeup.png",
+  "sound": "sound.wav"
+}
