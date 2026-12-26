@@ -130,15 +130,8 @@ internal class LocalShellStore(
     }
 
     fun keys(): List<SshKey> = readList("keys") { json ->
-        val type = json.getString("type")
-        val storedSize = json.getInt("bits")
-        val bits = when {
-            type == "ED25519" && storedSize == 32 -> 256
-            type == "ED448" && storedSize == 57 -> 448
-            else -> storedSize
-        }
         SshKey(
-            json.getString("id"), json.getString("name"), type, bits,
+            json.getString("id"), json.getString("name"), json.getString("type"), json.getInt("bits"),
             json.getString("fingerprint"), json.getString("createdAt"), json.getBoolean("hasPassphrase"),
             json.getString("publicKey"),
         )
@@ -156,9 +149,9 @@ internal class LocalShellStore(
             fontId = json.optString("fontId", "system"),
             backgroundSessions = json.optBoolean("backgroundSessions", true),
             recordHistory = json.optBoolean("recordHistory", true),
-            accent = json.optString("accent", if (json.length() == 0) "Sky" else "Violet"),
-            appearance = json.optString("appearance", if (json.length() == 0) "System" else "Dark"),
-            appMotion = AppMotion.entries.find { it.name == json.optString("appMotion", json.optString("navigationMotion")) } ?: AppMotion.Smooth,
+            accent = json.optString("accent", "Sky"),
+            appearance = json.optString("appearance", "System"),
+            appMotion = AppMotion.entries.find { it.name == json.optString("appMotion") } ?: AppMotion.Smooth,
             reduceTransparency = json.optBoolean("reduceTransparency", false),
             workspace = WorkspaceSettings.decode(json.optJSONObject("workspace")),
             background = AppBackground.from(json.optString("background")),

@@ -115,17 +115,15 @@ internal data class ShortcutLayout(val items: List<Shortcut>) {
     }
 
     companion object {
-        fun defaults(legacy: String = ""): ShortcutLayout {
-            val bar =
-                legacy.split(" ").filter { it in builtInKeys }.distinct().ifEmpty { defaultBar }
+        fun defaults(): ShortcutLayout {
             return ShortcutLayout(
-                (bar + (builtInKeys - bar.toSet())).map { key ->
+                (defaultBar + (builtInKeys - defaultBar.toSet())).map { key ->
                     Shortcut(
                         "key:$key",
                         key,
                         KeyKind.BuiltIn,
                         key,
-                        if (key in bar) KeyArea.Bar else KeyArea.Menu,
+                        if (key in defaultBar) KeyArea.Bar else KeyArea.Menu,
                     )
                 }
             )
@@ -157,6 +155,6 @@ internal const val ShortcutNote = "keys.layout"
 
 internal fun LocalShellStore.shortcuts(): ShortcutLayout {
     val text = note(ShortcutNote)
-    return if (text.isEmpty()) ShortcutLayout.defaults(note("keys"))
+    return if (text.isEmpty()) ShortcutLayout.defaults()
     else ShortcutLayout.decode(text)
 }

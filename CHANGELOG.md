@@ -1,3 +1,7 @@
+# Shelly 0.27.1 · Cleanup
+
+- Remove code that converted settings and shortcut layouts from much older versions, and the one-time widget cleanup from 0.27.0. Nothing changes in how the app works.
+
 # Shelly 0.27.0 · Without home screen widgets
 
 - Remove the Hosts, Server health and Open sessions widgets added in 0.26.0, along with **Settings → Widgets**. Any you placed disappear from your home screen after the update.

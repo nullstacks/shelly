@@ -344,7 +344,7 @@ class WorkspaceTest {
         capture("tunnel-editor")
     }
 
-    @Test fun featureSettingsHandleOlderAndInvalidData() {
+    @Test fun featureSettingsHandleMissingAndInvalidData() {
         val store = LocalShellStore(compose.activity)
         store.prefs.edit().putString("settings", """{"fontSize":16}""").commit()
         assertEquals(WorkspaceSettings(), store.settings().workspace)
@@ -605,16 +605,15 @@ class WorkspaceTest {
         assertEquals(AppBackground.AuroraGlow, store.settings().background)
     }
 
-    @Test fun revisionShortcutValidationMigrationAndReset(){
-        val migrated=ShortcutLayout.defaults("Esc bad F3 Esc Tab")
-        assertEquals(listOf("Esc","F3","Tab"),migrated.inArea(KeyArea.Bar).map{it.label})
+    @Test fun revisionShortcutValidationAndReset(){
+        val defaults=ShortcutLayout.defaults()
         val custom=Shortcut("custom:demo","Logs",KeyKind.Insert,"tail -f ",KeyArea.Menu,KeySymbol.Bolt,KeyAccent.Mint)
         for(value in listOf("a\nb","a\rb","x\u001b","x\u0000","a\u2028b","a\u007f"))assertFalse(custom.copy(value=value).valid())
         assertFalse(custom.copy(kind=KeyKind.Combo,value="Shift+F3").valid())
         assertFalse(custom.copy(kind=KeyKind.Special,value="Enter").valid())
         assertTrue(custom.copy(kind=KeyKind.Special,value="F12").valid())
         assertTrue(custom.copy(kind=KeyKind.Snippet,value="snippet-id").valid())
-        val edited=migrated.place(custom,KeyArea.Menu,0).place(custom,KeyArea.Bar,1)
+        val edited=defaults.place(custom,KeyArea.Menu,0).place(custom,KeyArea.Bar,1)
         assertEquals(custom.id,edited.inArea(KeyArea.Bar)[1].id)
         assertEquals(edited,ShortcutLayout.decode(edited.encode()))
         assertEquals(custom.id,edited.reset().inArea(KeyArea.Available).single().id)
@@ -722,10 +721,10 @@ class WorkspaceTest {
         assertTrue(opened)
     }
 
-    @Test fun previousSettingsKeepTheirAppearance() {
+    @Test fun partialSettingsUseCurrentDefaults() {
         val store = LocalShellStore(compose.activity)
         store.prefs.edit().putString("settings", """{"accent":"Mint","fontSize":18}""").commit()
-        assertEquals("Dark", store.settings().appearance)
+        assertEquals("System", store.settings().appearance)
         assertEquals("Mint", store.settings().accent)
         assertEquals(18f, store.settings().fontSize)
     }
@@ -790,18 +789,6 @@ class WorkspaceTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
         compose.onNodeWithText("Reduce transparency").assertIsOn().performClick()
         assertEquals(initial, store.settings())
-    }
-
-    @Test fun legacyPixelPreferencesKeepAppearanceAndClassicNavigation() {
-        val store = LocalShellStore(compose.activity)
-        store.prefs.edit().putString("settings", """{"iconStyle":"Pixel","appearance":"Light","accent":"Mint"}""").commit()
-        launchApp()
-        compose.onNodeWithText("Settings").performClick()
-        compose.onNodeWithText("Pixel").assertDoesNotExist()
-        assertEquals("Mint", store.settings().accent)
-        assertEquals("Light", store.settings().appearance)
-        for (tab in Tab.entries) for (selected in listOf(true, false))
-            assertTrue(compose.activity.resources.getResourceEntryName(tab.artwork(selected)).startsWith("ic_classic_nav_"))
     }
 
     @Test fun nativeIconCatalog() {
@@ -2910,20 +2897,6 @@ class WorkspaceTest {
         val title = compose.onAllNodesWithText("Add an SSH key").onLast().fetchSemanticsNode().boundsInRoot
         for (label in listOf("Generate new key", "Import from file"))
             assertEquals(title.left, compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.left, 1f)
-    }
-
-    @Test fun oldWidgetDataIsCleared() {
-        val app = compose.activity.applicationContext
-        // The store reads its saved keys once, so the old data has to be there first, as it is after an update.
-        app.getSharedPreferences("shelly", 0).edit().putString("extra.widget.health.dev", "old").putString("extra.keep", "kept").commit()
-        app.getSharedPreferences("shelly_widgets", 0).edit().putString("widget.1", "{}").commit()
-        val store = LocalShellStore(app)
-        val work = java.io.File(app.noBackupFilesDir, "androidx.work.workdb").apply { writeText("old") }
-        com.shelly.app.data.clearOldWidgets(app, store)
-        assertFalse(store.prefs.contains("extra.widget.health.dev"))
-        assertTrue(store.prefs.contains("extra.keep"))
-        assertTrue(app.getSharedPreferences("shelly_widgets", 0).all.isEmpty())
-        assertFalse(work.exists())
     }
 
     private fun checkBottomActions(label: String) {
