@@ -1,3 +1,13 @@
+# Shelly 0.26.0 · Home screen widgets
+
+- Add a **Hosts** widget: open a shell or Files on a saved host. Show all hosts, pinned hosts or one host.
+- Add a **Server health** widget: CPU, memory and disk for one Linux server, with recent CPU history at the largest size. Refresh it with a tap, or turn on a check every 30 minutes or every hour.
+- Add an **Open sessions** widget: see which shells are open and return to one.
+- Widgets resize and follow your appearance and accent. Preview them in **Settings → Widgets**. They stay readable while Shelly is locked, but opening anything still needs your unlock.
+- Background checks never accept a new server fingerprint or ask for a sign-in code.
+- Forms, cards, lists and prompts now share the same margins and alignment across the app.
+- Labels next to checkboxes in Backup & restore can be tapped too.
+
 # Shelly 0.25.1 · Easier prompts and file selection
 
 - Close, delete and run prompts are now a solid panel on the bottom edge, with large filled buttons in thumb reach.

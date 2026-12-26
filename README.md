@@ -6,9 +6,9 @@ Shelly is an Android SSH client for managing servers from a phone or tablet. Kee
 
 Shelly includes the [native Compose redesign](docs/redesign/README.md).
 
-**[What changed in 0.25.1](CHANGELOG.md)** · Android 8.0+
+**[What changed in 0.26.0](CHANGELOG.md)** · Android 8.0+
 
-[Download Shelly 0.25.1](https://github.com/nullstacks/shelly/releases/download/v0.25.1/Shelly-0.25.1-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
+[Download Shelly 0.26.0](https://github.com/nullstacks/shelly/releases/download/v0.26.0/Shelly-0.26.0-release.apk) · [All releases](https://github.com/nullstacks/shelly/releases)
 
 ## Appearance
 
@@ -114,6 +114,18 @@ Open **Settings → Features & navigation** to choose the tabs, tools and shortc
 | <img src="docs/workspace/features.png" width="240" alt="Monitor turned off with four tabs remaining"> | <img src="docs/workspace/shortcuts.png" width="240" alt="Home and terminal shortcuts"> | <img src="docs/workspace/tool-defaults.png" width="240" alt="Paused, read-only Monitor and Automation preferences"> |
 
 Use **Defaults** to configure Monitor, Automation and SSH tunnels. Turn a tool on in **Features** to see its defaults. Read-only Monitor removes server action menus within Monitor. Automation still requires review. Tunnel profiles keep their original type. The reset button on this page restores feature settings only.
+
+## Home screen widgets
+
+Add them from **Settings → Widgets**, or touch and hold your home screen and choose **Widgets**. All three can be resized and follow Shelly's appearance and accent.
+
+- **Hosts** opens a shell or Files on a saved host. Show all hosts, pinned hosts or one host.
+- **Server health** shows CPU, memory and disk for one Linux server, plus recent CPU history at the largest size. Tap refresh for a new reading, or tap the widget to open Monitor. Rings turn amber at 75% and red at 90%.
+- **Open sessions** returns you to a shell that is still open.
+
+Automatic health checks are off by default. You can turn on a check every 30 minutes or every hour for each widget. Android may delay them to save battery. A widget never accepts a new server fingerprint or asks for a sign-in code; it shows **Needs sign-in** instead. After a refused sign-in, automatic checks stop until a refresh or Monitor succeeds.
+
+Widgets stay readable while Shelly is locked. Opening anything from one still needs your unlock. The last 24 readings for each server are encrypted on this device, left out of backups and deleted with the host.
 
 ## Monitor and terminal search
 
