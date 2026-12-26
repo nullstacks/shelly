@@ -1,3 +1,8 @@
+# Shelly 0.28.0 · A new logo
+
+- Shelly has a new logo: a solid shell on bright purple, matching the hermit crab. It replaces the thin spiral on your home screen and throughout the app, and is easier to recognize at small sizes.
+- With Android's themed icons, the shell takes your wallpaper colors as one clean shape.
+
 # Shelly 0.27.1 · Cleanup
 
 - Remove code that converted settings and shortcut layouts from much older versions, and the one-time widget cleanup from 0.27.0. Nothing changes in how the app works.

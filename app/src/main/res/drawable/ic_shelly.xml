@@ -9,8 +9,5 @@
                 android:startColor="@color/shelly_icon_tile_top" android:endColor="@color/shelly_icon_tile_bottom" />
         </aapt:attr>
     </path>
-    <path android:strokeColor="@color/shelly_icon_ink" android:strokeWidth="10" android:strokeLineCap="round"
-        android:strokeLineJoin="round" android:pathData="@string/shelly_shell_path" />
-    <path android:strokeColor="@color/shelly_icon_ink" android:strokeWidth="8" android:strokeLineCap="round"
-        android:strokeLineJoin="round" android:pathData="@string/shelly_prompt_path" />
+    <path android:fillColor="@color/shelly_icon_ink" android:pathData="@string/shelly_shell_path" />
 </vector>

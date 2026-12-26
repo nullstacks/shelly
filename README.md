@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/shelly-spiral-shell.svg" width="96" height="96" alt="Shelly logo">
+<img src="docs/shelly-logo.svg" width="96" height="96" alt="Shelly logo">
 
 # Shelly
 
