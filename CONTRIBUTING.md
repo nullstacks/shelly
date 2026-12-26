@@ -22,7 +22,7 @@ Bug reports, ideas and focused fixes are welcome.
 
 5. For interface changes, check Light, Dim and Dark, a narrow screen and large text. Add screenshots to the pull request.
 
-See the [README](README.md) for build requirements. The debug build installs separately from the release app.
+See [building Shelly](docs/BUILDING.md) for build requirements. The debug build installs separately from the release app.
 
 ## License
 
