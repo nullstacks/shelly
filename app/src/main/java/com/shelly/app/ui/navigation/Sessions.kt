@@ -40,7 +40,7 @@ internal fun Page(
         Column(Modifier.fillMaxSize()) {
             if (back != null) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     WorkspaceBack(back)
@@ -93,12 +93,12 @@ internal fun Panel(
 ) {
     SurfaceCard {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = CardInset, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 when {
-                    system != null -> OsAvatar(system, 40.dp)
+                    system != null -> OsAvatar(system, CardIcon)
                     file != null -> FileIcon(file)
                     symbol != null -> IconTile(symbol, tone)
                 }
@@ -120,7 +120,7 @@ internal fun Panel(
 internal fun Actions(body: @Composable RowScope.() -> Unit) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(ListGap),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         content = body,
     )

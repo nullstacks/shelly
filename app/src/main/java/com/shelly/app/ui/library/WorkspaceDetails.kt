@@ -104,10 +104,10 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                 items(shown, key = Snippet::id) { snippet ->
                     SurfaceCard(Modifier.animateItem()) {
                         Row(
-                            Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            Modifier.padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap),
                         ) {
-                            IconTile(ShellIcons.DataObject, ShellColors.Lilac, 39.dp)
+                            IconTile(ShellIcons.DataObject, ShellColors.Lilac, CardIcon)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(snippet.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (snippet.favorite || snippet.tags.isNotBlank() || snippet.folder.isNotBlank()) {
@@ -143,15 +143,15 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
             onDismissRequest = { if (!busy) editing = null },
             title = { Text(if (snippets.any { it.id == id }) "Edit snippet" else "New snippet") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(ItemGap)) {
                     ShellTextField(title, { title = it.take(80) }, "Name", enabled = !busy)
                     ShellTextField(folder,{folder=it.take(60)},"Folder")
                     ShellTextField(tags,{tags=it.take(120)},"Tags")
-                    Row(verticalAlignment=Alignment.CenterVertically){ShellyCheck(favorite,{favorite=it});Text("Favorite")}
                     ShellyField(command, { command = it.take(16000) }, label = { Text("Command") },
                         enabled = !busy, minLines = 2, maxLines = 6,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
+                    ShellyToggleField("Favorite", favorite, { favorite = it }, enabled = !busy)
                     error?.let { Text(it, color = ShellColors.Danger) }
                 }
             },
@@ -206,12 +206,12 @@ fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
                 "Fingerprints appear here after you verify a server for the first time.", Modifier.align(Alignment.Center))
         } else {
             LazyColumn(contentPadding = PaddingValues(start = PageGutter, top = DetailTopInset, end = PageGutter, bottom = LocalDockInset.current + 20.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                verticalArrangement = Arrangement.spacedBy(ListGap)) {
                 items(known, key = KnownHost::endpoint) { host ->
                     SurfaceCard {
-                        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            IconTile(ShellIcons.Fingerprint, ShellColors.Accent, 40.dp)
+                        Row(Modifier.fillMaxWidth().padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
+                            IconTile(ShellIcons.Fingerprint, ShellColors.Accent, CardIcon)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(host.endpoint, style = MaterialTheme.typography.titleMedium)
                                 SelectionContainer {

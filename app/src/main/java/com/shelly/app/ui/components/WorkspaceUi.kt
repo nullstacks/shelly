@@ -22,7 +22,7 @@ import com.shelly.app.ui.theme.*
 @Composable
 fun WorkspaceTitle(title: String, description: String? = null, mark: Boolean = false, horizontalPadding: Dp = PageGutter) {
     // The brand mark lives on Home; repeating it on every tab only adds noise, so [mark] is ignored.
-    Column(Modifier.fillMaxWidth().padding(start = horizontalPadding + 4.dp, end = horizontalPadding, top = 24.dp, bottom = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = horizontalPadding, end = horizontalPadding, top = 24.dp, bottom = 12.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -49,7 +49,7 @@ fun WorkspaceRow(
         onClick, modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
         border = BorderStroke(1.dp, CardBorder),
     ) {
-        WorkspaceRowContent(title, detail, icon, tint)
+        WorkspaceRowContent(title, detail, icon, tint, size = CardIcon)
     }
 }
 
@@ -70,9 +70,9 @@ fun GroupRow(
 }
 
 @Composable
-private fun WorkspaceRowContent(title: String, detail: String?, icon: ImageVector, tint: Color, trailing: String? = null) {
-    ShellyListRow(title, detail, padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        leading = { IconTile(icon, tint, 32.dp) }) {
+private fun WorkspaceRowContent(title: String, detail: String?, icon: ImageVector, tint: Color, trailing: String? = null, size: Dp = RowIcon) {
+    ShellyListRow(title, detail, padding = PaddingValues(horizontal = CardInset, vertical = 10.dp),
+        leading = { IconTile(icon, tint, size) }) {
         if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelLarge, color = ShellColors.TextLo, maxLines = 1)
         ShellIcon(ShellIcons.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo.copy(alpha = .7f))
     }
@@ -81,13 +81,13 @@ private fun WorkspaceRowContent(title: String, detail: String?, icon: ImageVecto
 @Composable
 internal fun ShellyListRow(
     title: String, detail: String?, modifier: Modifier = Modifier,
-    padding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    padding: PaddingValues = PaddingValues(horizontal = CardInset, vertical = 10.dp),
     monospaceTitle: Boolean = false, monospaceDetail: Boolean = false,
     enabled: Boolean = true, lineLimit: Int = 2,
     leading: (@Composable () -> Unit)? = null, trailing: @Composable () -> Unit = {},
 ) {
     Row(modifier.fillMaxWidth().heightIn(min = 60.dp).padding(padding),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
         leading?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = if (monospaceTitle) MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono)

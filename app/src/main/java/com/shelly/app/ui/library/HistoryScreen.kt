@@ -119,7 +119,7 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
             if (!settings.recordHistory) item {
                 SurfaceCard {
                     Row(
-                        Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        Modifier.padding(start = CardInset, end = 6.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         ShellIcon(ShellIcons.PauseCircle, null, tint = ShellColors.Amber)
@@ -183,7 +183,7 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                 stickyHeader(key = "day-${records.first().at}") {
                     Text(
                         historyDay(records.first().at),
-                        Modifier.fillMaxWidth().background(ShellColors.Ink).padding(top = 10.dp, bottom = 4.dp),
+                        Modifier.fillMaxWidth().background(ShellColors.Ink).padding(start = CardInset, top = 10.dp, bottom = 4.dp),
                         color = ShellColors.TextLo, style = MaterialTheme.typography.titleSmall,
                     )
                 }
@@ -256,7 +256,7 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
 @Composable
 private fun CommandRow(record: CommandRecord, showHost: Boolean, copy: () -> Unit, onClick: () -> Unit) {
     SurfaceCard(Modifier.clip(CardShape).clickable(onClickLabel = "Command options", onClick = onClick)) {
-        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        Row(Modifier.fillMaxWidth().padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

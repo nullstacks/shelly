@@ -1,5 +1,6 @@
 package com.shelly.app.ui.library
 
+import com.shelly.app.ui.components.SwitchRow
 import com.shelly.app.ui.components.matchesHost
 
 import com.shelly.app.ui.components.ShellyHostRow
@@ -322,7 +323,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                             Text(
                                 resolved.getOrNull()?.let { "$ " + it }
                                     ?: resolved.exceptionOrNull()?.message.orEmpty(),
-                                Modifier.padding(14.dp),
+                                Modifier.padding(12.dp),
                                 color =
                                     if (resolved.isSuccess) ShellColors.Online
                                     else ShellColors.Amber,
@@ -470,14 +471,14 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                             Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ShellyCheck(
+                            ShellyCheckRow(
                                 picked.any { it.id == h.id },
                                 { selected ->
                                     picked.removeAll { it.id == h.id }
                                     if (selected) picked.add(h)
                                 },
-                            )
-                            ShellyHostRow(h, Modifier.weight(1f), showAvatar = true)
+                                Modifier.weight(1f),
+                            ) { ShellyHostRow(h, padding = PaddingValues(top = 10.dp, bottom = 10.dp, end = ItemGap)) }
                             ShellyFilter(
                                 protected,
                                 {
@@ -509,14 +510,10 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                         )
                     }
                     if (options) {
-                        Actions {
-                            ShellSwitch(parallel, { parallel = it })
-                            Text(if (parallel) "Parallel · up to 3" else "Sequential")
-                        }
-                        Actions {
-                            ShellSwitch(stop, { stop = it })
-                            Text("Stop scheduling on error")
-                        }
+                        SwitchRow("Run in parallel", "Up to three hosts at a time", parallel, { parallel = it },
+                            contentPadding = PaddingValues(0.dp))
+                        SwitchRow("Stop on error", "Skip pending hosts after a failure", stop, { stop = it },
+                            contentPadding = PaddingValues(0.dp))
                         ShellyField(
                             seconds,
                             { seconds = it },

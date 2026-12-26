@@ -75,7 +75,7 @@ internal fun SystemPicker(host: Host, pick: (OsType) -> Unit) {
             val selected = host.os == os
             ShellyListRow(os.label, if (os == OsType.AUTO) "Read system details after SSH sign-in" else null,
                 Modifier.selectable(selected, role = Role.RadioButton) { open = false; pick(os) },
-                leading = { OsAvatar(os, 34.dp) }) {
+                leading = { OsAvatar(os, 36.dp) }) {
                 if (selected) ShellIcon(ShellIcons.Check, null, tint = ShellColors.Accent)
             }
         }

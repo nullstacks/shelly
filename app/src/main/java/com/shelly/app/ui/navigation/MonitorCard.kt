@@ -112,14 +112,14 @@ internal fun MonitorCard(
         }
     SurfaceCard {
         Column(
-            Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth().padding(start = CardInset, top = 12.dp, end = 4.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(ItemGap),
             ) {
-                IconTile(icon, color, 36.dp)
+                IconTile(icon, color, CardIcon)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         row.name,
@@ -175,7 +175,7 @@ internal fun MonitorCard(
                 }
             }
             if (process) {
-                Column(Modifier.fillMaxWidth().padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth().padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

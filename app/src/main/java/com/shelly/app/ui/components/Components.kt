@@ -164,7 +164,7 @@ fun ScreenScaffold(
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, topPadding: Dp = 20.dp, bottomPadding: Dp = 8.dp) {
     Text(
-        text, modifier.padding(start = 10.dp, top = topPadding + 4.dp, bottom = bottomPadding)
+        text, modifier.padding(start = CardInset, top = topPadding + 4.dp, bottom = bottomPadding)
             .semantics { heading() },
         color = ShellColors.TextHi, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
         maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -192,7 +192,7 @@ fun ShellySection(modifier: Modifier = Modifier, title: String? = null, content:
 
 /** Hairline between rows of a [ShellySection], aligned with the row text rather than the icon. */
 @Composable
-fun GroupDivider(startInset: Dp = 64.dp) =
+fun GroupDivider(startInset: Dp = CardInset + RowIcon + ItemGap) =
     HorizontalDivider(Modifier.padding(start = startInset), thickness = Dp.Hairline, color = ShellColors.Outline)
 
 // endregion
@@ -330,13 +330,13 @@ fun SwitchRow(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = CardInset, vertical = 10.dp),
 ) {
     ShellyListRow(title, subtitle,
         modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
             .heightIn(min = 64.dp),
         padding = contentPadding, enabled = enabled, lineLimit = Int.MAX_VALUE,
-        leading = if (icon == null) null else ({ IconTile(icon, if (enabled) ShellColors.Accent else ShellColors.Offline, 36.dp) }),
+        leading = if (icon == null) null else ({ IconTile(icon, if (enabled) ShellColors.Accent else ShellColors.Offline, RowIcon) }),
     ) { ShellSwitch(checked, null, enabled = enabled) }
 }
 

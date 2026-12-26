@@ -65,7 +65,7 @@ internal fun <T> ShellyPicker(
                 val section = group?.invoke(entry)
                 if (section != null && (i == 0 || section != group(filtered[i - 1]))) {
                     SectionLabel(section, topPadding = 8.dp, bottomPadding = 4.dp)
-                } else if (i > 0) GroupDivider(if (group == null) 12.dp else 60.dp)
+                } else if (i > 0) GroupDivider(if (group == null) CardInset else CardInset + RowIcon + ItemGap)
                 row(entry)
             }
         }
@@ -107,9 +107,10 @@ private val hostOrder = compareByDescending<HostChoice> { it.host?.favorite == t
 
 @Composable
 internal fun ShellyHostRow(host: Host, modifier: Modifier = Modifier, showAvatar: Boolean = true,
+    padding: PaddingValues = PaddingValues(horizontal = CardInset, vertical = 10.dp),
     trailing: @Composable () -> Unit = {}) {
-    ShellyListRow(host.label, host.endpoint, modifier, monospaceDetail = true,
-        leading = if (!showAvatar) null else ({ OsAvatar(host.displayOs, 36.dp) }), trailing = trailing)
+    ShellyListRow(host.label, host.endpoint, modifier, padding, monospaceDetail = true,
+        leading = if (!showAvatar) null else ({ OsAvatar(host.displayOs, RowIcon) }), trailing = trailing)
 }
 
 @Composable
@@ -154,7 +155,7 @@ internal fun HostChoiceList(
         val check: @Composable () -> Unit = { if (active) SelectedMark() }
         if (entry.host != null) ShellyHostRow(entry.host, modifier, trailing = check)
         else ShellyListRow(entry.label, "Removed host", modifier,
-            leading = { IconTile(ShellIcons.Dns, ShellColors.TextLo) }, trailing = check)
+            leading = { IconTile(ShellIcons.Dns, ShellColors.TextLo, RowIcon) }, trailing = check)
     }
 }
 
@@ -175,7 +176,7 @@ internal fun HostSelector(
             val arrow: @Composable () -> Unit = { ShellIcon(ShellIcons.ExpandMore, "Change host", tint = ShellColors.TextLo) }
             if (active != null) ShellyHostRow(active, button, trailing = arrow)
             else ShellyListRow(if (clear == null) title else "None", if (clear == null) "Choose a saved connection" else null,
-                button, leading = { IconTile(ShellIcons.Dns, ShellColors.Sky) }, trailing = arrow)
+                button, leading = { IconTile(ShellIcons.Dns, ShellColors.Sky, RowIcon) }, trailing = arrow)
             if (active != null && refresh != null) ShellyIconButton(refresh, enabled = enabled) {
                 ShellIcon(ShellIcons.Refresh, "Refresh")
             }

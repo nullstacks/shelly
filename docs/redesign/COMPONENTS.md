@@ -39,6 +39,31 @@ Keep screen data immutable between emissions. Host sorting is cached separately 
 
 Run the Compose tests with `SHELLY_SCREENSHOTS` set to a writable directory to capture the picker examples. Review both light and dark appearances, keyboard resizing and large fonts. Measure frame pacing on device before reporting a speed change.
 
+## Spacing
+
+Use the tokens in `ui/theme/Theme.kt` so screens share one grid.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `PageGutter` | 16dp | Outer edge of cards, dialogs, the dock, snackbars and sheet content |
+| `CardInset` | 16dp | Card edge to content, and section labels above a card |
+| `ItemGap` | 12dp | Icon to text, and between form fields, prompt buttons and panels |
+| `ListGap` | 8dp | Between cards in a list and between chips |
+| `RowIcon` / `CardIcon` | 36dp / 40dp | Leading artwork in grouped rows / standalone cards |
+
+When a 48dp icon button ends a card row, use 4dp of end padding so its glyph also sits 16dp from the edge. Text starts at 64dp in grouped rows and 68dp in cards, and dividers start with the text.
+
+`ShellyField` always fills its width. In a form, use `ShellyToggleField` for an on or off choice. Use `ShellyCheckRow` for checks with a label, so the whole row can be tapped. The terminal key bar, tray and tabs keep their own tighter spacing.
+
+## Widgets
+
+Home screen widgets live in the `widget` package and use Glance, not the shared Compose components. `WidgetColors` reads the same `ShellPalette`, and widgets keep the spacing above: 16dp insets, 12dp from icon to text, and 48dp touch targets.
+
+- Lay out from `LocalSize`, and check 110dp square, 250 × 110dp and larger sizes with 200% text. `WidgetTest` draws every size and state and fails if text is cut off.
+- Draw shapes and `ShellIcons` through `WidgetArt` in white, then tint them. The launcher can then switch between light and dark without waiting for Shelly.
+- Open screens through `WidgetLaunchActivity`. `MainActivity` is exported and must never accept a host to connect to.
+- Background work runs with `Unattended`, so it can never show or wait for a prompt.
+
 ## Prompts and sheets
 
 Use `ShellyAlert` or `ShellyConfirmation` for prompts. `Action`, `Destructive` and `Disconnect` appear as a panel on the bottom edge of phones, and `Alert` and `Form` as a centered card. Put plain Shelly buttons in the button slots: `LocalAlertRole` gives them the filled style. Do not color their labels, because destructive buttons already have a red fill. Focus the first field of a form when it opens.

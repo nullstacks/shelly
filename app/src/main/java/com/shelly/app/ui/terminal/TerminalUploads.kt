@@ -211,7 +211,7 @@ internal fun UploadReview(state: TerminalUploadState.Review, host: String, confi
         title = { Text("Upload to this server?") },
         icon = { com.shelly.app.ui.components.FileIcon(com.shelly.app.data.RemoteFile(state.draft.originalName, false)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(state.draft.originalName, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("$host · ${state.draft.plan.endpoint}", color = ShellColors.TextLo)
                 SelectionContainer { Text(state.draft.plan.path, fontFamily = Mono) }
@@ -233,8 +233,8 @@ internal fun UploadStatus(state: TerminalUploadState, onCancel: () -> Unit, onDi
         border = BorderStroke(1.dp, CardBorder), shadowElevation = 4.dp,
     ) {
         when (state) {
-            is TerminalUploadState.Sending -> Row(Modifier.padding(start = 14.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            is TerminalUploadState.Sending -> Row(Modifier.padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 com.shelly.app.ui.components.FileIcon(com.shelly.app.data.RemoteFile(state.draft.originalName, false), 24.dp)
                 val fraction = state.draft.size?.takeIf { it > 0 }?.let { (state.bytes.toDouble()/it).coerceIn(0.0, .99).toFloat() }
                 Column(Modifier.weight(1f).padding(vertical = 9.dp),
@@ -250,7 +250,7 @@ internal fun UploadStatus(state: TerminalUploadState, onCancel: () -> Unit, onDi
             }
             is TerminalUploadState.Complete -> {
                 val context = LocalContext.current
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ShellIcon(ShellIcons.compact(ShellIcons.CheckCircle), null, Modifier.size(18.dp), tint = ShellColors.Online)
                         Text("Uploaded", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -268,7 +268,7 @@ internal fun UploadStatus(state: TerminalUploadState, onCancel: () -> Unit, onDi
                     }
                 }
             }
-            is TerminalUploadState.Notice -> Row(Modifier.padding(start = 12.dp),
+            is TerminalUploadState.Notice -> Row(Modifier.padding(start = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(state.message, modifier = Modifier.weight(1f).padding(vertical = 8.dp),
                     style = MaterialTheme.typography.bodyMedium)

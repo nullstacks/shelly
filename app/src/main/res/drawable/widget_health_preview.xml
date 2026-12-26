@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="250dp" android:height="110dp" android:viewportWidth="250" android:viewportHeight="110">
+    <path android:pathData="M24,0H226A24,24 0,0 1,250 24V86A24,24 0,0 1,226 110H24A24,24 0,0 1,0 86V24A24,24 0,0 1,24 0Z" android:fillColor="@color/widget_preview_surface" />
+    <path android:pathData="M20,20H84" android:strokeColor="@color/widget_preview_text" android:strokeWidth="6" android:strokeLineCap="round" />
+    <path android:pathData="M50,42A24,24 0 1,1 49.99,42" android:strokeColor="@color/widget_preview_raised" android:strokeWidth="6" android:strokeLineCap="round" />
+    <path android:pathData="M50,42A24,24 0 0,1 61.56,87.03" android:strokeColor="@color/widget_preview_accent" android:strokeWidth="6" android:strokeLineCap="round" />
+    <path android:pathData="M125,42A24,24 0 1,1 124.99,42" android:strokeColor="@color/widget_preview_raised" android:strokeWidth="6" android:strokeLineCap="round" />
+    <path android:pathData="M125,42A24,24 0 1,1 107.50,82.43" android:strokeColor="@color/widget_preview_accent" android:strokeWidth="6" android:strokeLineCap="round" />
+    <path android:pathData="M200,42A24,24 0 1,1 199.99,42" android:strokeColor="@color/widget_preview_raised" android:strokeWidth="6" android:strokeLineCap="round" />
+    <path android:pathData="M200,42A24,24 0 1,1 176.43,61.50" android:strokeColor="@color/widget_preview_accent" android:strokeWidth="6" android:strokeLineCap="round" />
+</vector>

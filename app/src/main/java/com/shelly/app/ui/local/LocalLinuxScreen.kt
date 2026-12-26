@@ -50,7 +50,7 @@ internal fun LocalLinuxScreen(onOpen: () -> Unit, closeSessions: () -> Unit, bac
 
     ConstrainedContent(Modifier.statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 WorkspaceBack(back)
                 Text("Local Linux", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             }
@@ -86,7 +86,7 @@ internal fun LocalLinuxScreen(onOpen: () -> Unit, closeSessions: () -> Unit, bac
                 Text(
                     "Alpine Linux $Version minirootfs from dl-cdn.alpinelinux.org, verified by SHA-256. " +
                         "PRoot (GPL-2.0) and talloc (LGPL-3.0) are bundled from Termux packages.",
-                    Modifier.padding(horizontal = 4.dp), color = ShellColors.TextLo,
+                    Modifier.padding(horizontal = CardInset), color = ShellColors.TextLo,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -116,8 +116,8 @@ private const val Version = LocalLinux.Version
 
 @Composable
 private fun Intro() {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = CardInset), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
         IconTile(ShellIcons.Terminal, ShellColors.Online, 52.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Alpine Linux on this device", style = MaterialTheme.typography.titleMedium)

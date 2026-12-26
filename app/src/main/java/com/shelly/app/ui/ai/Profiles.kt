@@ -131,8 +131,8 @@ internal fun HostAccessSheet(vm: AssistantViewModel, close: () -> Unit) {
                 var policy by remember(h.id) { mutableStateOf(aiPolicy(h.id).ifEmpty { "Allow" }) }
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OsAvatar(h.displayOs, 28.dp)
+                        horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
+                        OsAvatar(h.displayOs, RowIcon)
                         Text(h.label, style = MaterialTheme.typography.titleMedium)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -248,7 +248,7 @@ internal fun AiEdit(preview: FilePreviewState, vm: AssistantViewModel, close: ()
         onDismissRequest = close,
         title = { Text("Review file edit") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(ItemGap)) {
                 Text(config.endpoint + " · " + config.model)
                 if (selected.length > 12000) Text("Select 12,000 characters or fewer.")
                 if (edits.isEmpty()) {
@@ -261,12 +261,11 @@ internal fun AiEdit(preview: FilePreviewState, vm: AssistantViewModel, close: ()
                     ShellyField(prompt, { prompt = it }, label = { Text("Requested change") })
                     Text("Review secrets before sending. Only selected edits go into your draft.")
                     if (busy) ShellyProgress()
-                    Text(message)
+                    if (message.isNotEmpty()) Text(message)
                 } else {
                     Text("Choose line changes. Check redactions before applying.")
                     for (h in edits.take(200)) {
-                        Row {
-                            ShellyCheck(h in take, { if (it) take.add(h) else take.remove(h) })
+                        ShellyCheckRow(h in take, { if (it) take.add(h) else take.remove(h) }) {
                             Text(
                                 "${h.index+1}  − ${h.before.orEmpty()}\n    + ${h.after.orEmpty()}"
                             )

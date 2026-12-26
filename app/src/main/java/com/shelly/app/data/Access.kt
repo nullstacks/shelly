@@ -62,8 +62,8 @@ internal fun ChallengeDialog() {
         onDismissRequest = { p.reply.complete(null) },
         title = { Text("Verify " + p.host) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(p.instruction)
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (p.instruction.isNotBlank()) Text(p.instruction)
                 p.labels.forEachIndexed { i, label ->
                     ShellyField(
                         values[i].value,
@@ -86,7 +86,13 @@ internal fun ChallengeDialog() {
     )
 }
 
-internal class Interactive(private val host: String, private val connecting: Job? = null) : UserInfo, UIKeyboardInteractive {
+/** Marks work with no screen behind it. Sign-in prompts are declined instead of waiting for an answer. */
+internal object Unattended : kotlin.coroutines.AbstractCoroutineContextElement(UnattendedKey)
+internal object UnattendedKey : kotlin.coroutines.CoroutineContext.Key<Unattended>
+
+internal class Interactive(
+    private val host: String, private val connecting: Job? = null, private val unattended: Boolean = false,
+) : UserInfo, UIKeyboardInteractive {
     override fun getPassword(): String? = null
 
     override fun getPassphrase(): String? = null
@@ -107,6 +113,7 @@ internal class Interactive(private val host: String, private val connecting: Job
         echo: BooleanArray,
     ): Array<String>? {
         if (prompt.isEmpty()) return emptyArray()
+        if (unattended) return null
         return Challenges.ask(Challenges.Prompt(host, instruction.orEmpty(), prompt, echo), connecting)
     }
 }
@@ -603,7 +610,8 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
                 )
             if (tunnels.isNotEmpty()) {
                 val count = tunnels.count { Tunnels.state[it.name] == "Active" }
-                Text("Saved tunnels · $count active", style = MaterialTheme.typography.titleMedium)
+                Text("Saved tunnels · $count active", Modifier.padding(start = com.shelly.app.ui.theme.CardInset),
+                    style = MaterialTheme.typography.titleMedium)
                 ShellySearchBar(
                     query,
                     { query = it },

@@ -1,5 +1,6 @@
 package com.shelly.app.ui.design
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -13,8 +14,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import com.shelly.app.ui.theme.*
 
 @Composable
+internal fun fieldFill() = if (LocalContentColor.current == ShellColors.TextHi) ShellColors.Raised else ShellColors.Surface
+
+@Composable
 private fun fieldColors(): TextFieldColors {
-    val fill = if (LocalContentColor.current == ShellColors.TextHi) ShellColors.Raised else ShellColors.Surface
+    val fill = fieldFill()
     return TextFieldDefaults.colors(
         focusedContainerColor = fill, unfocusedContainerColor = fill,
         errorContainerColor = ShellColors.Danger.copy(.09f),
@@ -37,7 +41,7 @@ internal fun ShellyField(
     singleLine: Boolean = false, maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1, shape: Shape = ControlShape, colors: TextFieldColors = fieldColors(),
 ) {
-    TextField(value, onValueChange, modifier, enabled = enabled, textStyle = textStyle, label = label,
+    TextField(value, onValueChange, modifier.fillMaxWidth(), enabled = enabled, textStyle = textStyle, label = label,
         placeholder = placeholder, leadingIcon = leadingIcon, trailingIcon = trailingIcon,
         supportingText = supportingText, isError = isError, visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
@@ -50,7 +54,7 @@ internal fun ShellyField(
     textStyle: TextStyle, label: @Composable () -> Unit, supportingText: (@Composable () -> Unit)?,
     isError: Boolean, keyboardOptions: KeyboardOptions, singleLine: Boolean, shape: Shape,
 ) {
-    TextField(value, onValueChange, modifier, textStyle = textStyle, label = label,
+    TextField(value, onValueChange, modifier.fillMaxWidth(), textStyle = textStyle, label = label,
         supportingText = supportingText, isError = isError, keyboardOptions = keyboardOptions,
         singleLine = singleLine, shape = shape, colors = fieldColors())
 }

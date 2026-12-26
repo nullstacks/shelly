@@ -238,7 +238,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                 GroupRow("Memory", "History sent and idle clearing", ShellIcons.History,
                     tint = ShellColors.Lilac) { sheet = "memory" }
             }
-            Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(horizontal = CardInset), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ShellIcon(ShellIcons.compact(ShellIcons.Lock), null, Modifier.size(16.dp), tint = ShellColors.TextLo)
                 Text("Chats live in memory only. Tap Context in a chat to see exactly what will be sent.",
                     style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)

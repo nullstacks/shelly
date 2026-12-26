@@ -137,7 +137,7 @@ fun ConnectionsScreen(
             columns = GridCells.Adaptive(280.dp),
             contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = LocalDockInset.current + 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(ListGap),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) { ConnectionHeading(collapsed) { onConfigure(null) } }
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -237,9 +237,9 @@ private fun FileSessionCard(host: Host, browser: SftpViewModel, resume: () -> Un
     var confirm by remember { mutableStateOf(false) }
     Surface(resume, Modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
         border = BorderStroke(1.dp, CardBorder)) {
-        Row(Modifier.heightIn(min = 56.dp).padding(start = 10.dp, end = 3.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            IconTile(if (preview != null) ShellIcons.Description else ShellIcons.FolderOpen, ShellColors.Accent, 34.dp)
+        Row(Modifier.heightIn(min = 56.dp).padding(start = CardInset, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
+            IconTile(if (preview != null) ShellIcons.Description else ShellIcons.FolderOpen, ShellColors.Accent, CardIcon)
             Column(Modifier.weight(1f)) {
                 Text(preview?.file?.name ?: host.label, style = MaterialTheme.typography.titleSmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -283,9 +283,9 @@ internal fun matchingHosts(hosts: List<Host>, query: String, target: SshTarget?)
 private fun ConnectionHeading(collapsed: Boolean, onNew: () -> Unit) {
     val inset by animateDpAsState(if (collapsed) 4.dp else 18.dp, label = "Title inset")
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, top = inset, bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(top = inset, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(ItemGap),
     ) {
         BrandMark(size = 32.dp)
         Text("Shelly", Modifier.weight(1f).semantics { heading() },
@@ -340,10 +340,10 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
         Row(
             Modifier.fillMaxWidth().clip(CardShape).background(ShellColors.Surface)
                 .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "Host options")
-                .heightIn(min = 72.dp).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                .heightIn(min = 72.dp).padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OsAvatar(host.displayOs, 44.dp, host.online)
+            OsAvatar(host.displayOs, CardIcon, host.online)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(host.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -387,10 +387,10 @@ private fun SessionCard(host: Host, status: TerminalStatus, scheme: String, onOp
     }
     Surface(onOpen, Modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
         border = BorderStroke(1.dp, if (status.connected) tint.copy(alpha = .35f) else CardBorder)) {
-        Row(Modifier.heightIn(min = 72.dp).padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+        Row(Modifier.heightIn(min = 72.dp).padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box {
-                OsAvatar(host.displayOs, 40.dp)
+                OsAvatar(host.displayOs, CardIcon)
                 if (status.connected) StatusBadge(Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -413,9 +413,9 @@ private fun SessionCard(host: Host, status: TerminalStatus, scheme: String, onOp
 private fun LocalLinuxCard(host: Host, onOpen: () -> Unit, onFiles: () -> Unit) {
     Surface(onOpen, Modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
         border = BorderStroke(1.dp, CardBorder)) {
-        Row(Modifier.heightIn(min = 72.dp).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        Row(Modifier.heightIn(min = 72.dp).padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OsAvatar(host.displayOs, 40.dp)
+            OsAvatar(host.displayOs, CardIcon)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(host.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Local shell · no server needed", color = ShellColors.TextLo,

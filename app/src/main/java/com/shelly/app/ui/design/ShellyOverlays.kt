@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.shelly.app.ui.theme.ShellColors
+import com.shelly.app.ui.theme.*
 
 internal enum class Presentation { Alert, Form, Action, Destructive, Disconnect }
 
@@ -127,7 +127,7 @@ internal fun ShellyAlert(
         LaunchedEffect(Unit) { entrance.animateTo(1f, if (bottom) ShellyMotion.panel else ShellyMotion.alert) }
         val area = if (bottom) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .imePadding().padding(top = 14.dp)
-            else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets(bottom = gestures))).imePadding().padding(14.dp)
+            else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets(bottom = gestures))).imePadding().padding(PageGutter)
         Box(Modifier.fillMaxSize().then(area), contentAlignment = if (bottom) Alignment.BottomCenter else Alignment.Center) {
             Box(Modifier.matchParentSize().clickable(
                 interactionSource = remember { MutableInteractionSource() }, indication = null,
@@ -149,7 +149,7 @@ internal fun ShellyAlert(
                     bottom = if (bottom && WindowInsets.ime.getBottom(LocalDensity.current) == 0) maxOf(gestures, 20.dp) + 12.dp else 20.dp)) {
                     Column(
                         Modifier.weight(1f, fill = false).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (form) 16.dp else 8.dp),
                     ) {
                         if (icon != null) CompositionLocalProvider(LocalContentColor provides
                             if (role == AlertRole.Danger) ShellColors.Danger else ShellColors.Accent) { icon() }
@@ -165,10 +165,10 @@ internal fun ShellyAlert(
                     }
                     Spacer(Modifier.height(20.dp))
                     if (dismissButton == null) AlertAction(role, Modifier.fillMaxWidth(), confirmButton)
-                    else if (LocalDensity.current.fontScale > 1.25f) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    else if (LocalDensity.current.fontScale > 1.25f) Column(verticalArrangement = Arrangement.spacedBy(ItemGap)) {
                         AlertAction(role, Modifier.fillMaxWidth(), confirmButton)
                         AlertAction(AlertRole.Neutral, Modifier.fillMaxWidth(), dismissButton)
-                    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ItemGap),
                         verticalAlignment = Alignment.CenterVertically) {
                         AlertAction(AlertRole.Neutral, Modifier.weight(1f), dismissButton)
                         AlertAction(role, Modifier.weight(1f), confirmButton)
@@ -209,7 +209,7 @@ private fun SheetGrip() {
 
 @Composable
 internal fun SheetHeader(title: String, action: String, close: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+    Row(Modifier.fillMaxWidth().padding(start = PageGutter, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
         ShellyTextButton(close) { Text(action, fontWeight = FontWeight.SemiBold) }

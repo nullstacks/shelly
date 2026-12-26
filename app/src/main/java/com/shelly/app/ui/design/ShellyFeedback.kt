@@ -31,7 +31,7 @@ internal fun BannerHost(content: @Composable () -> Unit) {
         Box(Modifier.fillMaxSize()) {
             content()
             AnimatedVisibility(visible = notice != null,
-                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp),
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = PageGutter, vertical = 12.dp),
                 enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
                 GlassSurface(modifier = Modifier.widthIn(max = 480.dp)) {
                     Text(notice.orEmpty(), Modifier.clickable { notice = null }.padding(horizontal = 20.dp, vertical = 14.dp)
@@ -45,7 +45,7 @@ internal fun BannerHost(content: @Composable () -> Unit) {
 @Composable
 internal fun ShellySnackbarHost(state: SnackbarHostState) {
     SnackbarHost(state) { message ->
-        GlassSurface(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).widthIn(max = 480.dp)) {
+        GlassSurface(modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp).widthIn(max = 480.dp)) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(message.visuals.message, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
                 message.visuals.actionLabel?.let { action ->

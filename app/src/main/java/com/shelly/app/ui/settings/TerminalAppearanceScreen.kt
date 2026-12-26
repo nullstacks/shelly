@@ -1,5 +1,6 @@
 package com.shelly.app.ui.settings
 
+import com.shelly.app.ui.theme.CardInset
 import com.shelly.app.ui.design.*
 
 import com.shelly.app.ui.components.ShellIcon
@@ -112,7 +113,7 @@ internal fun TerminalAppearanceScreen(repo: ShellRepository, onBack: () -> Unit)
 @Composable
 private fun SessionPreviewPreference(enabled: Boolean, onChange: (Boolean) -> Unit) {
     Surface(shape = ControlShape, color = ShellColors.Surface, border = BorderStroke(1.dp, CardBorder)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+        Row(Modifier.fillMaxWidth().padding(horizontal = CardInset, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Session previews", style = MaterialTheme.typography.titleSmall)

@@ -180,5 +180,5 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
 
 @Composable
 private fun FieldLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, color = ShellColors.TextLo, style = MaterialTheme.typography.labelLarge)
+    Text(text, modifier.padding(start = CardInset), color = ShellColors.TextLo, style = MaterialTheme.typography.labelLarge)
 }

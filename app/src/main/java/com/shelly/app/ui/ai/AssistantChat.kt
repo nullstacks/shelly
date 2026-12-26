@@ -236,7 +236,7 @@ private fun SaveAnswer(code: String, close: () -> Unit, onSaved: () -> Unit) {
     var failed by remember { mutableStateOf(false) }
     ShellyAlert(presentation = Presentation.Form, ownsScroll = true, onDismissRequest = { if (!busy) close() }, title = { Text("Save as snippet") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ShellTextField(title, { title = it.take(80) }, "Name", enabled = !busy)
                 Text(code, Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState()), fontFamily = Mono)
                 if (failed) Text("Could not save snippet.", color = ShellColors.Danger)

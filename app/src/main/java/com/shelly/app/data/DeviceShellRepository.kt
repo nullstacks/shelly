@@ -113,6 +113,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         val result = hosts.value.filterNot { it.id == id }
         store.saveHosts(result, id, removePassword = true)
         savedHosts.value = result
+        runCatching { store.note("widget.health.$id", "") }
     }
 
     @Synchronized

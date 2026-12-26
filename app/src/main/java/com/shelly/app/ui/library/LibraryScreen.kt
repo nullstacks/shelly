@@ -40,7 +40,7 @@ fun LibraryScreen(
             columns = GridCells.Adaptive(280.dp),
             contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = LocalDockInset.current + 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 WorkspaceTitle("Library", mark = true, horizontalPadding = 0.dp)
@@ -103,7 +103,7 @@ private fun LibraryTile(title: String, count: Int, icon: ImageVector, tint: Colo
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                IconTile(icon, tint, 36.dp)
+                IconTile(icon, tint, CardIcon)
                 Text(count.toString(), style = MaterialTheme.typography.headlineSmall, color = ShellColors.TextHi)
             }
             Text(title, style = MaterialTheme.typography.titleMedium, color = ShellColors.TextHi)

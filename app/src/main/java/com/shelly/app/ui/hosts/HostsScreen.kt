@@ -121,7 +121,7 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
                     if (showGroupHeaders) {
                         stickyHeader {
                             Row(
-                                Modifier.fillMaxWidth().background(ShellColors.Ink).padding(horizontal = PageGutter, vertical = 10.dp),
+                                Modifier.fillMaxWidth().background(ShellColors.Ink).padding(horizontal = PageGutter + CardInset, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -198,11 +198,11 @@ private fun HostCard(
             .clickable(onClickLabel = "Connect to ${host.label}", onClick = onConnect),
     ) {
         Row(
-            Modifier.padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            Modifier.padding(start = CardInset, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OsAvatar(host.displayOs, online = host.online)
-            Spacer(Modifier.width(14.dp))
+            OsAvatar(host.displayOs, CardIcon, online = host.online)
+            Spacer(Modifier.width(ItemGap))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(host.label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,

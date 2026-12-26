@@ -514,7 +514,7 @@ internal fun SftpScreen(
             enabled = chosen.isNotEmpty() && !busy,
             Modifier.align(Alignment.BottomCenter)
                 .then(if (LocalDockInset.current == 0.dp) Modifier.navigationBarsPadding() else Modifier)
-                .padding(start = 12.dp, end = 12.dp, bottom = LocalDockInset.current + 8.dp),
+                .padding(start = PageGutter, end = PageGutter, bottom = LocalDockInset.current + 8.dp),
             download = { pickFolder(downloadFolder, listOf(location.hostId, location.folder) + chosen.map { it.name }) },
             choose = { batch = it },
         )
@@ -693,7 +693,7 @@ private fun Modifier.fileTap(enabled: Boolean, selected: Boolean?, onSelect: (()
 private fun OperationProgress(label: String, progress: Float?, cancelable: Boolean, onCancel: () -> Unit) {
     GlassSurface(modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp)) {
         Column(
-            Modifier.padding(start = 20.dp, end = 6.dp, top = 10.dp, bottom = 14.dp)
+            Modifier.padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 14.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -705,7 +705,7 @@ private fun OperationProgress(label: String, progress: Float?, cancelable: Boole
                 }
                 if (cancelable) ShellyTextButton(onCancel) { Text("Cancel") } else Spacer(Modifier.height(40.dp))
             }
-            Box(Modifier.padding(end = 8.dp)) {
+            Box(Modifier.padding(end = 12.dp)) {
                 if (progress != null) {
                     ShellyProgress({ progress }, Modifier.fillMaxWidth(), trackColor = ShellColors.Raised)
                 } else {
@@ -750,9 +750,9 @@ private fun FileActionsSheet(
         Column(Modifier.padding(bottom = 16.dp)) {
             Row(
                 Modifier.padding(horizontal = PageGutter).padding(bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap),
             ) {
-                FileIcon(file, 44.dp)
+                FileIcon(file, CardIcon)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(file.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val meta = listOfNotNull(file.sizeBytes.readableSize().takeUnless { file.isDir }, file.modified, file.permissions)
@@ -810,7 +810,7 @@ private fun FileViewOptions(
                     onClick = { toggleLayout(); menu = false },
                 )
                 HorizontalDivider(color = CardBorder)
-                Text("Sort by", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = ShellColors.TextLo,
+                Text("Sort by", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = ShellColors.TextLo,
                     style = MaterialTheme.typography.labelMedium)
                 FileOrder.entries.forEach { option ->
                     ShellyMenuItem(
@@ -820,7 +820,7 @@ private fun FileViewOptions(
                     )
                 }
                 HorizontalDivider(color = CardBorder)
-                Text("Modified", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = ShellColors.TextLo,
+                Text("Modified", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = ShellColors.TextLo,
                     style = MaterialTheme.typography.labelMedium)
                 ModifiedWindow.entries.forEach { option ->
                     ShellyMenuItem(
@@ -871,9 +871,9 @@ private fun FileRow(
                 .background(if (selected == true) ShellColors.AccentSurface else Color.Transparent)
                 .fileTap(enabled, selected, onSelect, onClick)
                 .alpha(if (file == null && !divider) .4f else 1f)
-                .heightIn(min = 68.dp).padding(start = 12.dp, top = 10.dp, bottom = 10.dp,
-                    end = if (selected != null) 13.dp else if (onMore != null) 0.dp else 14.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                .heightIn(min = 68.dp).padding(start = CardInset, top = 10.dp, bottom = 10.dp,
+                    end = if (selected != null) CardInset else if (onMore != null) 4.dp else CardInset),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap),
         ) {
             if (file == null) IconTile(ShellIcons.ArrowUpward, ShellColors.TextLo, 40.dp) else FileIcon(file)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -889,7 +889,7 @@ private fun FileRow(
                 ShellIcon(ShellIcons.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ShellColors.TextLo)
             }
         }
-        HorizontalDivider(Modifier.padding(start = 66.dp, top = 2.dp), color = if (divider) CardBorder else Color.Transparent)
+        HorizontalDivider(Modifier.padding(start = CardInset + CardIcon + ItemGap, top = 2.dp), color = if (divider) CardBorder else Color.Transparent)
     }
 }
 

@@ -42,7 +42,7 @@ internal fun FeaturesScreen(onKeys:()->Unit,back: () -> Unit) {
     }
     ConstrainedContent(Modifier.statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 WorkspaceBack(back)
                 Text("Features & navigation", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 ShellyIconButton({ reset = true }, enabled = prefs != WorkspaceSettings()) {

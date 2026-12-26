@@ -439,8 +439,8 @@ private fun Readings(mode: String, target: String, shown: String) {
                 Text(
                     text,
                     Modifier.fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp)
+                        .padding(horizontal = CardInset)
+                        .padding(bottom = CardInset)
                         .background(palette.Ink, ControlShape)
                         .padding(12.dp),
                     fontFamily = Mono,

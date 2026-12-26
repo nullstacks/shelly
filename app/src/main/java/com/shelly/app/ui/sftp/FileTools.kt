@@ -166,7 +166,7 @@ internal fun TransferCard(t: Transfer) {
         border = BorderStroke(1.dp, tone.copy(alpha = .16f))) {
         Column(Modifier.padding(vertical = 12.dp)) {
             // The close button carries its own touch padding, so its glyph sits as far in as the leading icon.
-            Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = CardInset, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).background(tone.copy(alpha = .13f), CircleShape), contentAlignment = Alignment.Center) {
                     ShellIcon(symbol, null, Modifier.size(21.dp), tint = tone)
                 }
@@ -194,7 +194,7 @@ internal fun TransferCard(t: Transfer) {
             if (t.active && t.status != "Queued") {
                 ShellyProgress(
                     progress = if (value == null && !t.paused) null else ({ value ?: 0f }),
-                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp).fillMaxWidth(),
+                    modifier = Modifier.padding(start = CardInset, end = CardInset, top = 12.dp).fillMaxWidth(),
                     color = tone, trackColor = ShellColors.TextLo.copy(alpha = .16f),
                 )
             }
@@ -202,7 +202,7 @@ internal fun TransferCard(t: Transfer) {
                 // Amount on the left, speed and time on the right, matching the ends of the bar.
                 val amount = if (t.active) t.status.substringBefore(" · ") else t.status
                 val pace = if (t.active && !t.paused) t.status.substringAfter(" · ", "") else ""
-                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp),
+                Row(Modifier.fillMaxWidth().padding(start = CardInset, end = CardInset, top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(amount, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
                     if (pace.isNotEmpty()) Text(pace, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
@@ -331,7 +331,7 @@ internal fun FileTools(
     val recent = vm.recent.filter { it != loc.folder && it !in favorites }
 
     ShellySheet(close, containerColor = ShellColors.Ink) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 8.dp),
+        Row(Modifier.fillMaxWidth().padding(start = PageGutter, end = 6.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(loc.folder.trimEnd('/').substringAfterLast('/').ifEmpty { "/" },

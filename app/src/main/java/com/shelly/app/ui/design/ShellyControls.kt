@@ -33,7 +33,7 @@ private fun AlertButton(
         AlertRole.Neutral -> ShellColors.Raised to ShellColors.TextHi
     }
     Button(onClick, modifier.fillMaxWidth().heightIn(min = 52.dp).pressFeedback(source), enabled = enabled,
-        shape = RoundedCornerShape(16.dp), interactionSource = source,
+        shape = ControlShape, interactionSource = source,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = label,
             disabledContainerColor = ShellColors.Raised.copy(.6f), disabledContentColor = ShellColors.TextLo.copy(.6f))) {
@@ -130,6 +130,34 @@ internal fun ShellyCheck(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?
             .border(1.5.dp, if (checked) fill else ShellColors.FieldOutline, CircleShape), contentAlignment = Alignment.Center) {
             if (checked) ShellIcon(ShellIcons.compact(ShellIcons.Check), null, Modifier.size(16.dp), MaterialTheme.colorScheme.onPrimary)
         }
+    }
+}
+
+/** A labeled check whose circle meets the content edge. The whole row toggles. */
+@Composable
+internal fun ShellyCheckRow(
+    checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier,
+    enabled: Boolean = true, content: @Composable () -> Unit,
+) {
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
+        ShellyCheck(checked, null, enabled = enabled)
+        Box(Modifier.weight(1f)) { content() }
+    }
+}
+
+/** An on or off choice that sits among form fields and shares their shape, height and inset. */
+@Composable
+internal fun ShellyToggleField(
+    label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+) {
+    Row(modifier.fillMaxWidth().clip(ControlShape).background(fieldFill())
+        .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+        .heightIn(min = 56.dp).padding(horizontal = CardInset, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        ShellyToggle(checked, null, enabled = enabled)
     }
 }
 

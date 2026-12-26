@@ -1,5 +1,6 @@
 package com.shelly.app.ui.components
 
+import com.shelly.app.ui.theme.ItemGap
 import com.shelly.app.ui.design.*
 
 import androidx.compose.foundation.layout.Arrangement
@@ -52,7 +53,7 @@ fun HostTrustDialog(prompts: HostTrustPrompts) {
         },
         title = { Text(if (changed) "Server fingerprint changed" else "Verify server fingerprint") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(ItemGap)) {
                 if (changed) {
                     Text(
                         "This server presented a different key than the one you trusted before. Only continue if you expect the change.",

@@ -1,6 +1,8 @@
 package com.shelly.app.ui.navigation
 
+import com.shelly.app.ui.theme.PageGutter
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import com.shelly.app.ui.design.*
 
@@ -81,6 +83,7 @@ import com.shelly.app.data.SshTarget
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.di.vmFactory
 import com.shelly.app.session.SessionKeeper
+import com.shelly.app.widget.WidgetPlace
 import com.shelly.app.ui.components.BrandMark
 import com.shelly.app.ui.connections.ConnectionsScreen
 import com.shelly.app.ui.hosts.HostEditScreen
@@ -134,7 +137,7 @@ private fun tabFor(route: String?): Tab? = when (route) {
     "monitor" -> Tab.MonitorTab
     "sessions" -> Tab.Sessions
     "connections", FilesRoute -> Tab.Connections
-    "settings", "features", "ai_settings", "terminal_appearance", "local_linux" -> Tab.Settings
+    "settings", "features", "widgets", "ai_settings", "terminal_appearance", "local_linux" -> Tab.Settings
     else -> null
 }
 
@@ -301,6 +304,28 @@ fun AppNav(
     }
     LaunchedEffect(route, blocked) { if (blocked) select(Tab.Connections) }
 
+    var monitorStart by rememberSaveable { mutableStateOf<String?>(null) }
+    val widgetTap = com.shelly.app.widget.WidgetRoute.pending
+    LaunchedEffect(widgetTap) {
+        if (widgetTap == null) return@LaunchedEffect
+        // The graph is ready once its first destination is on the back stack.
+        nav.currentBackStackEntryFlow.first()
+        val target = com.shelly.app.widget.WidgetRoute.take() ?: return@LaunchedEffect
+        val known = shellHosts.any { it.id == target.id }
+        when (target.place) {
+            WidgetPlace.Host -> if (known) openHost(target.id) else banner("This host has been removed.")
+            WidgetPlace.Files -> if (known) openFiles(target.id) else banner("This host has been removed.")
+            WidgetPlace.Session -> if (terminal.tabs.value.any { it.id == target.id }) openHost(target.id)
+                else { select(Tab.Sessions); banner("That shell has closed.") }
+            WidgetPlace.Monitor -> {
+                if (hosts.any { it.id == target.id }) monitorStart = target.id
+                select(if (workspace.visible(Tab.MonitorTab)) Tab.MonitorTab else Tab.Connections)
+            }
+            WidgetPlace.NewHost -> editHost()
+            WidgetPlace.Home -> Unit
+        }
+    }
+
     val draftIntensity = remember { mutableStateOf<Int?>(null) }
     // Avoid drawing complex paths underneath opaque readers and the terminal WebView.
     val solid = route == TerminalRoute || (route == FilesRoute && previewing)
@@ -350,7 +375,7 @@ fun AppNav(
                     assistant.monitorHost=id
                     nav.navigate("assistant")
                 }
-            }) }
+            }, monitorStart, { monitorStart = null }) }
             composable(Tab.Sessions.route) {
                 Sessions(terminal,shellHosts,tabs,rememberFileTabs(files, shellHosts),{id,folder,name->
                     openFiles(id)
@@ -440,7 +465,7 @@ fun AppNav(
                 val ai = assistant.config
                 SettingsScreen(enableBiometric, if (ai.enabled) ai.model.ifBlank { "Choose a model" } else "Off",
                     { nav.navigate("ai_settings") }, { nav.navigate("backup") },
-                    { nav.navigate("features") }, { nav.navigate("background") }, { nav.navigate("local_linux") }) {
+                    { nav.navigate("features") }, { nav.navigate("background") }, { nav.navigate("local_linux") }, { nav.navigate("widgets") }) {
                     nav.navigate("terminal_appearance")
                 }
             }
@@ -453,6 +478,7 @@ fun AppNav(
                     },
                 ) { nav.popBackStack() }
             }
+            composable("widgets") { com.shelly.app.ui.settings.WidgetsScreen { nav.popBackStack() } }
             composable("background") {
                 DisposableEffect(Unit) { onDispose { draftIntensity.value = null } }
                 BackgroundScreen(repo, draftIntensity) { nav.popBackStack() }
@@ -604,7 +630,7 @@ private fun ShellDock(current: Tab, sessions: Int, wide: Boolean, destinations: 
         Modifier.systemBarsPadding().padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
     } else {
         Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = PageGutter, vertical = 8.dp)
     }
     Box(insets.then(if (wide) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()), contentAlignment = Alignment.Center) {
         GlassSurface() {

@@ -26,6 +26,33 @@
                 <data android:mimeType="*/*"/>
             </intent-filter>
         </activity>
+        <!-- Widgets open Shelly through this private activity, so other apps cannot choose a host to connect to. -->
+        <activity android:name=".widget.WidgetLaunchActivity" android:exported="false" android:excludeFromRecents="true"
+            android:noHistory="true" android:taskAffinity="" android:theme="@android:style/Theme.NoDisplay" />
+        <activity android:name=".widget.WidgetSetupActivity" android:exported="false" android:excludeFromRecents="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".widget.HostsWidgetReceiver" android:exported="false" android:label="@string/widget_hosts">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_hosts" />
+        </receiver>
+        <receiver android:name=".widget.HealthWidgetReceiver" android:exported="false" android:label="@string/widget_health">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_health" />
+        </receiver>
+        <receiver android:name=".widget.SessionsWidgetReceiver" android:exported="false" android:label="@string/widget_sessions">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sessions" />
+        </receiver>
         <service
             android:name=".session.SessionService"
             android:exported="false"

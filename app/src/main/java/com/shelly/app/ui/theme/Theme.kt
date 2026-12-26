@@ -67,6 +67,15 @@ val ShellColors: ShellPalette @Composable get() = LocalPalette.current
 /** Horizontal inset for the app's content. */
 val PageGutter = 16.dp
 val DetailTopInset = 16.dp
+/** Card edge to its content. End with 4.dp instead when a 48.dp icon button comes last, so its glyph lines up too. */
+val CardInset = 16.dp
+/** Icon to text, and between form fields, prompt buttons and panels. */
+val ItemGap = 12.dp
+/** Between cards in a list and between chips. */
+val ListGap = 8.dp
+/** Leading artwork in grouped rows and in standalone cards. */
+val RowIcon = 36.dp
+val CardIcon = 40.dp
 /** Lists and forms stop growing here so they stay readable on tablets. */
 val ContentMaxWidth = 680.dp
 val CardShape = RoundedCornerShape(18.dp)

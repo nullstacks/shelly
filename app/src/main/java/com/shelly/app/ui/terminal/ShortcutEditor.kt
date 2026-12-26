@@ -112,7 +112,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
     ConstrainedContent(Modifier.statusBarsPadding().navigationBarsPadding().imePadding()) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                Modifier.padding(start = 4.dp, end = PageGutter, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 WorkspaceBack(::close)
@@ -186,6 +186,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                                         else androidx.compose.ui.graphics.Color.Transparent,
                                         ControlShape,
                                     )
+                                    .padding(horizontal = CardInset)
                                     .semantics { heading() },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -316,7 +317,7 @@ private fun ShortcutRow(
                         }
                     }
             }
-            .padding(start = 10.dp, end = 1.dp),
+            .padding(start = CardInset, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -411,7 +412,7 @@ private fun ShortcutForm(
                 singleLine = true,
                 label = { Text("Label") },
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(ListGap)) {
                 for (s in KeySymbol.entries) ShellyFilter(
                     s == icon,
                     { icon = s },
@@ -422,7 +423,7 @@ private fun ShortcutForm(
                     },
                 )
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(ListGap)) {
                 for (c in KeyAccent.entries) ShellyFilter(
                     c == accent,
                     { accent = c },
@@ -431,7 +432,7 @@ private fun ShortcutForm(
             }
         }
         Panel("Action", symbol = ShellIcons.Keyboard) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(ListGap)) {
                 for (k in KeyKind.entries.drop(1)) ShellyFilter(
                     k == kind,
                     { kind = k },
@@ -492,7 +493,7 @@ private fun ShortcutForm(
                 else -> Unit
             }
         }
-        Text("Placement", style = MaterialTheme.typography.titleMedium)
+        Text("Placement", Modifier.padding(start = CardInset), style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (a in KeyArea.entries) ShellyFilter(area == a, { area = a }, { Text(a.title) })
         }

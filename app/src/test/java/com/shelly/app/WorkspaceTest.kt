@@ -1910,6 +1910,13 @@ class WorkspaceTest {
                 "for item in recent('reports'):\n\tprint(item.name)\n")
         toolbar.assertHeightIsEqualTo(48.dp)
         capture("code-edit")
+        compose.onNodeWithText("Find").performScrollTo().performClick()
+        captureOverlay("editor-find", isDialog())
+        val search = compose.onNode(hasSetTextAction() and hasText("Search")).fetchSemanticsNode().boundsInRoot
+        val replace = compose.onNode(hasSetTextAction() and hasText("Replace with")).fetchSemanticsNode().boundsInRoot
+        assertEquals(search.width, replace.width, 1f)
+        assertEquals(with(compose.density) { 12.dp.toPx() }, replace.top - search.bottom, 1.5f)
+        compose.onNodeWithText("Close").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("unsaved draft")
         compose.onNodeWithContentDescription("Switch to terminal").performClick()
         compose.onNode(hasContentDescription("Files tab, Dev box", substring = true)).performClick()
@@ -2825,6 +2832,84 @@ class WorkspaceTest {
         compose.onNodeWithText("Save").performClick()
         assertEquals(1, confirmed)
         assertEquals(1, canceled)
+    }
+
+    @Test fun snippetFormSharesOneGrid() {
+        launchApp()
+        openNewSnippet()
+        captureOverlay("snippet-form", isDialog())
+        checkSnippetForm(sideBySide = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h900dp-xhdpi", fontScale = 1.3f)
+    fun snippetFormSharesOneGridWithLargeText() {
+        launchApp()
+        openNewSnippet()
+        captureOverlay("snippet-form-narrow", isDialog())
+        checkSnippetForm(sideBySide = false)
+    }
+
+    private fun openNewSnippet() {
+        compose.onNodeWithText("Library").performClick()
+        compose.onNodeWithText("Snippets").performScrollTo().performClick()
+        compose.onNodeWithText("New snippet", useUnmergedTree = true).performClick()
+    }
+
+    private fun checkSnippetForm(sideBySide: Boolean) {
+        fun bounds(matcher: SemanticsMatcher) = compose.onNode(matcher).fetchSemanticsNode().boundsInRoot
+        val fields = listOf("Name", "Folder", "Tags", "Command").map { bounds(hasSetTextAction() and hasText(it)) } +
+            bounds(isToggleable() and hasText("Favorite"))
+        val gap = with(compose.density) { 12.dp.toPx() }
+        fields.forEach {
+            assertEquals(fields[0].left, it.left, 1f)
+            assertEquals(fields[0].right, it.right, 1f)
+        }
+        fields.zipWithNext { above, below -> assertEquals(gap, below.top - above.bottom, 1.5f) }
+        val cancel = bounds(hasText("Cancel") and hasClickAction())
+        val save = bounds(hasText("Save") and hasClickAction())
+        assertEquals(fields[0].left, cancel.left, 1f)
+        assertEquals(fields[0].right, save.right, 1f)
+        if (sideBySide) {
+            assertEquals(cancel.width, save.width, 1f)
+            assertEquals(gap, save.left - cancel.right, 1.5f)
+        }
+        compose.onNode(isToggleable() and hasText("Favorite")).performScrollTo().performClick().assertIsOn()
+    }
+
+    @Test fun backupLabelsToggleTheirChecks() {
+        ServiceLocator.initialize(compose.activity)
+        compose.setContent { ShellyTheme { com.shelly.app.ui.settings.BackupPage(emptyList()) {} } }
+        val labels = listOf("Include passwords", "Include SSH keys and passphrases", "Include AI keys")
+        for (label in labels) compose.onNodeWithText(label).performScrollTo().assertIsOff().performClick().assertIsOn()
+        capture("backup-checks")
+        val field = compose.onNode(hasSetTextAction() and hasText("Passphrase · 12+ characters")).fetchSemanticsNode().boundsInRoot
+        for (label in labels) assertEquals(field.left, compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.left, 1f)
+    }
+
+    @Test fun fileEditReviewFieldsShareOneWidth() {
+        ServiceLocator.initialize(compose.activity)
+        val vm = AssistantViewModel(LocalShellStore(compose.activity))
+        val preview = com.shelly.app.ui.sftp.FilePreviewState(
+            com.shelly.app.ui.sftp.SftpLocation("dev", "/home/dev"), RemoteFile("app.conf", false))
+        preview.position.draft = androidx.compose.ui.text.input.TextFieldValue("port=80\nworkers=2")
+        compose.setContent { ShellyTheme { com.shelly.app.ui.ai.AiEdit(preview, vm) {} } }
+        captureOverlay("file-edit", isDialog())
+        val fields = compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().map { it.boundsInRoot }
+        assertEquals(2, fields.size)
+        assertEquals(fields[0].left, fields[1].left, 1f)
+        assertEquals(fields[0].right, fields[1].right, 1f)
+    }
+
+    @Test fun addKeySheetAlignsWithItsTitle() {
+        launchApp()
+        compose.onNodeWithText("Library").performClick()
+        compose.onNodeWithText("SSH keys").performClick()
+        compose.onNodeWithText("Add key").performClick()
+        captureOverlay("add-key", hasText("Generate new key"))
+        val title = compose.onAllNodesWithText("Add an SSH key").onLast().fetchSemanticsNode().boundsInRoot
+        for (label in listOf("Generate new key", "Import from file"))
+            assertEquals(title.left, compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.left, 1f)
     }
 
     private fun checkBottomActions(label: String) {

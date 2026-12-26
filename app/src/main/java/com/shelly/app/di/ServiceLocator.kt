@@ -27,7 +27,10 @@ object ServiceLocator {
     @Synchronized
     internal fun reload(context: Context) {
         releaseIdleConnections()
-        repo = DeviceShellRepository(context.applicationContext).also { aiStore = it.aiStore }
+        repo = DeviceShellRepository(context.applicationContext).also {
+            aiStore = it.aiStore
+            com.shelly.app.widget.WidgetUpdates.watch(context, it)
+        }
     }
 }
 

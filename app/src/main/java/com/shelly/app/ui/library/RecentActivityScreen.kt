@@ -122,9 +122,9 @@ private fun RecentConnection(
         .atZone(ZoneId.systemDefault()).format(timeFormat) else host.lastConnected.orEmpty()
     SurfaceCard(modifier) {
         Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Reconnect", onClick = connect)
-            .padding(start = 14.dp, end = 2.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = CardInset, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            OsAvatar(host.displayOs, 42.dp, host.online)
+            OsAvatar(host.displayOs, CardIcon, host.online)
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

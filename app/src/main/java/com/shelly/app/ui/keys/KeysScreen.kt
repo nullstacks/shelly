@@ -116,7 +116,7 @@ fun KeysScreen(onBack: () -> Unit) {
             installBusy?.let { label ->
                 item {
                     SurfaceCard(Modifier.padding(horizontal = PageGutter)) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.padding(CardInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Installing key on $label…", style = MaterialTheme.typography.bodyMedium)
                             ShellyProgress(Modifier.fillMaxWidth(), trackColor = ShellColors.Raised)
                         }
@@ -150,7 +150,7 @@ fun KeysScreen(onBack: () -> Unit) {
             onDismissRequest = { selectedId = null },
             title = { Text(key.name) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(ItemGap)) {
                     Text("${key.type} · ${key.bits} bit · Added ${key.createdAt}", color = ShellColors.TextLo)
                     TagChip(if (key.hasPassphrase) "Passphrase protected" else "No passphrase")
                     Text("Fingerprint", style = MaterialTheme.typography.labelLarge)
@@ -228,9 +228,8 @@ fun KeysScreen(onBack: () -> Unit) {
     if (sheet) ShellySheet({ sheet = false }, containerColor = ShellColors.Surface) {
         Column(Modifier.padding(start = PageGutter, end = PageGutter, bottom = 24.dp)) {
             Text("Add an SSH key", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
-            ListItem({ Text("Generate new key") }, supportingContent = { Text("Ed25519, RSA or ECDSA") },
-                leadingContent = { IconTile(ShellIcons.VpnKey, ShellColors.Accent) },
-                colors = ListItemDefaults.colors(containerColor = ShellColors.Surface),
+            ShellyListRow("Generate new key", "Ed25519, RSA or ECDSA", padding = PaddingValues(vertical = 10.dp),
+                leading = { IconTile(ShellIcons.VpnKey, ShellColors.Accent, RowIcon) },
                 modifier = Modifier.clickable {
                     sheet = false
                     source = null
@@ -239,9 +238,8 @@ fun KeysScreen(onBack: () -> Unit) {
                     error = null
                     editing = true
                 })
-            ListItem({ Text("Import from file") }, supportingContent = { Text("PEM / OpenSSH private key") },
-                leadingContent = { IconTile(ShellIcons.FileOpen, ShellColors.Accent) },
-                colors = ListItemDefaults.colors(containerColor = ShellColors.Surface),
+            ShellyListRow("Import from file", "PEM / OpenSSH private key", padding = PaddingValues(vertical = 10.dp),
+                leading = { IconTile(ShellIcons.FileOpen, ShellColors.Accent, RowIcon) },
                 modifier = Modifier.clickable {
                     sheet = false
                     try {

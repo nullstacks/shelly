@@ -1,5 +1,6 @@
 package com.shelly.app.ui.sftp
 
+import com.shelly.app.ui.theme.ItemGap
 import com.shelly.app.ui.design.*
 
 import androidx.compose.foundation.*
@@ -130,7 +131,7 @@ internal fun EditTools(preview: FilePreviewState, original: String) {
             title = { Text(tool) },
             text = {
                 val current = pos.draft ?: return@ShellyAlert
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(ItemGap)) {
                     when (tool) {
                         "Changes" -> Text(changes(original, current.text))
                         "Revisions" -> {
@@ -173,6 +174,7 @@ internal fun EditTools(preview: FilePreviewState, original: String) {
                                             TextFieldValue(current.text.replace(find, replace))
                                         tool = ""
                                     },
+                                    modifier = Modifier.fillMaxWidth(),
                                     enabled = find.isNotEmpty(),
                                 ) {
                                     Text("Replace all")
@@ -203,7 +205,7 @@ internal fun EditTools(preview: FilePreviewState, original: String) {
                                         )
                                     tool = ""
                                 }
-                            }) {
+                            }, Modifier.fillMaxWidth()) {
                                 Text("Go")
                             }
                         }

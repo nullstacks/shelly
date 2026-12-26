@@ -94,7 +94,7 @@ internal fun ChoiceMenu(
         ShellyMenu(expanded, { expanded = false }) {
             Text(
                 label,
-                Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = ShellColors.TextLo,
             )

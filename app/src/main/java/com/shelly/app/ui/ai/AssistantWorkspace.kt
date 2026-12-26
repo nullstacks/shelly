@@ -69,7 +69,7 @@ internal fun Welcome(chat: Conversation, sample: () -> Unit) {
             AssistantMode.entries.drop(1).forEachIndexed { index, mode ->
                 val color = mode.tint()
                 val picked = mode == active
-                if (index > 0) HorizontalDivider(Modifier.padding(start = 66.dp), color = CardBorder)
+                if (index > 0) GroupDivider()
                 Row(
                     Modifier.fillMaxWidth()
                         .background(if (picked) color.copy(alpha = .09f) else Color.Transparent)
@@ -86,11 +86,11 @@ internal fun Welcome(chat: Conversation, sample: () -> Unit) {
                             }
                             chat.touched()
                         }
-                        .padding(horizontal = 14.dp, vertical = 15.dp),
+                        .padding(horizontal = CardInset, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    IconTile(mode.icon, color, 38.dp)
+                    IconTile(mode.icon, color, RowIcon)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(mode.title, style = MaterialTheme.typography.titleMedium, color = colors.TextHi)
                         Text(mode.hint, style = MaterialTheme.typography.bodySmall, color = colors.TextLo)
@@ -105,7 +105,7 @@ internal fun Welcome(chat: Conversation, sample: () -> Unit) {
             if (active == AssistantMode.Ask && chat.draft.isBlank() && chat.attachment.isBlank()) {
                 Surface(onClick = sample, color = colors.AccentSurface, shape = ControlShape,
                     modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+                    Row(Modifier.padding(horizontal = CardInset, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         ShellIcon(ShellIcons.Logs, null, Modifier.size(21.dp), tint = colors.Accent)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -117,7 +117,7 @@ internal fun Welcome(chat: Conversation, sample: () -> Unit) {
                     }
                 }
             }
-            Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(Modifier.padding(horizontal = CardInset), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ShellIcon(ShellIcons.compact(ShellIcons.Lock), null, Modifier.size(16.dp), tint = colors.TextLo)
                 Text("Only the text in Context goes to your model. No commands run automatically.",
                     style = MaterialTheme.typography.bodySmall, color = colors.TextLo)
@@ -141,7 +141,7 @@ internal fun Composer(
     val attached = chat.attachment.isNotEmpty()
     val privateDraft = likelySecret || chat.attachment.contains("[redacted]")
     Surface(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = PageGutter).padding(bottom = 10.dp),
         color = ShellColors.Surface, shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
         shadowElevation = 4.dp,
         border = BorderStroke(1.dp, if (privateDraft) ShellColors.Amber else CardBorder),
@@ -300,17 +300,17 @@ internal fun ContextInspector(chat: Conversation, retry: Boolean, close: () -> U
     val prior = if (retry) chat.turns.dropLast(1) else chat.turns.toList()
     val maximum = if (retry) minOf(chat.maxHistory, chat.turns.lastOrNull()?.historyCount ?: 0) else chat.maxHistory
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = PageGutter), verticalAlignment = Alignment.CenterVertically) {
             ShellyIconButton(close) { ShellIcon(ShellIcons.Close, "Close context") }
             Text("Request preview", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Text("${data.characters} chars", style = MaterialTheme.typography.labelMedium, color = ShellColors.TextLo)
         }
         HorizontalDivider(color = CardBorder)
         LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(PageGutter),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            verticalArrangement = Arrangement.spacedBy(ItemGap)) {
             item {
                 SurfaceCard {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.padding(CardInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ShellIcon(ShellIcons.Route, null, Modifier.size(19.dp), tint = ShellColors.Accent)
                             Text(data.model.ifBlank { "No model selected" }, color = ShellColors.TextHi,

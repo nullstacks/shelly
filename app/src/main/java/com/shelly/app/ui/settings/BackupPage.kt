@@ -83,18 +83,9 @@ internal fun BackupPage(blockers: List<String>, back: () -> Unit) {
                 enabled = !running,
                 visualTransformation = PasswordVisualTransformation(),
             )
-            Actions {
-                ShellyCheck(pass, { pass = it }, enabled = !running)
-                Text("Include passwords")
-            }
-            Actions {
-                ShellyCheck(keys, { keys = it }, enabled = !running)
-                Text("Include SSH keys and passphrases")
-            }
-            Actions {
-                ShellyCheck(api, { api = it }, enabled = !running)
-                Text("Include AI keys")
-            }
+            ShellyCheckRow(pass, { pass = it }, enabled = !running) { Text("Include passwords") }
+            ShellyCheckRow(keys, { keys = it }, enabled = !running) { Text("Include SSH keys and passphrases") }
+            ShellyCheckRow(api, { api = it }, enabled = !running) { Text("Include AI keys") }
             ShellyButton(
                 { create.launch("Shelly.shellybackup") },
                 enabled = !running && password.length >= 12,

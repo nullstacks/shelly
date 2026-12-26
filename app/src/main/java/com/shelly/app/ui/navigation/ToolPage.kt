@@ -84,7 +84,7 @@ internal fun ToolPage(
     ConstrainedContent(Modifier.statusBarsPadding().imePadding()) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().padding(6.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 WorkspaceBack(back)

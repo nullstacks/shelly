@@ -484,8 +484,8 @@ internal fun ConnectionBanner(status: TerminalStatus, onReconnect: () -> Unit) {
     val tint = if (status.connecting) ShellColors.TextLo else ShellColors.Danger
     Row(
         Modifier.fillMaxWidth().background(tint.copy(alpha = .10f)).heightIn(min = 40.dp)
-            .padding(start = 16.dp, end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(start = 16.dp, end = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (status.connecting) ShellBuddy(Modifier.size(30.dp).testTag("connecting-shell"), Pose.Connecting)
         else StatusDot(status.connected)
