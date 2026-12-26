@@ -1,293 +1,119 @@
-/* Shelly site — interaction. No framework, no network calls. */
-(function () {
-  "use strict";
+// Things that arrive once, when they scroll into view.
+$$('.wall li').forEach((li, i) => li.style.setProperty('--n', i));
+const seen = new IntersectionObserver(entries => {
+  for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); }
+}, { threshold: 0.2 });
+$$('.show, .wall, .rise, .privacy-head, .night').forEach(el => seen.observe(el));
 
-  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  /* ------------------------------------------------ mobile sheet */
-  var menuBtn = document.getElementById("menuBtn");
-  var sheet = document.getElementById("sheet");
-  if (menuBtn && sheet) {
-    var setMenu = function (open) {
-      menuBtn.setAttribute("aria-expanded", String(open));
-      sheet.classList.toggle("is-open", open);
-    };
-    menuBtn.addEventListener("click", function (e) {
-      e.stopPropagation();
-      setMenu(menuBtn.getAttribute("aria-expanded") !== "true");
-    });
-    sheet.addEventListener("click", function (e) {
-      if (e.target.closest("a")) setMenu(false);
-    });
-    document.addEventListener("pointerdown", function (e) {
-      if (!sheet.contains(e.target) && !menuBtn.contains(e.target)) setMenu(false);
-    });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && menuBtn.getAttribute("aria-expanded") === "true") {
-        setMenu(false);
-        menuBtn.focus();
-      }
-    });
-    window.addEventListener("resize", function () {
-      if (window.innerWidth > 760) setMenu(false);
-    });
-  }
-
-  /* ------------------------------------------------ download menu */
-  var dlBtn = document.getElementById("dlMore");
-  var dlMenu = document.getElementById("dlMenu");
-  if (dlBtn && dlMenu) {
-    var setDl = function (open) {
-      dlBtn.setAttribute("aria-expanded", String(open));
-      dlMenu.classList.toggle("is-open", open);
-    };
-    dlBtn.addEventListener("click", function (e) {
-      e.stopPropagation();
-      setDl(dlBtn.getAttribute("aria-expanded") !== "true");
-    });
-    document.addEventListener("pointerdown", function (e) {
-      if (!dlMenu.contains(e.target) && !dlBtn.contains(e.target)) setDl(false);
-    });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && dlBtn.getAttribute("aria-expanded") === "true") {
-        setDl(false);
-        dlBtn.focus();
-      }
-    });
-    dlMenu.addEventListener("click", function (e) {
-      if (e.target.closest("a")) setDl(false);
-    });
-  }
-
-  /* ------------------------------------------------ screen tour */
-  var SCREENS = [
-    {
-      label: "connections",
-      img: "assets/shots/connections.png",
-      alt: "Connections screen: Quick connect field, an open Dev box session, and one recent host",
-      title: "one field to connect",
-      body:
-        "Paste <code>ssh user@server.example -p 22</code> into Quick connect, confirm the fingerprint your administrator gave you, and you are in. Saved hosts keep their own jump host, keepalive and startup command.",
-      list: [
-        ["ic-key", "<b>Quick connect</b> parses a full ssh command, including the port."],
-        ["ic-lock", "<b>Fingerprint check</b> before the first prompt, every time."],
-        ["ic-folder", "<b>Open sessions</b> stay reachable from the top of the screen."]
-      ]
-    },
-    {
-      label: "terminal",
-      img: "assets/shots/terminal.png",
-      alt: "Terminal screen: a live shell on Dev box with a host pill, command output and the extra-keys row",
-      title: "a tab per host",
-      body:
-        "Switch between live shells with terminal tabs, keep them running in the background, and reach Tab, Ctrl and the arrows without folding the keyboard away.",
-      list: [
-        ["ic-terminal", "<b>Tabs</b> keep several hosts a swipe apart."],
-        ["ic-clock", "<b>Background sessions</b> survive leaving the app until you end them."],
-        ["ic-key", "<b>More keys</b> adds Esc, Alt, Home, End, Page Up and Page Down."]
-      ]
-    },
-    {
-      label: "file browser",
-      img: "assets/shots/sftp.png",
-      alt: "File browser: /srv/devbox listing with sizes, permissions and dates, plus an upload button",
-      title: "look before you download",
-      body:
-        "Search the current folder, sort by name or size, hide dotfiles and pull down to refresh. Tap a file to preview text, code, logs or images without transferring it.",
-      list: [
-        ["ic-folder", "<b>Preview</b> opens text, code, logs and images in place."],
-        ["ic-pencil", "<b>Edit</b> writes a text file straight back to the server."],
-        ["ic-box", "<b>Transfers</b> show progress and can be cancelled."]
-      ]
-    },
-    {
-      label: "command history",
-      img: "assets/shots/history.png",
-      alt: "Command history for Dev box, grouped by day with search and a host filter",
-      title: "the command you ran last week",
-      body:
-        "Every command you run is grouped by day with search and a host filter. Copy it, save it as a snippet, or run it again from Terminal actions → Run from history.",
-      list: [
-        ["ic-clock", "<b>Recorded as the shell ran it</b>, completions included."],
-        ["ic-star", "<b>Save as snippet</b> from any history row."],
-        ["ic-lock", "<b>Passwords are never saved</b>; the shell hides that input."]
-      ]
-    }
-  ];
-
-  var img = document.getElementById("shotImg");
-  var label = document.getElementById("shotLabel");
-  var title = document.getElementById("shotTitle");
-  var body = document.getElementById("shotBody");
-  var listEl = document.getElementById("shotList");
-  var tabs = Array.prototype.slice.call(document.querySelectorAll(".tabs button"));
-  var dots = Array.prototype.slice.call(document.querySelectorAll(".shot-dots i"));
-  var panel = document.getElementById("panel");
-  var current = 0;
-
-  var cache = {};
-  function preload(src) {
-    if (!cache[src]) {
-      var im = new Image();
-      im.src = src;
-      cache[src] = im;
-    }
-    return cache[src];
-  }
-  SCREENS.forEach(function (s) { preload(s.img); });
-
-  /** Swap the shot only once the new file has decoded, so the pane never blanks. */
-  function renderScreen(i, focusTab) {
-    i = (i + SCREENS.length) % SCREENS.length;
-    var s = SCREENS[i];
-    current = i;
-    if (img) {
-      var next = preload(s.img);
-      var apply = function () {
-        img.src = s.img;
-        img.alt = s.alt;
-        img.style.opacity = "1";
-      };
-      if (next.complete && next.naturalWidth) {
-        apply();
-      } else {
-        img.style.opacity = "0";
-        next.onload = apply;
-        next.onerror = apply;
-      }
-    }
-    if (label) label.textContent = s.label;
-    if (title) title.textContent = s.title;
-    if (body) body.innerHTML = s.body;
-    if (listEl) {
-      listEl.innerHTML = s.list
-        .map(function (row) {
-          return '<li><img src="assets/art/' + row[0] + '.svg" alt=""><span>' + row[1] + "</span></li>";
-        })
-        .join("");
-    }
-    tabs.forEach(function (t, n) {
-      t.setAttribute("aria-selected", String(n === i));
-      t.tabIndex = n === i ? 0 : -1;
-    });
-    dots.forEach(function (d, n) {
-      d.classList.toggle("on", n === i);
-    });
-    if (panel) panel.setAttribute("aria-labelledby", "tab-" + i);
-    if (focusTab && tabs[i]) tabs[i].focus();
-  }
-
-  tabs.forEach(function (t, n) {
-    t.addEventListener("click", function () {
-      renderScreen(n, false);
-    });
-    t.addEventListener("keydown", function (e) {
-      var d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-      if (d) {
-        e.preventDefault();
-        renderScreen(n + d, true);
-      }
-    });
+// The sentence inks in word by word as you read down it.
+const say = $('#say'), words = [];
+for (const node of [...say.childNodes]) {
+  if (node.nodeType !== Node.TEXT_NODE) { words.push(node); continue; }
+  const bits = node.textContent.split(/(\s+)/).map(t => {
+    if (!t.trim()) return t;
+    const s = document.createElement('span');
+    s.className = 'word'; s.textContent = t; words.push(s);
+    return s;
   });
-  var prev = document.getElementById("shotPrev");
-  var next = document.getElementById("shotNext");
-  if (prev) prev.addEventListener("click", function () { renderScreen(current - 1, false); });
-  if (next) next.addEventListener("click", function () { renderScreen(current + 1, false); });
+  node.replaceWith(...bits);
+}
 
-  /* ------------------------------------------------ terminal replay */
-  var term = document.getElementById("term");
-  var PROMPT = '<span class="pmt"><b>demo@devbox</b>:<span class="dir">~</span>$</span> ';
-  var LINES = [
-    { t: '<span class="pmt"><b>demo@devbox</b>:<span class="dir">~</span>$</span> pwd', keep: true },
-    { t: "/srv/devbox" },
-    { t: '<span class="pmt"><b>demo@devbox</b>:<span class="dir">~</span>$</span> ls', keep: true },
-    { t: '<span class="dir">backups</span>  <span class="dir">logs</span>  <span class="exe">deploy.sh</span>' },
-    { t: 'README.md  metrics.csv  app-release.tar.gz  topology.png' },
-    { t: '<span class="pmt"><b>demo@devbox</b>:<span class="dir">~</span>$</span> git status --short', keep: true },
-    { t: '<span class="warn"> M</span> deploy.sh' },
-    { t: '<span class="warn">??</span> metrics.csv' },
-    { t: '<span class="pmt"><b>demo@devbox</b>:<span class="dir">~</span>$</span> git log --oneline -3', keep: true },
-    { t: '<span class="ok">9f3c2e1</span> Reload nginx after deploy' },
-    { t: '<span class="ok">4b81d07</span> Keep five releases' },
-    { t: '<span class="ok">e02a9c4</span> Add deploy script' }
-  ];
+// Everything tied to scroll position: tide, sun, walk, rows.
+const drifters = $$('[data-drift]'), rows = $$('[data-slide]');
+const boards = $('.boards'), trail = $('#trail'), steps = $$('#start li');
+const between = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
+function frame() {
+  queued = false;
+  const vh = innerHeight, y = scrollY;
+  const s = say.getBoundingClientRect();
+  const lit = calm.matches ? words.length : Math.ceil(between(vh * 0.85 - s.top, 0, s.height + vh * 0.25) * words.length);
+  words.forEach((w, i) => w.classList.toggle('lit', i < lit));
+  if (calm.matches) { steps.forEach(li => li.classList.remove('here')); return; }
 
-  var running = false;
-  function drawRest() {
-    if (!term) return;
-    term.innerHTML =
-      LINES.map(function (l) {
-        return '<div class="ln">' + l.t + "</div>";
-      }).join("") + '<div class="ln">' + PROMPT + '<span class="caret" aria-hidden="true"></span></div>';
+  for (const d of drifters) d.style.transform = `translateX(${(y * d.dataset.drift) % 240}px)`;
+  if (y < hero.offsetHeight) {
+    boards.style.translate = `0 ${y * 0.16}px`;
   }
-
-  function replay() {
-    if (!term || running) return;
-    if (reduce) { drawRest(); return; }
-    running = true;
-    term.innerHTML = "";
-    var i = 0;
-    var step = function () {
-      if (i >= LINES.length) {
-        var live = document.createElement("div");
-        live.className = "ln";
-        live.innerHTML = PROMPT + '<span class="caret" aria-hidden="true"></span>';
-        term.appendChild(live);
-        running = false;
-        return;
-      }
-      var d = document.createElement("div");
-      d.className = "ln";
-      d.innerHTML = LINES[i].t;
-      d.style.opacity = "0";
-      term.appendChild(d);
-      requestAnimationFrame(function () { d.style.opacity = "1"; });
-      term.scrollTop = term.scrollHeight;
-      i++;
-      window.setTimeout(step, LINES[i - 1].keep ? 260 : 130);
-    };
-    step();
+  for (const r of rows) {
+    const b = r.parentElement.getBoundingClientRect();
+    if (b.bottom > 0 && b.top < vh) r.style.transform = `translateX(${(b.top + b.height / 2 - vh / 2) * 0.35 * r.dataset.slide}px)`;
   }
-
-  if (term) {
-    drawRest();
-    var btn = document.getElementById("replay");
-    if (btn) btn.addEventListener("click", replay);
-    // reveal once, when it scrolls into view
-    if ("IntersectionObserver" in window && !reduce) {
-      var once = new IntersectionObserver(function (entries) {
-        entries.forEach(function (en) {
-          if (en.isIntersecting) {
-            once.disconnect();
-            replay();
-          }
-        });
-      }, { threshold: 0.4 });
-      once.observe(term);
-    }
+  const t = trail.getBoundingClientRect();
+  if (t.width && t.bottom > -200 && t.top < vh) {
+    const p = between(vh * 0.85 - t.top, 0, vh * 0.55), x = p * (t.width - 84);
+    trail.style.setProperty('--walk', `${x}px`);
+    trail.style.setProperty('--sway', `${p > 0 && p < 1 ? Math.sin(x / 14) * 6 : 0}deg`);
+    steps.forEach((li, i) => li.classList.toggle('here', Math.min(2, Math.floor(p * 3)) === i));
   }
+}
+let queued = false;
+const ask = () => { if (!queued) { queued = true; requestAnimationFrame(frame); } };
+addEventListener('scroll', ask, { passive: true });
+addEventListener('resize', ask);
+calm.addEventListener('change', () => location.reload());
+frame();
 
-  /* ------------------------------------------------ reveal on scroll */
-  if ("IntersectionObserver" in window && !reduce) {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (en.isIntersecting) {
-          en.target.classList.add("in");
-          io.unobserve(en.target);
-        }
-      });
-    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.12 });
-    document.querySelectorAll(".reveal").forEach(function (el) { io.observe(el); });
-  } else {
-    document.querySelectorAll(".reveal").forEach(function (el) { el.classList.add("in"); });
-  }
+// A chapter taller than the window scrolls to its end before it pins.
+const pin = new ResizeObserver(() => $$('.chapter').forEach(c => { c.style.top = `${Math.min(0, innerHeight - c.offsetHeight)}px`; }));
+$$('.chapter').forEach(c => pin.observe(c));
+pin.observe(document.documentElement);
 
-  /* ------------------------------------------------ copy support in prose */
-  document.querySelectorAll('a[href^="#"]').forEach(function (a) {
-    a.addEventListener("click", function () {
-      var id = a.getAttribute("href").slice(1);
-      var t = id && document.getElementById(id);
-      if (t && document.activeElement !== t) t.setAttribute("tabindex", "-1");
+// Switch the real screens inside a chapter's phone.
+$$('.chapter').forEach((chapter, i, all) => {
+  const buttons = $$('.seg button', chapter), shots = $$('.phone img', chapter);
+  buttons.forEach((b, n) => b.addEventListener('click', () => {
+    if (b.getAttribute('aria-pressed') === 'true') return;
+    buttons.forEach(o => o.setAttribute('aria-pressed', o === b));
+    shots.forEach((img, k) => {
+      img.classList.remove('swap', 'was');
+      if (!img.hidden) img.classList.add('was');
+      img.hidden = k !== n;
     });
+    shots[n].classList.add('swap');
+  }));
+  // A pinned chapter can sit under the next one. Bring it back when the keyboard lands in it.
+  chapter.addEventListener('focusin', e => {
+    if (!e.target.matches(':focus-visible') || getComputedStyle(chapter).position !== 'sticky') return;
+    const next = all[i + 1], r = e.target.getBoundingClientRect();
+    if (r.top > 90 && r.bottom < (next ? next.getBoundingClientRect().top - 32 : innerHeight)) return;
+    const from = $('#tide').offsetTop + 32 + all.slice(0, i).reduce((h, c) => h + c.offsetHeight, 0);
+    const inside = r.top - chapter.getBoundingClientRect().top;
+    scrollTo({ top: from + Math.max(0, inside - innerHeight * 0.6), behavior: 'instant' });
   });
-})();
+});
+
+const crab = $('.hero-crab');
+crab.addEventListener('click', () => {
+  crab.classList.remove('hi');
+  void crab.offsetWidth;
+  crab.classList.add('hi');
+});
+
+// The laptop command types itself. The full text stays in the page for screen readers.
+function type(code) {
+  const text = code.textContent, shown = document.createElement('span'), rest = document.createElement('span');
+  rest.className = 'to-come';
+  code.replaceChildren(shown, rest);
+  let n = 0;
+  const tick = setInterval(() => {
+    shown.textContent = text.slice(0, ++n); rest.textContent = text.slice(n);
+    if (n >= text.length) { clearInterval(tick); code.textContent = text; }
+  }, 32);
+  rest.textContent = text;
+}
+if (!calm.matches) {
+  const once = new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting) { once.unobserve(e.target); (e.target.matches('code') ? type : decode)(e.target); }
+  }, { threshold: 0.9 });
+  document.fonts.ready.then(() => $$('main h2, .cmd code').forEach(el => once.observe(el)));
+}
+
+// The moon wakes Shelly for a moment.
+const sleeper = $('#sleeper');
+let nap;
+$('.night').addEventListener('moon', () => {
+  sleeper.src = 'assets/crab/home.webp';
+  clearTimeout(nap);
+  nap = setTimeout(() => { sleeper.src = 'assets/crab/paused.webp'; }, 2400);
+});
+
