@@ -47,7 +47,6 @@ internal class SshConnection(
 ) {
     suspend fun connect(id: String, confirm: ConfirmHost, expectedEndpoint: String? = null): ConnectionChain {
         val connecting = currentCoroutineContext()[kotlinx.coroutines.Job]
-        val unattended = currentCoroutineContext()[UnattendedKey] != null
         val snapshot = hosts().associateBy { it.id }
         if (expectedEndpoint != null) {
             check(snapshot[id]?.endpoint == expectedEndpoint) { "The saved connection changed. Reopen the terminal." }
@@ -87,7 +86,7 @@ internal class SshConnection(
                                     }
                                 }
                             }
-                            configure(session, client, host, pin.endpoint, connecting, unattended)
+                            configure(session, client, host, pin.endpoint, connecting)
                             session.connect(15_000)
                         }
                         break
@@ -119,8 +118,7 @@ internal class SshConnection(
         }
     }
 
-    private fun configure(session: Session, client: JSch, host: Host, endpoint: String, connecting: kotlinx.coroutines.Job?,
-        unattended: Boolean) {
+    private fun configure(session: Session, client: JSch, host: Host, endpoint: String, connecting: kotlinx.coroutines.Job?) {
         session.setHostKeyAlias(endpoint)
         session.setConfig("StrictHostKeyChecking", "yes")
         session.setConfig("enable_server_sig_algs", "yes")
@@ -134,7 +132,7 @@ internal class SshConnection(
             else session.setProxy(com.jcraft.jsch.ProxySOCKS5(uri.host,uri.port))
         }
         val interactive=store.note("auth."+host.id)
-        if(interactive.isNotEmpty())session.userInfo=Interactive(host.endpoint, connecting, unattended)
+        if(interactive.isNotEmpty())session.userInfo=Interactive(host.endpoint, connecting)
         if(interactive=="Interactive"){
             session.setConfig("PreferredAuthentications","keyboard-interactive")
             return

@@ -2912,6 +2912,20 @@ class WorkspaceTest {
             assertEquals(title.left, compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.left, 1f)
     }
 
+    @Test fun oldWidgetDataIsCleared() {
+        val app = compose.activity.applicationContext
+        // The store reads its saved keys once, so the old data has to be there first, as it is after an update.
+        app.getSharedPreferences("shelly", 0).edit().putString("extra.widget.health.dev", "old").putString("extra.keep", "kept").commit()
+        app.getSharedPreferences("shelly_widgets", 0).edit().putString("widget.1", "{}").commit()
+        val store = LocalShellStore(app)
+        val work = java.io.File(app.noBackupFilesDir, "androidx.work.workdb").apply { writeText("old") }
+        com.shelly.app.data.clearOldWidgets(app, store)
+        assertFalse(store.prefs.contains("extra.widget.health.dev"))
+        assertTrue(store.prefs.contains("extra.keep"))
+        assertTrue(app.getSharedPreferences("shelly_widgets", 0).all.isEmpty())
+        assertFalse(work.exists())
+    }
+
     private fun checkBottomActions(label: String) {
         val dialog = compose.onNode(isDialog()).fetchSemanticsNode().boundsInRoot
         val confirm = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot

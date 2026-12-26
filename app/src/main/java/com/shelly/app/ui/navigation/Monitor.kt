@@ -98,8 +98,7 @@ internal fun monitorQuery(mode: String, target: String, filter: String): String 
     }
 
 @Composable
-internal fun Monitor(hosts: List<Host>, newHost: () -> Unit, ask: ((String, String) -> Unit)?,
-    start: String? = null, onStarted: () -> Unit = {}) {
+internal fun Monitor(hosts: List<Host>, newHost: () -> Unit, ask: ((String, String) -> Unit)?) {
     if (hosts.isEmpty()) {
         Page("Monitor") {
             com.shelly.app.ui.components.WorkspaceStart(
@@ -112,13 +111,7 @@ internal fun Monitor(hosts: List<Host>, newHost: () -> Unit, ask: ((String, Stri
         }
         return
     }
-    var host by remember { mutableStateOf(start?.takeIf { id -> hosts.any { it.id == id } } ?: hosts.firstOrNull()?.id) }
-    LaunchedEffect(start) {
-        if (start != null) {
-            if (hosts.any { it.id == start }) host = start
-            onStarted()
-        }
-    }
+    var host by remember { mutableStateOf(hosts.firstOrNull()?.id) }
     val h = hosts.find { it.id == host }
     if (h == null) {
         Page("Monitor") { HostSelector(hosts, null) { host = it.id } }
@@ -208,10 +201,7 @@ private fun SelectedMonitor(
                 stamp =
                     java.time.LocalTime.now()
                         .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"))
-                if (sampled) {
-                    lastHealth[h.id] = "CPU ${cpu.toInt()}% · $stamp"
-                    com.shelly.app.widget.HealthLog.fromMonitor(h.id, cpu, data.output)
-                }
+                if (sampled) lastHealth[h.id] = "CPU ${cpu.toInt()}% · $stamp"
                 warning =
                     if (data.exit == 0) ""
                     else "Unavailable or permission denied · exit ${data.exit}"

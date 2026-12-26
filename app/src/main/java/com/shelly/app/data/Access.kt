@@ -86,13 +86,7 @@ internal fun ChallengeDialog() {
     )
 }
 
-/** Marks work with no screen behind it. Sign-in prompts are declined instead of waiting for an answer. */
-internal object Unattended : kotlin.coroutines.AbstractCoroutineContextElement(UnattendedKey)
-internal object UnattendedKey : kotlin.coroutines.CoroutineContext.Key<Unattended>
-
-internal class Interactive(
-    private val host: String, private val connecting: Job? = null, private val unattended: Boolean = false,
-) : UserInfo, UIKeyboardInteractive {
+internal class Interactive(private val host: String, private val connecting: Job? = null) : UserInfo, UIKeyboardInteractive {
     override fun getPassword(): String? = null
 
     override fun getPassphrase(): String? = null
@@ -113,7 +107,6 @@ internal class Interactive(
         echo: BooleanArray,
     ): Array<String>? {
         if (prompt.isEmpty()) return emptyArray()
-        if (unattended) return null
         return Challenges.ask(Challenges.Prompt(host, instruction.orEmpty(), prompt, echo), connecting)
     }
 }

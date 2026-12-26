@@ -28,8 +28,8 @@ android {
         applicationId = "com.shelly.app"
         minSdk = if (providers.gradleProperty("shellyModern").orNull == "true") 31 else 26
         targetSdk = 36
-        versionCode = 54
-        versionName = "0.26.0"
+        versionCode = 55
+        versionName = "0.27.0"
         manifestPlaceholders["shellyLabel"] = "Shelly"
     }
     signingConfigs {
@@ -114,8 +114,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.navigation:navigation-compose:2.9.5")
-    implementation("androidx.glance:glance-appwidget:1.2.0")
-    implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
 

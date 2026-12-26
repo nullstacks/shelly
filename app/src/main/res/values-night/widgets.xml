@@ -1,7 +1,0 @@
-<resources>
-    <color name="widget_preview_surface">#1F232B</color>
-    <color name="widget_preview_raised">#2B303A</color>
-    <color name="widget_preview_text">#F2F3F7</color>
-    <color name="widget_preview_soft">#AEB1BA</color>
-    <color name="widget_preview_accent">#C4ADFF</color>
-</resources>

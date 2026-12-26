@@ -29,7 +29,7 @@ import com.shelly.app.ui.terminal.terminalPalette
 import com.shelly.app.ui.theme.*
 
 @Composable
-fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStatus: String, onAssistant: () -> Unit, onBackup: () -> Unit, onFeatures: () -> Unit, onBackground: () -> Unit, onLocalLinux: () -> Unit = {}, onWidgets: () -> Unit = {}, onAppearance: () -> Unit) {
+fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStatus: String, onAssistant: () -> Unit, onBackup: () -> Unit, onFeatures: () -> Unit, onBackground: () -> Unit, onLocalLinux: () -> Unit = {}, onAppearance: () -> Unit) {
     val repo = ServiceLocator.repo
     val settings by repo.settings.collectAsStateWithLifecycle()
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -64,9 +64,6 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                         "Terminal appearance", "${terminalPalette(settings.scheme).label} · ${terminalFont(settings.fontId).label}",
                         ShellIcons.Palette, tint = ShellColors.Sky, onClick = onAppearance,
                     )
-                    GroupDivider()
-                    GroupRow("Widgets", "Hosts, server health and open sessions", ShellIcons.Widgets,
-                        tint = ShellColors.Lilac, onClick = onWidgets)
                     GroupDivider()
                     GroupRow(
                         "Local Linux",

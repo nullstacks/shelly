@@ -27,9 +27,22 @@ private const val HistoryLimit = 1_000
 private val fileClock = DateTimeFormatter.ofPattern("HH:mm")
 private val fileDate = DateTimeFormatter.ofPattern("MMM d, yyyy")
 
+/** Clears what the 0.26.0 home screen widgets left behind: readings, choices and scheduled checks. */
+internal fun clearOldWidgets(app: Context, store: LocalShellStore) {
+    runCatching { store.extras().filter { it.startsWith("widget.health.") }.forEach { store.note(it, "") } }
+    runCatching {
+        if (java.io.File(app.dataDir, "shared_prefs/shelly_widgets.xml").exists()) app.deleteSharedPreferences("shelly_widgets")
+        val work = java.io.File(app.noBackupFilesDir, "androidx.work.workdb")
+        if (work.exists()) {
+            app.getSystemService(android.app.job.JobScheduler::class.java)?.cancelAll()
+            android.database.sqlite.SQLiteDatabase.deleteDatabase(work)
+        }
+    }
+}
+
 class DeviceShellRepository(context: Context) : ShellRepository {
     private val app=context.applicationContext
-    private val store = LocalShellStore(context)
+    private val store = LocalShellStore(context).also { clearOldWidgets(app, it) }
     internal val aiStore: AiStore get() = store
     private val savedHosts = MutableStateFlow(store.hosts())
     private val savedKeys = MutableStateFlow(store.keys())
@@ -113,7 +126,6 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         val result = hosts.value.filterNot { it.id == id }
         store.saveHosts(result, id, removePassword = true)
         savedHosts.value = result
-        runCatching { store.note("widget.health.$id", "") }
     }
 
     @Synchronized

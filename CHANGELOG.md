@@ -1,3 +1,8 @@
+# Shelly 0.27.0 · Without home screen widgets
+
+- Remove the Hosts, Server health and Open sessions widgets added in 0.26.0, along with **Settings → Widgets**. Any you placed disappear from your home screen after the update.
+- Clear the readings, choices and scheduled checks the widgets saved. Hosts, keys, passwords and other settings stay as they are.
+
 # Shelly 0.26.0 · Home screen widgets
 
 - Add a **Hosts** widget: open a shell or Files on a saved host. Show all hosts, pinned hosts or one host.

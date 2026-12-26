@@ -6,7 +6,7 @@
 
 **Your servers, in your pocket.**
 
-A native Android SSH client with a tabbed terminal, SFTP files, server monitoring and home screen widgets.
+A native Android SSH client with a tabbed terminal, SFTP files, server monitoring and SSH tunnels.
 
 [![Latest release](https://img.shields.io/github/v/release/nullstacks/shelly?label=release&color=6240BB)](https://github.com/nullstacks/shelly/releases/latest)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-1B7734)
@@ -20,12 +20,12 @@ A native Android SSH client with a tabbed terminal, SFTP files, server monitorin
 <img src="docs/images/home.webp" width="23%" alt="Home with quick connect, an open session and saved hosts">&nbsp;
 <img src="docs/images/sessions.webp" width="23%" alt="Sessions with previews of two open shells">&nbsp;
 <img src="docs/images/files.webp" width="23%" alt="Remote files in a grid">&nbsp;
-<img src="docs/images/widgets.webp" width="23%" alt="Hosts, Server health and Open sessions widgets">
+<img src="docs/images/settings.webp" width="23%" alt="Appearance and general settings">
 
 <img src="docs/images/monitor.webp" width="23%" alt="Monitor with memory, disk and CPU history">&nbsp;
 <img src="docs/images/assistant.webp" width="23%" alt="AI Assistant answering with a shell command">&nbsp;
 <img src="docs/images/automation.webp" width="23%" alt="Automation with a command library and runbook">&nbsp;
-<img src="docs/images/settings.webp" width="23%" alt="Appearance and general settings">
+<img src="docs/images/tunnels.webp" width="23%" alt="SSH tunnels with a saved local tunnel">
 
 <sub>Screens use sample data.</sub>
 
@@ -38,7 +38,6 @@ A native Android SSH client with a tabbed terminal, SFTP files, server monitorin
 | **Terminal** | Several shells in tabs, background sessions, tmux, Mosh, a customizable shortcut bar, output search, 18 color schemes and four offline fonts. |
 | **Files** | Browse, preview and edit over SFTP. Upload, download, copy, move or change permissions on many files at once. |
 | **Monitor** | Live CPU, memory and disk, plus processes, services, journal, Docker and Podman on Linux servers. |
-| **Widgets** | Open hosts, check server health and return to open shells from your home screen. |
 | **Automation** | Run reviewed commands and runbooks across the hosts you choose. |
 | **Access** | Passwords, SSH keys, certificates, MFA, jump hosts, proxies, and local, remote or SOCKS tunnels. |
 | **Local Linux** | An optional Alpine Linux shell on your phone. No server or root needed. |

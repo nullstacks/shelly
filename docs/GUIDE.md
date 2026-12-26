@@ -12,7 +12,6 @@ How to use each part of Shelly. New here? Start with [Get started](../README.md#
 - [Recent activity and tmux](#recent-activity-and-tmux)
 - [Terminal shortcuts](#terminal-shortcuts)
 - [Monitor and terminal search](#monitor-and-terminal-search)
-- [Home screen widgets](#home-screen-widgets)
 - [Automation, access and tunnels](#automation-access-and-tunnels)
 - [Local Linux](#local-linux)
 - [AI Assistant](#ai-assistant)
@@ -116,18 +115,6 @@ Open **More keys (•••) → Customize shortcut keys** in the terminal. You 
 Choose a saved host, then open **Health**, **Processes**, **Services**, **Journal**, **Docker** or **Podman**. The clock menu sets the refresh interval. While paused, tap refresh for a single reading. Use a service or container’s **Logs** button to inspect that target. Open the row menu to review an action before confirming it.
 
 In a terminal, choose **Find output** or search the selected text. The counter shows your position. The arrows cycle through exact matches, including matches across wrapped rows.
-
-## Home screen widgets
-
-Add them from **Settings → Widgets**, or touch and hold your home screen and choose **Widgets**. All three can be resized and follow Shelly's appearance and accent.
-
-- **Hosts** opens a shell or Files on a saved host. Show all hosts, pinned hosts or one host.
-- **Server health** shows CPU, memory and disk for one Linux server, plus recent CPU history at the largest size. Tap refresh for a new reading, or tap the widget to open Monitor. Rings turn amber at 75% and red at 90%.
-- **Open sessions** returns you to a shell that is still open.
-
-Automatic health checks are off by default. You can turn on a check every 30 minutes or every hour for each widget. Android may delay them to save battery. A widget never accepts a new server fingerprint or asks for a sign-in code; it shows **Needs sign-in** instead. After a refused sign-in, automatic checks stop until a refresh or Monitor succeeds.
-
-Widgets stay readable while Shelly is locked. Opening anything from one still needs your unlock. The last 24 readings for each server are encrypted on this device, left out of backups and deleted with the host.
 
 ## Automation, access and tunnels
 

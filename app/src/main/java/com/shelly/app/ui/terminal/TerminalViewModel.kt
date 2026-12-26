@@ -17,8 +17,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -156,17 +154,6 @@ class TerminalViewModel(
 
     init {
         viewModelScope.launch { disconnectRequests.collect { closeAll() } }
-        // Follow tabs here rather than in the UI, which stops updating while Shelly is in the background.
-        viewModelScope.launch {
-            allTabs.collectLatest { tabs ->
-                if (tabs.isEmpty()) com.shelly.app.widget.OpenShells.publish(emptyList())
-                else combine(tabs.map { tab ->
-                    combine(tab.status, snapshotFlow { tab.title }) { status, title ->
-                        com.shelly.app.widget.OpenShell(tab.id, tab.hostId, title, status.connected, status.connecting)
-                    }
-                }) { it.toList() }.collect(com.shelly.app.widget.OpenShells::publish)
-            }
-        }
     }
 
     fun closeAll() {
@@ -177,7 +164,6 @@ class TerminalViewModel(
     }
 
     override fun onCleared() {
-        com.shelly.app.widget.OpenShells.publish(emptyList())
         cleared()
     }
 

@@ -88,7 +88,6 @@ internal object ShellIcons {
     val Label by lazy { vector("Label", "M3 4H13L22 12 13 20H3Z", "", "M6.4 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0Z", false, false) }
     val Language by lazy { vector("Language", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0Z", "M3 12H21M12 3Q4 12 12 21Q20 12 12 3Z", "", false, false) }
     val LaptopMac by lazy { vector("LaptopMac", "M4 16V6Q4 4 6 4H18Q20 4 20 6V16Z", "M4 16L2 19Q2 20 4 20H20Q22 20 22 19L20 16", "", false, false) }
-    val Widgets by lazy { vector("Widgets", "M5.5 3H8.5Q11 3 11 5.5V8.5Q11 11 8.5 11H5.5Q3 11 3 8.5V5.5Q3 3 5.5 3ZM5.5 14H18.5Q21 14 21 16.5V18.5Q21 21 18.5 21H5.5Q3 21 3 18.5V16.5Q3 14 5.5 14ZM14 7A3.5 3.5 0 1 0 21 7A3.5 3.5 0 1 0 14 7Z", "M7 17.5H12", "", false, false) }
     val Layers by lazy { vector("Layers", "M2 8L12 3 22 8 12 13Z", "M2 12L12 17 22 12M2 16L12 21 22 16", "", false, false) }
     val LightMode by lazy { vector("LightMode", "M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z", "M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6.5 6.5M17.5 17.5L19 19M5 19L6.5 17.5M17.5 6.5L19 5", "", false, false) }
     val Link by lazy { vector("Link", "", "M10 8L14 4A4.3 4.3 0 0 1 20 10L16 14M8 10L4 14A4.3 4.3 0 0 0 10 20L14 16M9 15L15 9", "", false, false) }
