@@ -1,3 +1,16 @@
+# Shelly 0.29.0 · An agent for your servers
+
+- Add **Agent mode** to the AI assistant. Give it a task on one server and it looks around, runs commands, edits files and checks the result. Choose **Read only**, **Ask** or **Auto**. It starts at **Ask**, so changes wait for your approval. Off by default, in **Settings → AI Assistant**.
+- Add **New chat** and **Chat history**. The last 20 chats are kept, encrypted on your device, and you can continue any of them. Turn saving off under **Memory**.
+- AI replies are shorter and easier to scan, with status rows, tables, usage bars, callouts and steps.
+- The assistant has two modes, **Ask** and **Agent**. Diagnose, Explain and Review are gone, and Ask covers all three.
+- Add **Pinned keys** in **Customize shortcut keys**. Keep up to four keys or actions at the end of the terminal bar: any key, your own shortcuts, Paste, Find output, Snippets, AI Assistant and more.
+- Buttons in the terminal bars sit closer together, leaving more room for tabs and keys.
+- Monitor is less cluttered, with sections in one scrolling row and compact lists.
+- Tablets get a full-height sidebar, or a slim rail in smaller windows.
+- Add a new AI icon and new hermit crab artwork.
+- After you save shortcut keys in this version, older versions can’t read that layout or restore a backup that includes it.
+
 # Shelly 0.28.0 · A new logo
 
 - Shelly has a new logo: a solid shell on bright purple, matching the hermit crab. It replaces the thin spiral on your home screen and throughout the app, and is easier to recognize at small sizes.
