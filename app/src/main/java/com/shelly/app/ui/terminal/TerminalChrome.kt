@@ -95,6 +95,9 @@ internal fun TerminalChrome(
     }
 }
 
+/** Narrow slots keep the buttons close together. The full bar height stays tappable. */
+internal val DockSlotWidth = 38.dp
+
 @Composable
 internal fun DockIcon(
     icon: ImageVector,
@@ -106,7 +109,7 @@ internal fun DockIcon(
     enabled: Boolean = true,
 ) {
     ShellyTooltip(label) {
-        ShellyIconButton(onClick, modifier.size(44.dp), enabled = enabled) {
+        ShellyIconButton(onClick, modifier.size(DockSlotWidth, TerminalControlHeight), enabled = enabled) {
             Box(
                 Modifier.size(34.dp).clip(TerminalKeyShape)
                     .background(if (highlighted) ShellColors.AccentSurface else ShellColors.Raised),

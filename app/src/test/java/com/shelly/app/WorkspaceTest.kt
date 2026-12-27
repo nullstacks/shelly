@@ -37,6 +37,7 @@ import com.shelly.app.ui.terminal.TerminalKeyBar
 import com.shelly.app.ui.terminal.TerminalStatus
 import com.shelly.app.ui.terminal.AssistantSheet
 import com.shelly.app.ui.terminal.TerminalTab
+import com.shelly.app.ui.components.ShellIcons
 import com.shelly.app.ui.components.HostChoice
 import com.shelly.app.ui.components.Pose
 import com.shelly.app.ui.components.ShellBuddy
@@ -118,7 +119,7 @@ class WorkspaceTest {
             ShellyTheme(appearance = appearance) {
                 Column(Modifier.fillMaxSize().background(ShellColors.Ink).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
-                    for (group in Pose.entries.chunked(3)) {
+                    for (group in Pose.entries.chunked(4)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (pose in group) {
                                 Column(
@@ -616,10 +617,129 @@ class WorkspaceTest {
         val edited=defaults.place(custom,KeyArea.Menu,0).place(custom,KeyArea.Bar,1)
         assertEquals(custom.id,edited.inArea(KeyArea.Bar)[1].id)
         assertEquals(edited,ShortcutLayout.decode(edited.encode()))
-        assertEquals(custom.id,edited.reset().inArea(KeyArea.Available).single().id)
+        assertEquals(custom.id,edited.reset().inArea(KeyArea.Available).single { it.kind != KeyKind.Action }.id)
         assertTrue(runCatching{ShortcutLayout.decode(edited.encode().replace("tail -f ","\\n"))}.isFailure)
         assertTrue(runCatching{ShortcutLayout(edited.items+custom)}.isFailure)
     }
+
+    @Test fun pinnedKeysMigrateAndStayLimited() {
+        val custom = Shortcut("custom:demo", "Logs", KeyKind.Insert, "tail -f ", KeyArea.Bar)
+        val before = ShortcutLayout.defaults().place(custom, KeyArea.Bar, 0)
+        val json = org.json.JSONObject(before.encode())
+        val old = org.json.JSONArray()
+        val rows = json.getJSONArray("items")
+        for (i in 0 until rows.length()) if (rows.getJSONObject(i).getString("kind") != "Action") old.put(rows.getJSONObject(i))
+        val saved = org.json.JSONObject().put("version", 1).put("items", old).toString()
+        val restored = ShortcutLayout.decode(saved)
+        assertEquals(before, restored)
+        assertEquals(listOf(KeyAction.Lock, KeyAction.Upload, KeyAction.Keyboard), restored.inArea(KeyArea.Pinned).map { it.action })
+        assertTrue(runCatching { ShortcutLayout.decode(saved.replace("\"version\":1", "\"version\":2")) }.isFailure)
+        assertTrue(runCatching { ShortcutLayout.decode(saved.replace("\"version\":1", "\"version\":3")) }.isFailure)
+
+        val esc = restored.items.first { it.label == "Esc" }
+        val pinned = restored.place(esc, KeyArea.Pinned)
+        assertFalse(pinned.fits(custom, KeyArea.Pinned))
+        assertTrue(pinned.fits(pinned.inArea(KeyArea.Pinned).last(), KeyArea.Pinned))
+        assertTrue(runCatching { pinned.place(custom, KeyArea.Pinned) }.isFailure)
+        assertEquals(pinned, ShortcutLayout.decode(pinned.encode()))
+        assertEquals(3, pinned.reset().inArea(KeyArea.Pinned).size)
+
+        // A backup made before pinned keys still restores.
+        initializeEncryptedKeys()
+        val field = "extra." + ShortcutNote
+        val raw = org.json.JSONObject().put(field, android.util.Base64.encodeToString(saved.toByteArray(), android.util.Base64.NO_WRAP))
+        assertTrue(storage.prepareBackup(raw.toString().toByteArray()).containsKey(field))
+    }
+
+    @Test fun pinnedKeysCanBeCustomized() {
+        LocalShellStore(compose.activity).saveSettings(AppSettings(appearance = "Dark", accent = "Peach"))
+        initializeEncryptedKeys()
+        launchApp()
+        compose.onNodeWithText("Sessions").performClick()
+        compose.onNodeWithText("Customize shortcut keys").performScrollTo().performClick()
+        val list = compose.onNodeWithTag("shortcut-list")
+        list.performScrollToNode(hasContentDescription("Manage Esc"))
+        compose.onNodeWithContentDescription("Manage Esc").performClick()
+        compose.onNodeWithText("Move to Pinned keys").performClick()
+        list.performScrollToNode(hasText("4 of 4"))
+        capture("pinned-editor")
+        // Full: the menu and the form no longer offer it, and a drop is refused with a reason.
+        compose.onNodeWithContentDescription("Manage →").performClick()
+        compose.onNodeWithText("Move to Pinned keys").assertDoesNotExist()
+        compose.onNodeWithText("Move earlier").performClick()
+        compose.onNodeWithText("New shortcut").performClick()
+        compose.onNodeWithText("More keys").performScrollTo().assertExists()
+        compose.onNodeWithText("Pinned keys").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back").performClick()
+        val from = compose.onNodeWithTag("shortcut-key:↓").fetchSemanticsNode().boundsInRoot
+        val to = compose.onNodeWithTag("shortcut-action:Upload").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("shortcut-key:↓").performTouchInput {
+            down(center)
+            moveTo(center, 800)
+            repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, (to.center.y - from.center.y) / 10), 20) }
+            up()
+        }
+        compose.onNodeWithText("Pinned keys is full", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Manage Upload file").performClick()
+        compose.onNodeWithText("Edit").assertDoesNotExist()
+        compose.onNodeWithText("Delete").assertDoesNotExist()
+        compose.onNodeWithText("Move to Available").performClick()
+        compose.onNodeWithText("Pinned keys is full", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("Lock keyboard", "Keyboard", "Esc"), storage.shortcuts().inArea(KeyArea.Pinned).map { it.label })
+        assertEquals(KeyArea.Bar, storage.shortcuts().items.first { it.label == "↓" }.area)
+    }
+
+    private fun pinnedBars(name: String, dark: Boolean, scale: Float = 1f) {
+        val defaults = ShortcutLayout.defaults()
+        fun ShortcutLayout.move(id: String, area: KeyArea) = place(items.first { it.id == id }, area)
+        val custom = Shortcut("custom:demo", "Restart nginx", KeyKind.Insert, "x", KeyArea.Pinned, KeySymbol.Bolt)
+        val layout = defaults.move("action:Upload", KeyArea.Available).move("action:Lock", KeyArea.Bar)
+            .move("key:Ctrl", KeyArea.Pinned).place(custom, KeyArea.Pinned).move("action:Assistant", KeyArea.Pinned)
+            .let { it.place(it.items.first { key -> key.action == KeyAction.Paste }, KeyArea.Menu, 0) }
+        val actions = mutableListOf<KeyAction>()
+        val keys = mutableListOf<String>()
+        var ai by mutableStateOf(true)
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                androidx.compose.ui.unit.Density(density.density, scale)) {
+                ShellyTheme("Peach", if (dark) "Dark" else "Light") {
+                    Column(Modifier.fillMaxSize().background(com.shelly.app.ui.theme.ShellColors.Ink),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        com.shelly.app.ui.terminal.FilesConnectionBar(
+                            listOf(com.shelly.app.ui.terminal.WorkspaceDockItem("1", "Production web",
+                                com.shelly.app.ui.terminal.WorkspaceTabType.Files)), "Files:1", {}, true, {}, {}, {})
+                        TerminalKeyBar("", false, { actions += it }, defaults, {}, { true }) {}
+                        TerminalKeyBar("Ctrl", false, { actions += it }, layout, {},
+                            { it.action != KeyAction.Paste }, shown = { it != KeyAction.Assistant || ai }) { keys += it.label }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("AI Assistant").assertIsDisplayed().performClick()
+        compose.onAllNodesWithContentDescription("Show keyboard")[1].assertIsDisplayed().performClick()
+        assertEquals(listOf(KeyAction.Assistant, KeyAction.Keyboard), actions)
+        compose.onNodeWithContentDescription("Restart nginx").assertIsDisplayed().performClick()
+        compose.onAllNodesWithContentDescription("Ctrl")[1].assertIsOn().performClick()
+        assertEquals(listOf("Restart nginx", "Ctrl"), keys)
+        // An armed pinned key is already visible, so More keys keeps its own icon.
+        compose.onAllNodesWithContentDescription("More keys").assertCountEquals(2)
+        val rail = compose.onAllNodesWithTag("pinned-keys")[1].getUnclippedBoundsInRoot()
+        assertTrue("$rail", rail.right - rail.left <= 230.dp)
+        capture(name)
+        compose.onAllNodesWithContentDescription("More keys")[1].performClick()
+        compose.onNodeWithContentDescription("Paste from clipboard").assertIsNotEnabled()
+        capture("$name-tray")
+        compose.runOnIdle { ai = false }
+        compose.onNodeWithContentDescription("AI Assistant").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w320dp-h740dp-xhdpi") fun pinnedBarsNarrow() = pinnedBars("pinned-narrow", true)
+    @Test fun pinnedBarsLight() = pinnedBars("pinned-light", false)
+    @Test fun pinnedBarsLargeText() = pinnedBars("pinned-large", true, 1.3f)
+    @Test @Config(qualifiers = "w1000dp-h700dp-xhdpi") fun pinnedBarsTablet() = pinnedBars("pinned-tablet", true)
 
     private fun initializeEncryptedKeys(){
         ServiceLocator.initialize(compose.activity)
@@ -665,15 +785,18 @@ class WorkspaceTest {
         launchApp()
         compose.onNodeWithText("Sessions").performClick()
         compose.onNodeWithText("Customize shortcut keys").performScrollTo().performClick()
+        compose.onNodeWithTag("shortcut-list").performScrollToNode(hasContentDescription("Manage ↓"))
+        val start=compose.onNodeWithTag("shortcut-key:→").fetchSemanticsNode().boundsInRoot.center.y
+        val end=compose.onNodeWithTag("shortcut-action:Lock").fetchSemanticsNode().boundsInRoot.let{it.top+it.height/4}
         compose.onNodeWithTag("shortcut-key:→").performTouchInput {
             down(center)
             moveTo(center,800)
-            repeat(10){moveBy(androidx.compose.ui.geometry.Offset(0f,height*.11f),20)}
+            repeat(10){moveBy(androidx.compose.ui.geometry.Offset(0f,(end-start)/10),20)}
             up()
         }
         compose.onNodeWithText("Save").performClick()
         compose.waitForIdle()
-        assertEquals("→",storage.shortcuts().inArea(KeyArea.Menu).first().label)
+        assertEquals("→",storage.shortcuts().inArea(KeyArea.Pinned).first().label)
         compose.onNodeWithText("Customize shortcut keys").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Reset shortcut keys").performClick()
         compose.onNodeWithText("Confirm").performClick()
@@ -1494,10 +1617,12 @@ class WorkspaceTest {
             assertEquals("shelly-test", body.getString("model"))
             assertEquals(2, body.getJSONArray("messages").length())
             capture("answer")
-            compose.onNodeWithText("Clear chat").performClick()
-            compose.onNodeWithText("Clear").performClick()
+            compose.onNodeWithContentDescription("Chat options").performClick()
+            compose.onNodeWithText("Delete chat").performClick()
+            compose.onNodeWithText("Delete").performClick()
             compose.onNodeWithText("How can I help?").assertExists()
-            compose.onNodeWithContentDescription("Assistant settings").performClick()
+            compose.onNodeWithContentDescription("Chat options").performClick()
+            compose.onNodeWithText("Assistant settings").performClick()
             compose.onNodeWithText("Enable AI Assistant").performClick()
             compose.onNodeWithContentDescription("Back").performClick()
             compose.waitForIdle()
@@ -2169,9 +2294,9 @@ class WorkspaceTest {
             compose.onNodeWithText("example-only", substring = true).assertDoesNotExist()
             capture("sample-dark")
             compose.onNodeWithText("Cancel").performClick()
-            compose.onNodeWithText("Ask").assertIsDisplayed()
+            compose.onNodeWithText("Ask").assertDoesNotExist()
             assertEquals(0, server.requestCount)
-            compose.onNodeWithText("Diagnose").performClick()
+            compose.onNodeWithText("Why did this fail?").performClick()
             compose.onNode(hasSetTextAction()).assertTextContains("What does this error tell us", substring = true)
             compose.onNode(hasSetTextAction()).performTextReplacement("Why did my backup fail?\nNo space left on device\nTOKEN=dummy-private-data")
             compose.onNodeWithContentDescription("Send question").performClick()
@@ -2181,22 +2306,21 @@ class WorkspaceTest {
             assertEquals(0, server.requestCount)
             capture("context-dark")
             compose.onNodeWithText("System instructions").performClick()
-            compose.onNodeWithText("Likely cause", substring = true).assertExists()
+            compose.onNodeWithText("likely cause", substring = true).assertExists()
             compose.onNodeWithText("System instructions").performClick()
             val answer = "## Evidence\nThe backup reported **No space left on device**.\n\n" +
                 "## Likely cause\nThe destination may be full. It could also be out of file entries (inodes).\n\n" +
                 "## Next check\nCompare free space and inode usage for the backup folder. Neither check changes files."
             server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":${JSONObject.quote(answer)}}}]}"""))
             compose.onNodeWithText("Send").performClick()
-            awaitText("Rule it out")
+            awaitText("Verify it")
             val payload = JSONObject(server.takeRequest().body.readUtf8())
             val messages = payload.getJSONArray("messages")
             assertEquals(2, messages.length())
-            assertTrue(messages.getJSONObject(0).getString("content").contains("Mode: Diagnose"))
             assertFalse(payload.toString().contains("dummy-private-data"))
             assertEquals("Why did my backup fail?\nNo space left on device\n[redacted]", messages.getJSONObject(1).getString("content"))
             capture("diagnosis-dark")
-            compose.onNodeWithText("Rule it out").performScrollTo().performClick()
+            compose.onNodeWithText("Verify it").performScrollTo().performClick()
             assertEquals(1, server.requestCount)
             compose.onNodeWithText("Context").performClick()
             compose.onNodeWithText("Earlier question").assertExists()
@@ -2205,14 +2329,11 @@ class WorkspaceTest {
             compose.onNodeWithText("Earlier reply").assertDoesNotExist()
             compose.onNodeWithText("Edit").performClick()
             compose.onNode(hasSetTextAction()).performTextReplacement("What does an inode represent?")
-            compose.onNodeWithText("Diagnose").performClick()
-            compose.onNodeWithText("Explain").performClick()
             server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"A file record."}}]}"""))
             compose.onNodeWithContentDescription("Send question").performClick()
             awaitText("A file record.")
             val next = JSONObject(server.takeRequest().body.readUtf8()).getJSONArray("messages")
             assertEquals(2, next.length())
-            assertTrue(next.getJSONObject(0).getString("content").contains("Mode: Explain"))
             assertEquals("What does an inode represent?", next.getJSONObject(1).getString("content"))
             assertFalse(next.toString().contains("backup"))
         }
@@ -2235,7 +2356,7 @@ class WorkspaceTest {
                 }
             }
         }
-        compose.onNodeWithText("Review").performScrollTo().performClick()
+        compose.onNodeWithText("Is this safe to run?").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Attach terminal output").performClick()
         compose.onNodeWithText("Visible output").performClick()
         compose.onNodeWithText("example-private", substring = true).assertDoesNotExist()
@@ -2249,16 +2370,273 @@ class WorkspaceTest {
         compose.onNodeWithText("Attach").performClick()
         assertTrue(requests.isEmpty())
         compose.onNode(hasSetTextAction()).performTextReplacement("Check for side effects")
-        compose.onNodeWithText("Context").performClick()
+        compose.onNodeWithContentDescription("Context").performClick()
         compose.onNodeWithText("Send").assertIsDisplayed().performClick()
         compose.waitForIdle()
         assertEquals(1, requests.size)
-        assertTrue(requests.single().first().text.contains("Mode: Review"))
         val body = requests.single().last().text
         assertTrue(body.contains("ERROR: no space left"))
         assertFalse(body.contains("example-private") || body.contains("scheduled job"))
     }
 
+
+    private fun agentChat(wide: Boolean = false, appearance: String = "Light"): Pair<Conversation, FakeAgentHost> {
+        val host = FakeAgentHost(mutableMapOf("/srv/app/app.conf" to "port = 80\nworkers = 1\nlog = info\n"))
+        var turn = 0
+        val agent = com.shelly.app.ui.ai.agent.AgentRun(CoroutineScope(Dispatchers.Main.immediate), host) { _, _, emit ->
+            fun call(name: String, vararg input: Pair<String, String>) = com.shelly.app.data.AgentEvent.Calls(
+                listOf(com.shelly.app.data.ToolCall("c", name, JSONObject(input.toMap()).toString())))
+            emit(when (turn++) {
+                0 -> call("run_command", "command" to "systemctl status web --no-pager")
+                1 -> call("read_file", "path" to "app.conf")
+                2 -> call("edit_file", "path" to "app.conf", "old_text" to "workers = 1", "new_text" to "workers = 4")
+                3 -> call("run_command", "command" to "sudo -n rm -rf /srv/app/cache")
+                else -> com.shelly.app.data.AgentEvent.Text("The web service was short of workers. I raised it from **1** to **4**.")
+            })
+        }
+        val chat = Conversation(CoroutineScope(Dispatchers.Main.immediate), provider = AiConfig(true, model = "sample", agent = true),
+            agent = agent) { _, _ -> error("Chat must not be used") }
+        compose.setContent {
+            ShellyTheme("Sky", appearance) {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = com.shelly.app.ui.theme.ShellColors.Ink) {
+                    if (wide) com.shelly.app.ui.components.ConstrainedContent { Chat(chat, "Lab") } else Chat(chat, "Lab")
+                }
+            }
+        }
+        return chat to host
+    }
+
+    private fun agentJourney(name: String, wide: Boolean = false, appearance: String = "Light") {
+        val (chat, host) = agentChat(wide, appearance)
+        compose.onNodeWithText("Check this server’s health").performScrollTo().performClick()
+        assertTrue(chat.agentOn && chat.draft.contains("Don’t change anything"))
+        capture("agent-start-$name")
+        compose.onNodeWithContentDescription("Start agent").performClick()
+        compose.onNodeWithText("Save this edit?").assertIsDisplayed()
+        compose.onNodeWithText("Allow once").assertIsDisplayed()
+        capture("agent-edit-$name")
+        assertTrue(host.files.values.single().contains("workers = 1"))
+        compose.onNodeWithText("Allow once").performClick()
+        assertTrue(host.files.values.single().contains("workers = 4"))
+        compose.onNodeWithText("Run this command?").assertIsDisplayed()
+        compose.onNodeWithText("Decline with a note").performScrollTo().performClick()
+        compose.onNodeWithText("Note for the agent").performScrollTo().performTextInput("Keep the cache")
+        capture("agent-danger-$name")
+        compose.onNodeWithText("Decline").assertIsDisplayed().performClick()
+        assertEquals(1, host.ran.size)
+        compose.onNodeWithText("Ran 1 command, edited 1 file, looked at 1 source, 1 not run").performScrollTo().performClick()
+        capture("agent-done-$name")
+        compose.onNodeWithText("+1 −1").performScrollTo().performClick()
+        compose.onNodeWithText("Revert this edit").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertTrue(host.files.values.single().contains("workers = 1"))
+        compose.onNodeWithText("Reverted").assertExists()
+    }
+
+    @Test fun agentAsksShowsStepsAndReverts() = agentJourney("light")
+
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun agentOnNarrowScreen() = agentJourney("narrow")
+
+    @Test @Config(qualifiers = "w840dp-h680dp-land-xhdpi")
+    fun agentOnTablet() = agentJourney("tablet", wide = true, appearance = "Dark")
+
+    @Test @Config(qualifiers = "w390dp-h844dp-xhdpi", fontScale = 1.3f)
+    fun agentWithLargeText() = agentJourney("large", appearance = "Dark")
+
+    private fun historyJourney(name: String, appearance: String = "Light", empty: Boolean = false) {
+        val secret = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val store = LocalShellStore(compose.activity) { secret }
+        val lab = Host("one", "Lab server", "lab.example.org", username = "alex")
+        store.saveAi(AiConfig(true, model = "sample", agent = true), null)
+        val now = System.currentTimeMillis()
+        runBlocking { store.chats.deleteAll(); store.chats.list() }
+        if (!empty) listOf(Triple("Why is the backup failing on the storage server tonight?", null, false),
+            Triple("Check this server’s health", "one", true), Triple("Explain this nginx rule", "one", false)).forEachIndexed { i, (title, host, agent) ->
+            store.chats.save(com.shelly.app.data.ChatSummary(java.util.UUID.randomUUID().toString(), title, host, if (host == null) "" else lab.label, agent,
+                now - i * 3_600_000L, AiConfig().endpoint, "sample"), emptySet()) {
+                com.shelly.app.ui.ai.ChatContent(if (agent) emptyList() else listOf(Exchange(title, "", "Saved answer", true)),
+                    if (agent) listOf(com.shelly.app.ui.ai.agent.AgentItem.Question(title, false), com.shelly.app.ui.ai.agent.AgentItem.Reply("Healthy.")) else emptyList(),
+                    emptyList()).toJson()
+            }
+        }
+        val vm = AssistantViewModel(store, hostOf = { id -> lab.takeIf { it.id == id } })
+        compose.setContent {
+            ShellyTheme("Sky", appearance) {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = com.shelly.app.ui.theme.ShellColors.Ink) {
+                    com.shelly.app.ui.ai.LibraryAssistant(vm, listOf(lab), {}) {}
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("New chat").assertIsNotEnabled()
+        capture("chat-welcome-$name")
+        compose.onNodeWithContentDescription("Chat history").performClick()
+        awaitText(if (empty) "No saved chats yet" else "Check this server’s health")
+        capture("chat-history-$name")
+        if (empty) return
+        compose.onNodeWithText("Check this server’s health").performClick()
+        awaitText("Healthy.")
+        assertEquals("one", vm.monitorHost)
+        capture("chat-restored-$name")
+        compose.onNodeWithContentDescription("New chat").assertIsEnabled().performClick()
+        compose.onNodeWithText("What should I do?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Chat history").performClick()
+        awaitText("Explain this nginx rule")
+        compose.onNodeWithContentDescription("Delete Explain this nginx rule").performScrollTo().performClick()
+        compose.onNodeWithText("Delete").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Explain this nginx rule").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithContentDescription("Delete all chats").performClick()
+        compose.onNodeWithText("Delete all").performClick()
+        awaitText("No saved chats yet")
+    }
+
+    @Test fun chatHistoryOpensDeletesAndStartsNew() = historyJourney("light")
+
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun chatHistoryOnNarrowScreen() = historyJourney("narrow", "Dark")
+
+    @Test @Config(qualifiers = "w840dp-h680dp-land-xhdpi")
+    fun chatHistoryOnTablet() = historyJourney("tablet", "Dark")
+
+    @Test @Config(qualifiers = "w390dp-h844dp-xhdpi", fontScale = 1.3f)
+    fun chatHistoryWithLargeText() = historyJourney("large")
+
+    @Test fun chatHistoryEmptyState() = historyJourney("empty", empty = true)
+
+    @Test fun terminalSheetListsOnlyItsHost() {
+        val secret = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val store = LocalShellStore(compose.activity) { secret }
+        store.saveAi(AiConfig(true, model = "sample", agent = true), null)
+        runBlocking { store.chats.deleteAll(); store.chats.list() }
+        for ((title, host) in listOf("Mine" to "one", "Elsewhere" to "two")) store.chats.save(com.shelly.app.data.ChatSummary(
+            java.util.UUID.randomUUID().toString(), title, host, host, false, System.currentTimeMillis(), AiConfig().endpoint, "sample"), emptySet()) {
+            com.shelly.app.ui.ai.ChatContent(listOf(Exchange(title, "", "Answer for $title", true)), emptyList(), emptyList()).toJson()
+        }
+        val vm = AssistantViewModel(store, hostOf = { Host(it, it, "$it.example.org", username = "alex") })
+        val tab = TerminalTab("t", "one")
+        compose.setContent {
+            ShellyTheme { com.shelly.app.ui.ai.TerminalAssistant(vm, tab, "sample", "one", { _, receive -> receive("") }, { true }, null,
+                androidx.compose.runtime.remember { mutableStateOf(null) }) {} }
+        }
+        compose.onNodeWithContentDescription("Chat options").performClick()
+        compose.onNodeWithText("Chat history").performClick()
+        awaitText("Mine")
+        compose.onNodeWithText("Elsewhere").assertDoesNotExist()
+        compose.onNodeWithText("Mine").performClick()
+        awaitText("Answer for Mine")
+        assertEquals("Mine", vm.conversation(tab).turns.single().question)
+    }
+
+    @Test fun assistantIconSitsWithItsNeighbours() {
+        var theme by mutableStateOf("Light")
+        compose.setContent {
+            ShellyTheme(appearance = theme) {
+                    Column(Modifier.testTag("icons").background(ShellColors.Surface).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (size in listOf(16, 18, 24, 40)) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            for (icon in listOf(ShellIcons.Terminal, ShellIcons.Assistant, ShellIcons.NewChat, ShellIcons.Folder, ShellIcons.Search, ShellIcons.History))
+                                com.shelly.app.ui.components.ShellIcon(if (size <= 18) ShellIcons.compact(icon) else icon, null, Modifier.size(size.dp), ShellColors.Accent)
+                        }
+                    }
+            }
+        }
+        for (next in listOf("Light", "Dark")) {
+            compose.runOnIdle { theme = next }
+            compose.onNodeWithTag("icons").assertIsDisplayed()
+            capture("assistant-icons-" + next.lowercase())
+        }
+    }
+
+    private fun richReply(name: String, appearance: String) {
+        val reply = """**Mostly healthy**, but last night’s backup failed. Nothing was changed.
+
+✅ **Load** 0.3 on 4 cores
+✅ **Services** all running
+⚠️ **Disk** 91% used
+❌ **Backup** failed last night
+
+## Usage
+| Resource | Used |
+|---|---|
+| Memory | 45% |
+| Disk | ⚠️ 91% |
+| Uptime | 12 days |
+
+## Busiest programs
+| Program | CPU | Memory | Port |
+|---|---|---|---|
+| nginx | 6% | 120 MB | 443 |
+| `node app.js` | 3% | 240 MB | 3000 |
+
+> [!WARNING]
+> The next backup needs about 20 GB of free space.
+
+1. See what fills the disk
+2. Clear old archives, then run the backup again
+
+```sh
+sudo -n du -xh --max-depth=2 /var | sort -h | tail
+```"""
+        val chat = Conversation(CoroutineScope(Dispatchers.Main.immediate), provider = AiConfig(true, model = "sample")) { _, _ -> }
+        chat.turns.add(Exchange("Check this server", "", reply, true))
+        compose.setContent {
+            ShellyTheme("Sky", appearance) {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = com.shelly.app.ui.theme.ShellColors.Ink) { Chat(chat, "Lab") }
+            }
+        }
+        compose.onNodeWithText("Load 0.3 on 4 cores").assertExists()
+        compose.onNodeWithContentDescription("Problem").assertExists()
+        capture("reply-top-$name")
+        compose.onNodeWithText("Verify it").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Warning").assertExists()
+        capture("reply-end-$name")
+    }
+
+    @Test fun repliesUseComponents() = richReply("light", "Light")
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun repliesOnNarrowScreen() = richReply("narrow", "Dark")
+    @Test @Config(qualifiers = "w390dp-h844dp-xhdpi", fontScale = 1.3f) fun repliesWithLargeText() = richReply("large", "Dim")
+
+    @Test fun agentLevelMenuAndModeSwitch() {
+        val (chat, _) = agentChat()
+        compose.onNodeWithText("Ask").performClick()
+        compose.onNodeWithText("Agent").performClick()
+        compose.onNodeWithContentDescription("Approval level: Ask for changes", useUnmergedTree = true).performClick()
+        capture("agent-levels")
+        compose.onNodeWithText("Auto").performClick()
+        assertEquals(com.shelly.app.ui.ai.agent.AgentLevel.Auto, chat.agent!!.level)
+        chat.clear()
+        compose.waitForIdle()
+        assertFalse(chat.agentOn)
+        assertEquals(com.shelly.app.ui.ai.agent.AgentLevel.Ask, chat.agent!!.level)
+    }
+
+    @Test fun agentIsOffByDefaultAndLimitedByHostSettings() {
+        val store = LocalShellStore(compose.activity)
+        store.saveHosts(listOf(Host("one", "Studio", "edge.example.org", username = "alex")))
+        store.saveAi(AiConfig(enabled = true, model = "test"), null)
+        ServiceLocator.initialize(compose.activity)
+        val secret = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val shared = LocalShellStore(compose.activity) { secret }
+        val vm = AssistantViewModel(shared)
+        assertEquals(null, vm.conversation(TerminalTab("t", "one")).agent)
+        compose.setContent { ShellyTheme { AiSettingsScreen(vm) {} } }
+        compose.onNodeWithText("Agent mode").performScrollTo().performClick()
+        capture("agent-settings")
+        compose.onNodeWithText("Save").performClick()
+        assertTrue(LocalShellStore(compose.activity).aiConfig().agent)
+        assertEquals(null, vm.conversation().agent)
+        val tab = TerminalTab("t", "one")
+        val agent = vm.conversation(tab).agent!!
+        agent.chosen = com.shelly.app.ui.ai.agent.AgentLevel.Auto
+        assertEquals(com.shelly.app.ui.ai.agent.AgentLevel.Auto, agent.level)
+        shared.note("prod.one", "yes")
+        assertEquals(com.shelly.app.ui.ai.agent.AgentLevel.Ask, agent.level)
+        shared.note("policy.one", "Review only")
+        assertEquals(com.shelly.app.ui.ai.agent.AgentLevel.ReadOnly, agent.level)
+        shared.note("policy.one", "Off")
+        assertEquals(null, vm.conversation(TerminalTab("u", "one")).agent)
+        shared.note("policy.one", "")
+        shared.note("prod.one", "")
+    }
 
     @Test fun terminalAppearanceSavesPositionAcrossReloadsWithoutChangingPalette() {
         val store = LocalShellStore(compose.activity)
@@ -2285,7 +2663,7 @@ class WorkspaceTest {
         val host = Host("demo", "Demo server", "demo.example", favorite = true)
         store.saveHosts(listOf(host))
         store.saveSettings(AppSettings(appearance = "Dark", accent = "Mint", backgroundSessions = false))
-        ServiceLocator.initialize(compose.activity)
+        initializeEncryptedKeys()
         val original = ServiceLocator.repo
         val opens = java.util.concurrent.atomic.AtomicInteger()
         val closes = java.util.concurrent.atomic.AtomicInteger()
@@ -2327,6 +2705,9 @@ class WorkspaceTest {
             val header = chrome("connection-bar")
             val rail = chrome("shortcuts")
             assertEquals(header.bottom - header.top, rail.bottom - rail.top)
+            // Back, new tab and actions take 38dp each, so the session tabs get the rest.
+            val strip = compose.onNodeWithTag("connection-tabs").getUnclippedBoundsInRoot()
+            assertTrue((header.right - header.left) - (strip.right - strip.left) <= 130.dp)
             capture("terminal-top")
             compose.onNodeWithContentDescription("Switch to files").assertDoesNotExist()
             compose.runOnIdle {
@@ -2361,7 +2742,16 @@ class WorkspaceTest {
             compose.onNodeWithText("Customize shortcut keys").performClick()
             compose.onNodeWithTag("shortcut-preview").assertIsDisplayed()
             capture("terminal-shortcut-editor")
-            compose.onNode(hasContentDescription("Back") and hasAnyAncestor(isDialog())).performClick()
+            compose.onNodeWithTag("shortcut-list").performScrollToNode(hasContentDescription("Manage Lock keyboard"))
+            compose.onNodeWithContentDescription("Manage Lock keyboard").performClick()
+            compose.onNodeWithText("Move to Available").performClick()
+            compose.onNodeWithText("Save").performClick()
+            compose.onNodeWithContentDescription("Lock keyboard").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Terminal actions").performClick()
+            compose.onNodeWithText("Upload file to server").assertDoesNotExist()
+            compose.onNodeWithText("Lock keyboard").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("Terminal actions").performClick()
+            compose.onNodeWithText("Unlock keyboard").performScrollTo().performClick()
             compose.runOnIdle {
                 val state = fake.settings.value
                 fake.updateSettings(state.copy(workspace = state.workspace.copy(connectionBarPosition = ConnectionBarPosition.Top)))
@@ -2396,7 +2786,7 @@ class WorkspaceTest {
                             }
                         },
                         shortcuts = {
-                            TerminalKeyBar("", ime, { ime = !ime }, ShortcutLayout.defaults(),
+                            TerminalKeyBar("", ime, { if (it == KeyAction.Keyboard) ime = !ime }, ShortcutLayout.defaults(),
                                 {}, { true }) { key -> chosen = key }
                         })
                 }

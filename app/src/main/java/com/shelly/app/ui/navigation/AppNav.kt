@@ -164,7 +164,7 @@ fun AppNav(
     // Only opening or closing a preview affects navigation. Its contents belong to the Files screen.
     val activeFiles = files.active
     val previewing by remember(activeFiles) { activeFiles.preview.map { it != null }.distinctUntilChanged() }
-        .collectAsStateWithLifecycle(activeFiles.preview.value != null)
+        .collectAsStateWithLifecycle(remember(activeFiles) { activeFiles.preview.value != null })
     val assistant: AssistantViewModel = viewModel(factory = vmFactory { AssistantViewModel(ServiceLocator.aiStore) })
     val tabs by terminal.tabs.collectAsStateWithLifecycle()
     LaunchedEffect(tabs) { assistant.retainSessions(tabs) }
@@ -478,7 +478,7 @@ fun AppNav(
             composable("ai_settings") { AiSettingsScreen(assistant) { nav.popBackStack() } }
             composable("assistant") {
                 if (assistant.config.enabled && assistant.config.model.isNotBlank()) {
-                    LibraryAssistant(assistant, { nav.navigate("ai_settings") }) { nav.popBackStack() }
+                    LibraryAssistant(assistant, shellHosts, { nav.navigate("ai_settings") }) { nav.popBackStack() }
                 } else {
                     LaunchedEffect(Unit) { nav.popBackStack() }
                 }

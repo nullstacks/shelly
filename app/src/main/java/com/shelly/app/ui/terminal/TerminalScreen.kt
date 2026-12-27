@@ -230,6 +230,21 @@ internal fun TerminalScreen(
         }
     }
 
+    fun perform(action: KeyAction) {
+        when (action) {
+            KeyAction.Lock -> {
+                keyboardLocked = !keyboardLocked
+                banner(if (keyboardLocked) "Keyboard locked. Tap freely to scroll and select." else "Keyboard unlocked.")
+            }
+            KeyAction.Upload -> if (canUpload) pickUpload()
+            KeyAction.Keyboard -> toggleKeyboard()
+            KeyAction.Paste -> if (connected) readClipboard()
+            KeyAction.Find -> if (query == null) query = ""
+            KeyAction.Snippets -> if (connected) snippetPicker = true
+            KeyAction.Assistant -> askAssistant()
+        }
+    }
+
     val joinBars = settings.workspace.connectionBarPosition == ConnectionBarPosition.Bottom &&
         activeBridge != null && shortcutsVisible
     val joinedTray = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
@@ -272,7 +287,7 @@ internal fun TerminalScreen(
                             }
                             if (provider.enabled && provider.model.isNotBlank()) {
                                 ShellyIconButton(::askAssistant) {
-                                    ShellIcon(ShellIcons.AutoAwesome, "AI Assistant", tint = ShellColors.Accent)
+                                    ShellIcon(ShellIcons.Assistant, "AI Assistant", tint = ShellColors.Accent)
                                 }
                             }
                         } else {
@@ -292,7 +307,13 @@ internal fun TerminalScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             if (activeTab != null && provider.enabled) {
-                                DockIcon(ShellIcons.AutoAwesome, "AI Assistant", ::askAssistant, tint = ShellColors.Accent)
+                                val waiting = !sheet.visible && assistant.needsApproval(activeTab)
+                                Box {
+                                    DockIcon(ShellIcons.Assistant, if (waiting) "AI Assistant, agent needs approval" else "AI Assistant",
+                                        ::askAssistant, tint = ShellColors.Accent)
+                                    if (waiting) Box(Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 4.dp).size(9.dp)
+                                        .background(ShellColors.Amber, androidx.compose.foundation.shape.CircleShape))
+                                }
                             }
                             if (availableHosts.isNotEmpty() && settings.workspace.shows(Feature.TerminalNewTab)) {
                                 NewConnectionButton({ hostPicker = it })
@@ -313,7 +334,12 @@ internal fun TerminalScreen(
                                         hasHistory = hasHistory,
                                         onHistory = { historyPicker = true },
                                         onToggleShortcuts = { shortcutsVisible = !shortcutsVisible },
-                                        onToggleKeyboard = ::toggleKeyboard,
+                                        missing = listOf(KeyAction.Keyboard, KeyAction.Lock, KeyAction.Upload).filter { action ->
+                                            !shortcutsVisible || shortcuts.items.none { it.action == action &&
+                                                (it.area == KeyArea.Bar || it.area == KeyArea.Pinned) }
+                                        },
+                                        keyboardLocked = keyboardLocked, canUpload = canUpload,
+                                        onAction = ::perform,
                                         onClose = { confirmClose = true },
                                     )
                                 }
@@ -363,15 +389,20 @@ internal fun TerminalScreen(
             if (activeBridge != null && shortcutsVisible) {
                 val haptic = LocalHapticFeedback.current
                 key(activeTab) {
-                    TerminalKeyBar(activeBridge.modifier,imeVisible,::toggleKeyboard,shortcuts,{editKeys=true},
-                            { k -> connected && (k.kind != KeyKind.Snippet || snippets.any { it.id == k.value }) },
-                        onUpload = pickUpload, uploadAvailable = canUpload,
+                    TerminalKeyBar(activeBridge.modifier,imeVisible,{ action ->
+                            if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            perform(action)
+                        },shortcuts,{editKeys=true},
+                            { k -> when (k.action) {
+                                null -> connected && (k.kind != KeyKind.Snippet || snippets.any { it.id == k.value })
+                                KeyAction.Upload -> canUpload
+                                KeyAction.Paste -> connected
+                                KeyAction.Snippets -> connected && snippets.isNotEmpty()
+                                else -> true
+                            } },
+                        shown = { it != KeyAction.Assistant || provider.enabled },
                         terminalBackground = terminalPalette(settings.scheme).background, joined = joinBars, joinedTray = joinedTray,
-                        keyboardLocked = keyboardLocked, onLockKeyboard = {
-                            keyboardLocked = !keyboardLocked
-                            banner(if (keyboardLocked) "Keyboard locked. Tap freely to scroll and select."
-                                else "Keyboard unlocked.")
-                        }) { k ->
+                        keyboardLocked = keyboardLocked) { k ->
                         if (!connected || activeTab !== currentTab()) return@TerminalKeyBar
                         if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         when(k.kind){
@@ -379,6 +410,7 @@ internal fun TerminalScreen(
                             KeyKind.Combo -> activeBridge.chord(k.value)
                             KeyKind.Insert -> activeBridge.paste(k.value)
                             KeyKind.Snippet -> chosenSnippet=snippets.find{it.id==k.value}
+                            KeyKind.Action -> Unit
                         }
                     }
                 }
@@ -388,17 +420,25 @@ internal fun TerminalScreen(
     if (thisUpload is TerminalUploadState.Review) {
         UploadReview(thisUpload, activeLabel, { vm.uploads.submit(currentTab()) }, vm.uploads::dismiss)
     }
+    // The agent can keep reading the screen after its sheet closes, but only while this terminal is shown.
+    if (provider.agent && provider.enabled && provider.model.isNotBlank() && activeTab != null && activeBridge != null) {
+        val run = assistant.agentFor(activeTab)
+        DisposableEffect(run, activeBridge, sheet.visible) {
+            run?.terminal = activeBridge::readOutput
+            onDispose { run?.terminal = null }
+        }
+    }
     if (sheet.visible && provider.enabled && activeTab != null && activeBridge != null) {
         key(activeTab) {
             val chat = assistant.conversation(activeTab)
             val auto by sheet.autoAttachment
             LaunchedEffect(auto) {
                 // Don't replace output the person already attached or is reviewing.
-                auto?.let { if (chat.attachment.isBlank() && !chat.busy) { chat.attachment = it; chat.touched() } }
+                auto?.let { if (chat.attachment.isBlank() && !chat.busy && !chat.agentOn && chat.locked == null) { chat.attachment = it; chat.touched() } }
                 sheet.autoAttachment.value = null
             }
             TerminalAssistant(
-                chat, provider.model+" · "+provider.endpoint, activeLabel, activeBridge::readOutput,
+                assistant, activeTab, provider.model, activeLabel, activeBridge::readOutput,
                 insert = if (!connected) null else ({ code ->
                     sheet.submit(code, activeTab, currentTab(), activeBridge::paste)
                 }),

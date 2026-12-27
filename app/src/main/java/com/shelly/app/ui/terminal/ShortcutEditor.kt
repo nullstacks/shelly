@@ -38,11 +38,13 @@ private fun LazyListState.dropAt(y: Float): Drop? {
     return Drop(info.key as String, y >= info.offset + info.size / 2f)
 }
 
-private fun ShortcutLayout.dropped(key: Shortcut, drop: Drop): ShortcutLayout {
+/** Null when the destination is full. */
+private fun ShortcutLayout.dropped(key: Shortcut, drop: Drop): ShortcutLayout? {
     val header = KeyArea.entries.find { it.name == drop.key }
-    if (header != null) return place(key, header, 0)
+    if (header != null) return if (fits(key, header)) place(key, header, 0) else null
     val target = items.find { it.id == drop.key } ?: return this
     if (target == key) return this
+    if (!fits(key, target.area)) return null
     val position = inArea(target.area).filterNot { it == key }.indexOf(target)
     return place(key, target.area, position + if (drop.after) 1 else 0)
 }
@@ -69,6 +71,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
     var discard by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Shortcut?>(null) }
     var editing by remember { mutableStateOf<Shortcut?>(null) }
+    var full by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     fun close() {
@@ -82,7 +85,10 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
             creating = false
         }
         BackHandler(onBack = cancel)
-        ShortcutForm(old, snippets, cancel) { item ->
+        val places = KeyArea.entries.filter { area ->
+            area != KeyArea.Pinned || old?.area == area || draft.inArea(area).size < PinnedLimit
+        }
+        ShortcutForm(old, snippets, places, cancel) { item ->
             val index =
                 if (old?.area == item.area) draft.inArea(item.area).indexOf(old) else Int.MAX_VALUE
             draft = draft.place(item, item.area, index)
@@ -138,10 +144,12 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
             if (error) Text("Couldn’t save shortcut keys. Try again.", color = ShellColors.Danger)
             ShortcutPreview(draft, Modifier.fillMaxWidth().padding(horizontal = PageGutter).testTag("shortcut-preview"))
             Text(
-                "Hold and drag to reorder or move between sections. Changes apply to all sessions.",
-                Modifier.padding(horizontal = PageGutter, vertical = 10.dp),
+                if (full) "Pinned keys is full. Move one out first, then try again."
+                else "Hold and drag to reorder or move between sections. Changes apply to all sessions.",
+                Modifier.padding(horizontal = PageGutter, vertical = 10.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodySmall,
-                color = ShellColors.TextLo,
+                color = if (full) ShellColors.Amber else ShellColors.TextLo,
             )
             Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = PageGutter)) {
                 LazyColumn(
@@ -152,6 +160,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                         detectDragGesturesAfterLongPress(
                             onDragStart = { point ->
                                 y = point.y
+                                full = false
                                 val hit = list.dropAt(y)
                                 dragging = draft.items.find { it.id == hit?.key }
                                 if (dragging != null && settings.haptics)
@@ -165,7 +174,11 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                             },
                             onDragEnd = {
                                 dragging?.let { key ->
-                                    list.dropAt(y)?.let { draft = draft.dropped(key, it) }
+                                    list.dropAt(y)?.let {
+                                        val next = draft.dropped(key, it)
+                                        full = next == null
+                                        if (next != null) draft = next
+                                    }
                                 }
                                 dragging = null
                             },
@@ -190,13 +203,14 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                                     .semantics { heading() },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    area.title,
-                                    Modifier.weight(1f),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(area.title, style = MaterialTheme.typography.titleMedium)
+                                    if (area == KeyArea.Pinned) Text("Always visible at the end of the bar",
+                                        style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+                                }
                                 Text(
                                     if (group.isEmpty()) "Drop here"
+                                    else if (area == KeyArea.Pinned) "${group.size} of $PinnedLimit"
                                     else if (area == KeyArea.Available) "${group.size} hidden"
                                     else group.size.toString(),
                                     color = ShellColors.TextLo,
@@ -213,7 +227,8 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                                     group.size,
                                     snippet,
                                     dragging == k,
-                                    move = { dest, index -> draft = draft.place(k, dest, index) },
+                                    fits = { draft.fits(k, it) },
+                                    move = { dest, index -> full = false; draft = draft.place(k, dest, index) },
                                     edit = { editing = k },
                                     remove = { deleting = k },
                                 )
@@ -286,17 +301,18 @@ private fun ShortcutRow(
     count: Int,
     snippet: Snippet?,
     dragging: Boolean,
+    fits: (KeyArea) -> Boolean,
     move: (KeyArea, Int) -> Unit,
     edit: () -> Unit,
     remove: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val custom = k.kind != KeyKind.BuiltIn
+    val custom = k.id.startsWith("custom:")
     val options =
         buildList<Pair<String, () -> Unit>> {
             if (i > 0) add("Move earlier" to { move(k.area, i - 1) })
             if (i < count - 1) add("Move later" to { move(k.area, i + 1) })
-            for (area in KeyArea.entries) if (area != k.area)
+            for (area in KeyArea.entries) if (area != k.area && fits(area))
                 add("Move to ${area.title}" to { move(area, Int.MAX_VALUE) })
             if (custom) {
                 add("Edit" to edit)
@@ -344,6 +360,7 @@ private fun ShortcutRow(
                     }
                 KeyKind.Snippet -> snippet?.title ?: "Missing snippet · edit to relink"
                 KeyKind.Insert -> "Insert text"
+                KeyKind.Action -> if (k.action == KeyAction.Assistant) "${k.label} · while AI is on" else k.label
                 else -> k.value
             }
         Text(
@@ -376,6 +393,7 @@ private fun ShortcutRow(
 private fun ShortcutForm(
     old: Shortcut?,
     snippets: List<Snippet>,
+    places: List<KeyArea>,
     back: () -> Unit,
     apply: (Shortcut) -> Unit,
 ) {
@@ -433,7 +451,7 @@ private fun ShortcutForm(
         }
         Panel("Action", symbol = ShellIcons.Keyboard) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(ListGap)) {
-                for (k in KeyKind.entries.drop(1)) ShellyFilter(
+                for (k in KeyKind.entries.filter { it != KeyKind.BuiltIn && it != KeyKind.Action }) ShellyFilter(
                     k == kind,
                     { kind = k },
                     { Text(k.title) },
@@ -495,7 +513,7 @@ private fun ShortcutForm(
         }
         Text("Placement", Modifier.padding(start = CardInset), style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (a in KeyArea.entries) ShellyFilter(area == a, { area = a }, { Text(a.title) })
+            for (a in places) ShellyFilter(area == a, { area = a }, { Text(a.title) })
         }
         ShellyButton(
             { apply(key) },

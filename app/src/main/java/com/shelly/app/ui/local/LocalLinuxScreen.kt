@@ -59,7 +59,7 @@ internal fun LocalLinuxScreen(onOpen: () -> Unit, closeSessions: () -> Unit, bac
                     .padding(start = PageGutter, end = PageGutter, top = 8.dp, bottom = LocalDockInset.current + 32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Intro()
+                Intro(state is LocalLinuxState.Ready)
                 ShellySection {
                     SwitchRow(
                         "Local terminal", "Show Alpine Linux on Home and in new-tab pickers", enabled,
@@ -115,10 +115,11 @@ internal fun LocalLinuxScreen(onOpen: () -> Unit, closeSessions: () -> Unit, bac
 private const val Version = LocalLinux.Version
 
 @Composable
-private fun Intro() {
+private fun Intro(installed: Boolean) {
     Row(Modifier.fillMaxWidth().padding(horizontal = CardInset), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
-        IconTile(ShellIcons.Terminal, ShellColors.Online, 52.dp)
+        if (installed) IconTile(ShellIcons.Terminal, ShellColors.Online, 52.dp)
+        else ShellBuddy(Modifier.size(84.dp, 80.dp), Pose.Linux)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Alpine Linux on this device", style = MaterialTheme.typography.titleMedium)
             Text("A Linux shell with apk packages. No root, no server.", color = ShellColors.TextLo,

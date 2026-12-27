@@ -12,14 +12,17 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.shelly.app.data.Host
 import com.shelly.app.data.Snippet
 import com.shelly.app.di.ServiceLocator
+import com.shelly.app.ui.ai.agent.*
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
 import kotlinx.coroutines.CancellationException
@@ -27,24 +30,43 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 @Composable
-internal fun LibraryAssistant(vm: AssistantViewModel, onSettings: () -> Unit, onBack: () -> Unit) {
+internal fun LibraryAssistant(vm: AssistantViewModel, hosts: List<Host>, onSettings: () -> Unit, onBack: () -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    var history by rememberSaveable { mutableStateOf(false) }
+    val host = hosts.firstOrNull { it.id == vm.monitorHost }
+    // Changing the host changes the conversation, so read it once per composition.
+    val chat = vm.libraryChat()
+    if (history) {
+        Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) { ChatHistory(vm, null) { history = false } }
+        return
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             WorkspaceBack(onBack)
-            AssistantHeading(vm.forHost(vm.monitorHost).let { it.model + " · " + it.endpoint.substringAfter("://").substringBefore("/") })
-            ShellyIconButton(onSettings) { ShellIcon(ShellIcons.Tune, "Assistant settings") }
+            AssistantHeading(listOfNotNull(host?.label, vm.forHost(vm.monitorHost).model).joinToString(" · "))
+            ChatActions(vm, null, { history = true }, onSettings)
         }
         HorizontalDivider(color = CardBorder)
         ConstrainedContent {
-            Chat(vm.libraryChat(),outputReview=vm.review)
+            key(chat) {
+                Chat(chat, outputReview = vm.review,
+                    pickHost = if (vm.config.agent && hosts.isNotEmpty()) ({ picking = true }) else null, switchMode = { vm.switchMode(null, it) })
+            }
         }
+    }
+    val allowed = remember(hosts, vm.config, picking) { hosts.filter { vm.forHost(it.id).let { c -> c.enabled && c.agent } } }
+    if (picking) ShellyHostPicker(allowed, vm.monitorHost, { picking = false }, "Where should the agent work?") {
+        picking = false
+        val draft = chat.draft
+        vm.monitorHost = it.id
+        vm.libraryChat().apply { if (empty) agentOn = agent != null; if (this.draft.isBlank()) this.draft = draft }
     }
 }
 
 @Composable
 private fun RowScope.AssistantHeading(subtitle: String) {
     Column(Modifier.weight(1f)) {
-        Text("AI Assistant", style = MaterialTheme.typography.titleMedium)
+        Text("AI Assistant", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
         Text(subtitle, color = ShellColors.TextLo, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall)
     }
@@ -55,29 +77,32 @@ internal typealias ReadOutput = (selected: Boolean, receive: (String) -> Unit) -
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TerminalAssistant(
-    chat: Conversation, model: String, host: String, readOutput: ReadOutput,
+    vm: AssistantViewModel, tab: com.shelly.app.ui.terminal.TerminalTab, model: String, host: String, readOutput: ReadOutput,
     insert: ((String) -> Boolean)?, onRun: ((String) -> Boolean)?,
     outputReview: MutableState<String?>, onClose: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf(false) }
+    val chat = vm.conversation(tab)
     ShellySheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = ShellColors.Ink, dragHandle = null) {
         Column(Modifier.fillMaxWidth().imePadding().fillMaxHeight(if (expanded) .97f else .76f)) {
             Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
                 .size(36.dp, 4.dp).background(ShellColors.Outline, CircleShape))
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).heightIn(min = 60.dp),
+            if (history) { ChatHistory(vm, tab) { history = false }; return@Column }
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).heightIn(min = 56.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                ShellIcon(ShellIcons.AutoAwesome, null, tint = ShellColors.Accent)
-                Spacer(Modifier.width(12.dp))
                 AssistantHeading("$host · $model")
-                ShellyIconButton({ expanded = !expanded }) {
-                    ShellIcon(if (expanded) ShellIcons.FullscreenExit else ShellIcons.Fullscreen,
-                        if (expanded) "Collapse assistant" else "Expand assistant")
+                ChatActions(vm, tab, { history = true }) {
+                    ShellyIconButton({ expanded = !expanded }) {
+                        ShellIcon(if (expanded) ShellIcons.FullscreenExit else ShellIcons.Fullscreen,
+                            if (expanded) "Collapse assistant" else "Expand assistant")
+                    }
                 }
                 ShellyIconButton(onClose) { ShellIcon(ShellIcons.Close, "Close assistant") }
             }
             HorizontalDivider(color = CardBorder)
-            Chat(chat, host, readOutput, insert, onRun, outputReview)
+            key(chat) { Chat(chat, host, readOutput, insert, onRun, outputReview, switchMode = { vm.switchMode(tab, it) }) }
         }
     }
 }
@@ -87,6 +112,8 @@ internal fun Chat(
     chat: Conversation, host: String? = null, readOutput: ReadOutput? = null, insert: ((String) -> Boolean)? = null,
     onRun: ((String) -> Boolean)? = null,
     outputReview: MutableState<String?> = remember { mutableStateOf(null) },
+    pickHost: (() -> Unit)? = null,
+    switchMode: (Boolean) -> Unit = { chat.agentOn = it; chat.touched() },
 ) {
     val banner = LocalBanner.current
     val focus = LocalFocusManager.current
@@ -97,7 +124,6 @@ internal fun Chat(
     var sample by remember(chat, chat.generation) { mutableStateOf(false) }
     var saving by remember { mutableStateOf<String?>(null) }
     var review by remember { mutableStateOf<String?>(null) }
-    var clear by remember { mutableStateOf(false) }
     fun notify(message: String) = banner(message)
     inspect?.let { retry ->
         ContextInspector(chat, retry) { inspect = null }
@@ -109,7 +135,6 @@ internal fun Chat(
             onDismiss = ::dismiss,
             onAttach = { safe ->
                 if (sample && chat.draft.isBlank()) {
-                    chat.mode = AssistantMode.Diagnose
                     chat.draft = "Why did this sample backup fail?"
                 }
                 chat.attachment = safe
@@ -119,73 +144,131 @@ internal fun Chat(
             onRemove = { chat.attachment = ""; dismiss() })
         return
     }
-    val size = chat.turns.size
-    LaunchedEffect(size, chat.busy) { if (size > 0) state.scrollToItem(size - 1) }
+    val agent = chat.agent?.takeIf { chat.agentOn }
+    val scope = rememberCoroutineScope()
+    val size = if (agent != null) agent.items.size else chat.turns.size
+    // Follow new text only while the person is at the end.
+    var follow by remember(chat, chat.agentOn) { mutableStateOf(true) }
+    LaunchedEffect(state) {
+        snapshotFlow { state.isScrollInProgress to state.canScrollForward }.collect { (moving, more) -> if (moving) follow = !more }
+    }
+    // Close to the end, the button would only cover the reply's own actions.
+    val margin = with(androidx.compose.ui.platform.LocalDensity.current) { 160.dp.roundToPx() }
+    val far by remember(state, margin) {
+        derivedStateOf {
+            val end = state.layoutInfo.visibleItemsInfo.lastOrNull()
+            end != null && (end.index < state.layoutInfo.totalItemsCount - 1 || end.offset + end.size - state.layoutInfo.viewportEndOffset > margin)
+        }
+    }
+    val last = chat.turns.lastOrNull()
+    val growing = if (agent != null) agent.items.lastOrNull() else last?.takeIf { !it.complete }?.answer?.length
+    LaunchedEffect(chat, chat.agentOn, size, growing, agent?.busy, agent?.approval) {
+        val count = state.layoutInfo.totalItemsCount
+        if (size == 0 || !follow || count == 0) return@LaunchedEffect
+        // A reply that arrives all at once is read from its start.
+        if (agent == null && last?.complete == true) state.scrollToItem((size - 1).coerceAtMost(count - 1))
+        else state.scrollToItem(count - 1, 1_000_000)
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val full = maxHeight
     Column(Modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(), state = state,
-            contentPadding = PaddingValues(horizontal = PageGutter, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            if (size == 0) item {
-                Welcome(chat) {
-                    sample = true
-                    preview = reviewedOutput(ExampleOutput)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                Modifier.fillMaxSize(), state = state,
+                contentPadding = PaddingValues(horizontal = PageGutter, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (size == 0) item {
+                    Welcome(chat) {
+                        sample = true
+                        preview = reviewedOutput(ExampleOutput)
+                    }
                 }
-            }
-            items(size) { index ->
-                val turn = chat.turns[index]
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.align(Alignment.End).widthIn(max = 460.dp)
-                        .background(ShellColors.Accent, androidx.compose.foundation.shape.RoundedCornerShape(21.dp, 21.dp, 6.dp, 21.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        SelectionContainer { Text(turn.question, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimary) }
-                        if (turn.attachment.isNotEmpty()) Text("Terminal output attached",
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary)
-                    }
-                    if (turn.answer.isNotEmpty()) {
-                        ReplyHeading(turn, ::notify)
-                        Answer(turn.answer, turn.complete, { saving = it },
-                            onInsert = if (insert != null) ({ code -> review = code }) else null,
-                            onRun = onRun?.let { submit ->
-                                { code -> if (!submit(code)) notify("Could not send the command. Check the active terminal.") }
-                            },
-                            notify = ::notify)
-                    }
-                    if (index == size - 1 && chat.busy) {
-                        if (turn.answer.isEmpty()) Text("Waiting for the model…",
-                            style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
-                        ShellyProgress(Modifier.fillMaxWidth())
-                    }
-                    if (index == size - 1 && !chat.busy) {
-                        chat.error?.let { StatusBanner(it, failed = true) }
-                        if (turn.complete) FollowUps(chat, turn.mode)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            ShellyTextButton({ focus.clearFocus(); inspect = true }) {
-                                ShellIcon(ShellIcons.compact(ShellIcons.Refresh), null, Modifier.size(18.dp))
-                                Text(if (turn.complete) " Regenerate" else " Retry")
+                if (agent != null) {
+                    val blocks = agentBlocks(agent.items)
+                    items(blocks.size, key = { blocks[it].index }) { position ->
+                        val block = blocks[position]
+                        when (val item = block.item) {
+                            is AgentItem.Question -> QuestionBubble(item.text, item.attached)
+                            is AgentItem.Reply -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Answer(item.text, !agent.busy || position < blocks.lastIndex, { saving = it },
+                                    onInsert = if (insert != null) ({ code -> review = code }) else null, onRun = null, notify = ::notify)
+                                val ended = position == blocks.lastIndex || blocks[position + 1].item is AgentItem.Question
+                                if (ended && !(agent.busy && position == blocks.lastIndex)) ReplyActions(Exchange("", "", item.text, true), null, ::notify)
                             }
-                            ShellyTextButton({ clear = true }) { Text("Clear chat") }
+                            else -> AgentSteps(block, agent.busy && position == blocks.lastIndex) { index ->
+                                scope.launch { notify(agent.revert(index)) }
+                            }
                         }
                     }
+                    if (!agent.busy && agent.error != null) item(key = "end") {
+                        Column {
+                            StatusBanner(agent.error.orEmpty(), failed = true)
+                            if (agent.canContinue && chat.locked == null) ShellyTextButton(agent::resume) { Text("Continue") }
+                        }
+                    }
+                } else items(size) { index ->
+                    val turn = chat.turns[index]
+                    val latest = index == size - 1
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuestionBubble(turn.question, turn.attachment.isNotEmpty() || turn.attached)
+                        if (turn.answer.isNotEmpty()) {
+                            Answer(turn.answer, turn.complete, { saving = it },
+                                onInsert = if (insert != null) ({ code -> review = code }) else null,
+                                onRun = onRun?.let { submit ->
+                                    { code -> if (!submit(code)) notify("Could not send the command. Check the active terminal.") }
+                                },
+                                notify = ::notify)
+                        }
+                        if (latest && chat.busy) {
+                            if (turn.answer.isEmpty()) Text("Waiting for the model…",
+                                style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+                            ShellyProgress(Modifier.fillMaxWidth())
+                        }
+                        if (latest && !chat.busy) chat.error?.let { StatusBanner(it, failed = true) }
+                        if (turn.complete || (latest && !chat.busy)) ReplyActions(turn,
+                            if (latest && !chat.busy && chat.locked == null && (!turn.attached || turn.attachment.isNotEmpty())) ({ focus.clearFocus(); inspect = true }) else null, ::notify)
+                        if (latest && !chat.busy && turn.complete && chat.locked == null) FollowUps(chat)
+                    }
+                }
+            }
+            if (!follow && far && size > 0) Surface(
+                { follow = true; scope.launch { state.scrollToItem(state.layoutInfo.totalItemsCount - 1, 1_000_000) } },
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), shape = CircleShape, color = ShellColors.Surface,
+                shadowElevation = 4.dp, border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder),
+            ) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    ShellIcon(ShellIcons.KeyboardArrowDown, "Jump to latest", tint = ShellColors.Accent)
                 }
             }
         }
-        Composer(chat,
-            attach = if (readOutput == null) null else ({ showAttach = true }),
-            reviewAttachment = { preview = chat.attachment },
-            inspect = { focus.clearFocus(); inspect = false },
-            send = {
-                focus.clearFocus()
-                val request = chat.preview()
-                if (request.maskedContent || request.shortened) inspect = false
-                else chat.submit(request)
-            },
-        )
+        val request = agent?.approval
+        if (request != null) ApprovalCard(request, full * .72f, agent::stop)
+        else if (chat.locked != null) Text(chat.locked, Modifier.fillMaxWidth().padding(horizontal = PageGutter + CardInset, vertical = 16.dp),
+            color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
+        else {
+            chat.notice?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = PageGutter + CardInset, vertical = 6.dp),
+                color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall) }
+            if (agent?.busy == true) AgentStatus(agent)
+            Composer(chat,
+                attach = if (readOutput == null) null else ({ showAttach = true }),
+                reviewAttachment = { preview = chat.attachment },
+                inspect = { focus.clearFocus(); inspect = false },
+                send = {
+                    focus.clearFocus()
+                    follow = true
+                    if (agent != null) chat.sendToAgent() else {
+                        val question = chat.preview()
+                        if (question.maskedContent || question.shortened) inspect = false
+                        else chat.submit(question)
+                    }
+                },
+                pickHost = pickHost,
+                switchMode = switchMode,
+            )
+        }
     }
-    if (clear) ShellyAlert(presentation = Presentation.Destructive, onDismissRequest = { clear = false }, title = { Text("Clear this chat?") },
-        confirmButton = { ShellyTextButton({ chat.clear(); clear = false }) { Text("Clear") } },
-        dismissButton = { ShellyTextButton({ clear = false }) { Text("Cancel") } })
+    }
     if (showAttach && readOutput != null) ShellyAlert(presentation = Presentation.Action,
         onDismissRequest = { showAttach = false },
         title = { Text("Attach terminal output") },
@@ -226,6 +309,16 @@ internal fun Chat(
             }, dismissButton = { ShellyTextButton({ review = null }) { Text("Cancel") } })
     }
     saving?.let { code -> SaveAnswer(code, { saving = null }) { notify("Snippet saved") } }
+}
+
+@Composable
+private fun QuestionBubble(text: String, attached: Boolean) {
+    Box(Modifier.fillMaxWidth().padding(start = 32.dp), contentAlignment = Alignment.CenterEnd) {
+        Column(Modifier.widthIn(max = 460.dp).background(ShellColors.AccentSurface, CardShape).padding(horizontal = 14.dp, vertical = 10.dp)) {
+            SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge, color = ShellColors.TextHi) }
+            if (attached) Text("Terminal output attached", style = MaterialTheme.typography.labelMedium, color = ShellColors.TextLo)
+        }
+    }
 }
 
 @Composable

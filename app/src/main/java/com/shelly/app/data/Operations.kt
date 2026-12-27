@@ -12,7 +12,32 @@ internal val device
 
 internal fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
 
-internal data class ResultText(val output: String, val exit: Int)
+internal data class ResultText(val output: String, val exit: Int, val timedOut: Boolean = false)
+
+/** Keeps the start and end of long output, so a noisy command cannot fill memory. */
+internal class ClippedOutput(private val limit: Int) {
+    private val head = ByteArrayOutputStream()
+    private var tail = ByteArrayOutputStream()
+    private var skipped = 0L
+
+    fun write(bytes: ByteArray, count: Int) {
+        val first = minOf(count, limit / 2 - head.size()).coerceAtLeast(0)
+        head.write(bytes, 0, first)
+        tail.write(bytes, first, count - first)
+        if (tail.size() > limit) {
+            val all = tail.toByteArray()
+            tail = ByteArrayOutputStream().apply { write(all, all.size - limit / 2, limit / 2) }
+            skipped += all.size - limit / 2
+        }
+    }
+
+    override fun toString(): String {
+        val gap = if (skipped > 0) "\n… $skipped bytes skipped …\n" else ""
+        // Join before decoding when nothing was skipped, so a character on the boundary stays whole.
+        return if (skipped > 0) head.toString("UTF-8") + gap + tail.toString("UTF-8")
+        else (head.toByteArray() + tail.toByteArray()).toString(Charsets.UTF_8)
+    }
+}
 
 internal suspend fun DeviceShellRepository.execute(
     id: String,
@@ -28,8 +53,12 @@ internal suspend fun DeviceShellRepository.execute(
         }
     }
 
-internal suspend fun ConnectionChain.execute(command: String, seconds: Int = 30): ResultText =
-    withTimeout(seconds * 1000L) {
+/**
+ * With [clip] set, long output keeps its start and end, and reaching the time limit returns what was read so far.
+ * SSH can ask a remote command to stop but cannot prove that it did.
+ */
+internal suspend fun ConnectionChain.execute(command: String, seconds: Int = 30, clip: Int = 0): ResultText =
+    withTimeout(seconds * 1000L + if (clip > 0) 15_000L else 0L) {
         val ch = session.openChannel("exec") as ChannelExec
         try {
             val stream = ch.inputStream
@@ -38,6 +67,8 @@ internal suspend fun ConnectionChain.execute(command: String, seconds: Int = 30)
             runInterruptible(Dispatchers.IO) { ch.connect(10000) }
             val out = ByteArrayOutputStream()
             val buf = ByteArray(8192)
+            val clipped = if (clip > 0) ClippedOutput(clip) else null
+            val deadline = System.nanoTime() + seconds * 1_000_000_000L
             var wait = 4L
             while (true) {
                 ensureActive()
@@ -47,19 +78,29 @@ internal suspend fun ConnectionChain.execute(command: String, seconds: Int = 30)
                         ensureActive()
                         val n = source.read(buf, 0, minOf(source.available(), buf.size))
                         if (n <= 0) break
-                        check(out.size() + n <= 1048576) { "Output exceeded 1 MiB" }
-                        out.write(buf, 0, n)
+                        if (clipped != null) {
+                            clipped.write(buf, n)
+                            if (System.nanoTime() > deadline) break
+                        } else {
+                            check(out.size() + n <= 1048576) { "Output exceeded 1 MiB" }
+                            out.write(buf, 0, n)
+                        }
                         wait = 4L
                     }
                 }
                 if (done) break
+                if (clipped != null && System.nanoTime() > deadline)
+                    return@withTimeout ResultText(clipped.toString().trimEnd(), -1, timedOut = true)
                 // Quick commands return promptly. Long, quiet ones settle at the slower rate.
                 delay(wait)
                 wait = (wait * 2).coerceAtMost(50L)
             }
-            ResultText(out.toString("UTF-8").trimEnd(), ch.exitStatus)
+            ResultText((clipped?.toString() ?: out.toString("UTF-8")).trimEnd(), ch.exitStatus)
         } finally {
-            withContext(NonCancellable + Dispatchers.IO) { ch.disconnect() }
+            withContext(NonCancellable + Dispatchers.IO) {
+                if (clip > 0 && !ch.isClosed) runCatching { ch.sendSignal("TERM") }
+                ch.disconnect()
+            }
         }
     }
 

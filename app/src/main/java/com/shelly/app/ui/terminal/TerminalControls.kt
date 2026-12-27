@@ -64,7 +64,11 @@ internal fun TerminalActions(
     hasHistory: Boolean,
     onHistory: () -> Unit,
     onToggleShortcuts: () -> Unit,
-    onToggleKeyboard: () -> Unit,
+    /** Keyboard, lock and upload stay reachable here when the shortcut bar doesn't show them. */
+    missing: List<KeyAction>,
+    keyboardLocked: Boolean,
+    canUpload: Boolean,
+    onAction: (KeyAction) -> Unit,
     onClose: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -166,13 +170,14 @@ internal fun TerminalActions(
                     onToggleShortcuts()
                 },
             )
-            if (!shortcutsVisible) {
+            for (action in missing) {
                 ShellyMenuItem(
-                    text = { Text(keyboardLabel(imeVisible)) },
-                    leadingIcon = { ShellIcon(keyboardIcon(imeVisible), null) },
+                    text = { Text(action.label(imeVisible, keyboardLocked)) },
+                    leadingIcon = { ShellIcon(action.icon(imeVisible), null) },
+                    enabled = action != KeyAction.Upload || canUpload,
                     onClick = {
                         expanded = false
-                        onToggleKeyboard()
+                        onAction(action)
                     },
                 )
             }
@@ -194,24 +199,44 @@ internal fun TerminalActions(
 internal fun TerminalKeyBar(
     selected: String,
     imeVisible: Boolean,
-    onKeyboard: () -> Unit,
+    onAction: (KeyAction) -> Unit,
     layout: ShortcutLayout,
     customize: () -> Unit,
     enabled: (Shortcut) -> Boolean,
-    onUpload: (() -> Unit)? = null,
-    uploadAvailable: Boolean = true,
+    shown: (KeyAction) -> Boolean = { true },
     terminalBackground: androidx.compose.ui.graphics.Color = ShellColors.Ink,
     /** The connection bar sits directly above; draw both as one box. */
     joined: Boolean = false,
     /** With [joined], the expanded tray is shown here, above the connection bar, instead of inline. */
     joinedTray: MutableState<(@Composable () -> Unit)?>? = null,
     keyboardLocked: Boolean = false,
-    onLockKeyboard: (() -> Unit)? = null,
     onKey: (Shortcut) -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val quick = remember(layout) { layout.inArea(KeyArea.Bar) }
-    val extra = remember(layout) { layout.inArea(KeyArea.Menu) }
+    fun keys(area: KeyArea) = layout.inArea(area).filter { key -> key.action?.let(shown) != false }
+    val quick = keys(KeyArea.Bar)
+    val pinned = keys(KeyArea.Pinned)
+    val extra = keys(KeyArea.Menu)
+    fun press(k: Shortcut) = k.action?.let(onAction) ?: onKey(k)
+    fun describe(k: Shortcut) = k.action?.label(imeVisible, keyboardLocked)
+    val railKey: @Composable (Shortcut, Boolean) -> Unit = { k, pin ->
+        val width = if (pin) pinnedWidth(k) else railWidth(k)
+        val action = k.action
+        if (action == null) TerminalKey(k, k.kind == KeyKind.BuiltIn && k.value == selected,
+            if (pin) Modifier.width(width).padding(horizontal = 1.dp) else Modifier.width(width), enabled(k),
+            short = pin && railWidth(k) > PinnedKeyWidth) { onKey(k) }
+        else {
+            val lit = when (action) {
+                KeyAction.Lock -> keyboardLocked
+                KeyAction.Keyboard -> imeVisible
+                else -> false
+            }
+            DockIcon(action.icon(imeVisible), action.label(imeVisible, keyboardLocked), { onAction(action) },
+                if (action == KeyAction.Lock) Modifier.semantics { stateDescription = if (keyboardLocked) "Locked" else "Unlocked" }
+                else Modifier,
+                tint = if (lit) ShellColors.Accent else action.tint(), highlighted = lit, enabled = enabled(k))
+        }
+    }
     fun armed(k: Shortcut) = k.kind == KeyKind.BuiltIn && k.value == selected
     BackHandler(enabled = expanded && !imeVisible) { expanded = false }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -225,9 +250,10 @@ internal fun TerminalKeyBar(
                 onKey = { k ->
                     // Keep the tray open for repeated navigation and multi-key shortcuts.
                     // An action with its own review UI should release the tray first.
-                    if (k.kind == KeyKind.Snippet) expanded = false
-                    onKey(k)
+                    if (k.kind == KeyKind.Snippet || k.kind == KeyKind.Action) expanded = false
+                    press(k)
                 },
+                describe = ::describe,
             )
         }
         val hoisted = joined && joinedTray != null
@@ -251,8 +277,8 @@ internal fun TerminalKeyBar(
                 modifier = if (joined) Modifier.offset(y = (-1).dp) else Modifier,
                 first = {
                     Box {
-                        if (selected.isNotEmpty() && quick.none(::armed)) {
-                        ShellyIconButton({ expanded = !expanded }, Modifier.size(44.dp)) {
+                        if (selected.isNotEmpty() && (quick + pinned).none(::armed)) {
+                        ShellyIconButton({ expanded = !expanded }, Modifier.size(DockSlotWidth, TerminalControlHeight)) {
                             Box(Modifier.size(34.dp).clip(TerminalKeyShape).background(ShellColors.AccentSurface),
                                 contentAlignment = Alignment.Center) {
                                 Text(selected, Modifier.semantics { contentDescription = "More keys, $selected armed" },
@@ -278,9 +304,9 @@ internal fun TerminalKeyBar(
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                                         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                         for ((key, span) in row) {
-                                            TerminalKey(key, armed(key), Modifier.weight(span.toFloat()), enabled(key)) {
+                                            TerminalKey(key, armed(key), Modifier.weight(span.toFloat()), enabled(key), describe(key)) {
                                                 expanded = false
-                                                onKey(key)
+                                                press(key)
                                             }
                                         }
                                         val used = row.sumOf { it.second }
@@ -292,20 +318,9 @@ internal fun TerminalKeyBar(
                     }
                 },
                 last = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (onLockKeyboard != null) DockIcon(ShellIcons.Lock,
-                            if (keyboardLocked) "Unlock keyboard" else "Lock keyboard", onLockKeyboard,
-                            tint = if (keyboardLocked) ShellColors.Accent else ShellColors.TextLo, highlighted = keyboardLocked,
-                            modifier = Modifier.semantics { stateDescription = if (keyboardLocked) "Locked" else "Unlocked" })
-                        if (onUpload != null) DockIcon(ShellIcons.FileUpload, "Upload file to server",
-                            onUpload, tint = ShellColors.Online, enabled = uploadAvailable)
-                        DockIcon(keyboardIcon(imeVisible), keyboardLabel(imeVisible), onKeyboard,
-                            tint = ShellColors.Accent, highlighted = imeVisible)
-                    }
+                    PinnedRow { for (k in pinned) key(k.id) { railKey(k, true) } }
                 },
-            ) { k ->
-                TerminalKey(k, armed(k), Modifier.width(railWidth(k)), enabled(k)) { onKey(k) }
-            }
+            ) { k -> railKey(k, false) }
         }
     }
 }
@@ -317,6 +332,7 @@ private fun MoreKeysTray(
     enabled: (Shortcut) -> Boolean,
     customize: () -> Unit,
     onKey: (Shortcut) -> Unit,
+    describe: (Shortcut) -> String?,
 ) {
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
     val scroll = rememberLazyListState()
@@ -368,7 +384,7 @@ private fun MoreKeysTray(
                         items(rows, key = { row -> row.first().first.id }) { row ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 for ((k, span) in row) {
-                                    TerminalKey(k, armed(k), Modifier.weight(span.toFloat()), enabled(k)) { onKey(k) }
+                                    TerminalKey(k, armed(k), Modifier.weight(span.toFloat()), enabled(k), describe(k)) { onKey(k) }
                                 }
                                 val used = row.sumOf { it.second }
                                 if (used < columns) Spacer(Modifier.weight((columns - used).toFloat()))
@@ -387,7 +403,7 @@ internal fun shortcutRows(keys: List<Shortcut>, columns: Int): List<List<Pair<Sh
     val row = mutableListOf<Pair<Shortcut, Int>>()
     var remaining = count
     for (key in keys) {
-        val length = key.label.length + if (key.symbol != KeySymbol.None) 2 else 0
+        val length = key.label.length + if (key.symbol != KeySymbol.None || key.kind == KeyKind.Action) 2 else 0
         val span = ((length + 4) / 6 + if (length >= 7) 1 else 0).coerceIn(1, count)
         if (span > remaining) {
             rows.add(row.toList())
@@ -403,6 +419,7 @@ internal fun shortcutRows(keys: List<Shortcut>, columns: Int): List<List<Pair<Sh
 
 @Composable
 private fun railWidth(k: Shortcut): Dp {
+    if (k.kind == KeyKind.Action) return DockSlotWidth
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
     if (k.kind == KeyKind.BuiltIn && fontScale <= 1.2f) return 38.dp
     val icon = if (k.symbol == KeySymbol.None) 0 else 16
@@ -438,13 +455,17 @@ internal fun ShortcutPreview(layout: ShortcutLayout, modifier: Modifier = Modifi
         ShortcutRail(
             layout.inArea(KeyArea.Bar),
             first = {
-                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(DockSlotWidth, TerminalControlHeight), contentAlignment = Alignment.Center) {
                     ShellIcon(ShellIcons.compact(ShellIcons.MoreHoriz), "More keys preview", Modifier.size(18.dp), tint = ShellColors.TextLo)
                 }
             },
             last = {
-                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    ShellIcon(ShellIcons.compact(ShellIcons.Keyboard), null, Modifier.size(18.dp), tint = ShellColors.Accent)
+                PinnedRow {
+                    for (key in layout.inArea(KeyArea.Pinned)) Box(
+                        Modifier.width(pinnedWidth(key)).heightIn(min = TerminalControlHeight)
+                            .testTag("preview-" + key.id), contentAlignment = Alignment.Center) {
+                        if (key.kind == KeyKind.Action) KeyFace(key) else KeyFace(key, Modifier.fillMaxWidth().padding(horizontal = 1.dp), short = railWidth(key) > PinnedKeyWidth)
+                    }
                 }
             },
         ) { key ->
@@ -452,6 +473,43 @@ internal fun ShortcutPreview(layout: ShortcutLayout, modifier: Modifier = Modifi
                 contentAlignment = Alignment.Center) { KeyFace(key, modifier = Modifier.fillMaxWidth()) }
         }
     }
+}
+
+/** Longer labels are cut so the scrolling keys keep some room on narrow phones. */
+private val PinnedKeyWidth = 56.dp
+
+@Composable
+private fun pinnedWidth(k: Shortcut) = railWidth(k).coerceAtMost(PinnedKeyWidth) + if (k.kind == KeyKind.Action) 0.dp else 2.dp
+
+@Composable
+private fun PinnedRow(content: @Composable RowScope.() -> Unit) = Row(
+    Modifier.testTag("pinned-keys"), verticalAlignment = Alignment.CenterVertically, content = content)
+
+private fun KeyAction.icon(ime: Boolean = false) = when (this) {
+    KeyAction.Lock -> ShellIcons.Lock
+    KeyAction.Upload -> ShellIcons.FileUpload
+    KeyAction.Keyboard -> if (ime) ShellIcons.KeyboardHide else ShellIcons.Keyboard
+    KeyAction.Paste -> ShellIcons.ContentPaste
+    KeyAction.Find -> ShellIcons.Search
+    KeyAction.Snippets -> ShellIcons.DataObject
+    KeyAction.Assistant -> ShellIcons.Assistant
+}
+
+private fun KeyAction.label(ime: Boolean, locked: Boolean) = when (this) {
+    KeyAction.Lock -> if (locked) "Unlock keyboard" else "Lock keyboard"
+    KeyAction.Upload -> "Upload file to server"
+    KeyAction.Keyboard -> if (ime) "Hide keyboard" else "Show keyboard"
+    KeyAction.Paste -> "Paste from clipboard"
+    KeyAction.Find -> "Find output"
+    KeyAction.Snippets -> "Run a snippet"
+    KeyAction.Assistant -> "AI Assistant"
+}
+
+@Composable
+private fun KeyAction.tint() = when (this) {
+    KeyAction.Upload -> ShellColors.Online
+    KeyAction.Keyboard, KeyAction.Assistant -> ShellColors.Accent
+    else -> ShellColors.TextLo
 }
 
 @Composable
@@ -473,14 +531,17 @@ internal fun KeySymbol.image() =
     }
 
 @Composable
-internal fun KeyFace(k: Shortcut, modifier: Modifier = Modifier, selected: Boolean = false, enabled: Boolean = true) {
-    val custom = k.kind != KeyKind.BuiltIn
+internal fun KeyFace(k: Shortcut, modifier: Modifier = Modifier, selected: Boolean = false, enabled: Boolean = true,
+    named: Boolean = false, short: Boolean = false) {
+    val action = k.action
+    val custom = k.kind != KeyKind.BuiltIn && action == null
     val accent = k.accent.tint()
     val tint =
         when {
             !enabled -> ShellColors.TextLo.copy(alpha = .55f)
             selected -> ShellColors.Ink
             custom -> accent
+            action != null && !named -> action.tint()
             else -> ShellColors.TextHi
         }
     val fill =
@@ -511,13 +572,13 @@ internal fun KeyFace(k: Shortcut, modifier: Modifier = Modifier, selected: Boole
         if (rotation != null)
             ShellIcon(ShellIcons.compact(ShellIcons.ArrowUpward), null, Modifier.size(17.dp).rotate(rotation), tint)
         else {
-            k.symbol.image()?.let { ShellIcon(it, null, Modifier.size(16.dp), tint) }
-            Text(
+            (action?.icon() ?: k.symbol.image().takeUnless { short })?.let { ShellIcon(ShellIcons.compact(it), null, Modifier.size(16.dp), tint) }
+            if (action == null || named) Text(
                 k.label,
                 color = tint,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono),
                 textAlign = TextAlign.Center,
-                maxLines = if (custom) 2 else 1,
+                maxLines = if (custom && !short) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -530,11 +591,13 @@ private fun TerminalKey(
     selected: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    spoken: String? = null,
+    short: Boolean = false,
     onClick: () -> Unit,
 ) {
     val label = k.label
     val description =
-        when (label) {
+        spoken ?: when (label) {
             "←" -> "Left arrow"
             "↑" -> "Up arrow"
             "↓" -> "Down arrow"
@@ -551,20 +614,15 @@ private fun TerminalKey(
         }
     Box(
         modifier
-            .sizeIn(minWidth = 38.dp, minHeight = ShortcutKeyMinHeight)
+            .sizeIn(minWidth = 36.dp, minHeight = ShortcutKeyMinHeight)
             .then(action)
             .semantics { contentDescription = description }
             .padding(vertical = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
-        KeyFace(k, Modifier.fillMaxWidth(), selected, enabled)
+        KeyFace(k, Modifier.fillMaxWidth(), selected, enabled, named = true, short = short)
     }
 }
-
-private fun keyboardIcon(visible: Boolean) =
-    if (visible) ShellIcons.KeyboardHide else ShellIcons.Keyboard
-
-private fun keyboardLabel(visible: Boolean) = if (visible) "Hide keyboard" else "Show keyboard"
 
 @Composable
 internal fun TerminalTextPreview(text: String, note: String? = null) {

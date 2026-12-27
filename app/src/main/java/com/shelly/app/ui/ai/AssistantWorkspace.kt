@@ -13,116 +13,71 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
 
-private val AssistantMode.icon: ImageVector get() = when (this) {
-    AssistantMode.Ask -> ShellIcons.AutoAwesome
-    AssistantMode.Diagnose -> ShellIcons.Activity
-    AssistantMode.Explain -> ShellIcons.School
-    AssistantMode.Review -> ShellIcons.GppGood
-}
+private class Starter(val label: String, val icon: ImageVector, val text: String, val agent: Boolean = false)
 
-@Composable
-private fun AssistantMode.tint(): Color = when (this) {
-    AssistantMode.Ask -> ShellColors.Accent
-    AssistantMode.Diagnose -> ShellColors.Sky
-    AssistantMode.Explain -> ShellColors.Lilac
-    AssistantMode.Review -> ShellColors.Online
-}
+private val chatStarters = listOf(
+    Starter("Why did this fail?", ShellIcons.Activity, "What does this error tell us, and what should I check first?"),
+    Starter("Explain a command or log", ShellIcons.School, "Explain this line by line, including the flags and side effects."),
+    Starter("Is this safe to run?", ShellIcons.GppGood, "What could change if I run this? Show me how to verify safely."),
+)
+private val agentStarters = listOf(
+    Starter("Check this server’s health", ShellIcons.MonitorHeart,
+        "Check this server’s health: load, memory, disk space and failed services. Don’t change anything.", agent = true),
+    Starter("Find out why a service failed", ShellIcons.Activity, "Find the services that failed and explain why. Suggest a fix before changing anything.", agent = true),
+    Starter("Fix something in a file", ShellIcons.Edit, "In this file, fix the following problem: ", agent = true),
+)
 
-private val AssistantMode.starter get() = when (this) {
-    AssistantMode.Ask -> ""
-    AssistantMode.Diagnose -> "What does this error tell us, and what should I check first?"
-    AssistantMode.Explain -> "Explain this line by line, including the flags and side effects."
-    AssistantMode.Review -> "What could change if I run this? Show me how to verify safely."
-}
-
+/** Starters only fill the composer. Nothing is sent. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Welcome(chat: Conversation, sample: () -> Unit) {
-    val colors = ShellColors
-    val active = chat.mode
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            IconTile(ShellIcons.AutoAwesome, colors.Lilac, 52.dp)
-            Spacer(Modifier.height(4.dp))
-            Text("How can I help?", style = MaterialTheme.typography.headlineSmall,
-                color = colors.TextHi, modifier = Modifier.semantics { heading() })
-            Text("Ask anything, or pick a mode for a focused answer.", style = MaterialTheme.typography.bodyMedium,
-                color = colors.TextLo, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    val agent = chat.agentOn
+    val starters = if (agent) agentStarters else if (chat.agent != null) chatStarters.take(2) + agentStarters.first() else chatStarters
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = CardInset), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (agent) "What should I do?" else "How can I help?", Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall)
+            // Decoration gives way when the keyboard or a short window needs the room.
+            if (!WindowInsets.isImeVisible && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 480)
+                ShellBuddy(Modifier.size(76.dp, 72.dp), Pose.Chat)
         }
-
         SurfaceCard {
-            AssistantMode.entries.drop(1).forEachIndexed { index, mode ->
-                val color = mode.tint()
-                val picked = mode == active
-                if (index > 0) GroupDivider()
-                Row(
-                    Modifier.fillMaxWidth()
-                        .background(if (picked) color.copy(alpha = .09f) else Color.Transparent)
-                        .semantics { selected = picked }
-                        .clickable {
-                            // Picking a mode writes its starter question straight into the composer.
-                            val starters = AssistantMode.entries.map { it.starter }
-                            if (picked) {
-                                chat.mode = AssistantMode.Ask
-                                if (chat.draft == mode.starter) chat.draft = ""
-                            } else {
-                                chat.mode = mode
-                                if (chat.draft.isBlank() || chat.draft in starters) chat.draft = mode.starter
-                            }
-                            chat.touched()
-                        }
-                        .padding(horizontal = CardInset, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    IconTile(mode.icon, color, RowIcon)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(mode.title, style = MaterialTheme.typography.titleMedium, color = colors.TextHi)
-                        Text(mode.hint, style = MaterialTheme.typography.bodySmall, color = colors.TextLo)
-                    }
-                    ShellIcon(if (picked) ShellIcons.CheckCircle else ShellIcons.Add, null, Modifier.size(19.dp),
-                        tint = if (picked) color else colors.TextLo)
+            starters.forEachIndexed { index, item ->
+                if (index > 0) GroupDivider(CardInset + 20.dp + ItemGap)
+                StarterRow(item.label, item.icon) {
+                    if (item.agent) chat.agentOn = true
+                    chat.draft = item.text
+                    chat.touched()
                 }
             }
+            if (!agent && chat.draft.isBlank() && chat.attachment.isBlank()) {
+                GroupDivider(CardInset + 20.dp + ItemGap)
+                StarterRow("Try a sample log", ShellIcons.Logs, sample)
+            }
         }
+        Text(if (agent) "The agent works on ${chat.agent?.host?.label ?: "this host"}. What it reads goes to your model, with likely secrets hidden."
+            else "Only the text in Context goes to your model. Ask never runs commands.",
+            Modifier.padding(horizontal = CardInset), style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+    }
+}
 
-        run {
-            if (active == AssistantMode.Ask && chat.draft.isBlank() && chat.attachment.isBlank()) {
-                Surface(onClick = sample, color = colors.AccentSurface, shape = ControlShape,
-                    modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(horizontal = CardInset, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ShellIcon(ShellIcons.Logs, null, Modifier.size(21.dp), tint = colors.Accent)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("Try a sample log", style = MaterialTheme.typography.titleSmall, color = colors.Accent)
-                            Text("Explore a backup error on this device.", color = colors.TextLo,
-                                style = MaterialTheme.typography.bodySmall)
-                        }
-                        ShellIcon(ShellIcons.compact(ShellIcons.FileOpen), null, Modifier.size(18.dp), tint = colors.Accent)
-                    }
-                }
-            }
-            Row(Modifier.padding(horizontal = CardInset), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShellIcon(ShellIcons.compact(ShellIcons.Lock), null, Modifier.size(16.dp), tint = colors.TextLo)
-                Text("Only the text in Context goes to your model. No commands run automatically.",
-                    style = MaterialTheme.typography.bodySmall, color = colors.TextLo)
-            }
-        }
+@Composable
+private fun StarterRow(label: String, icon: ImageVector, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = CardInset, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
+        ShellIcon(icon, null, Modifier.size(20.dp), ShellColors.Accent)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
     }
 }
 
@@ -133,10 +88,13 @@ internal fun Composer(
     reviewAttachment: () -> Unit,
     inspect: () -> Unit,
     send: () -> Unit,
+    pickHost: (() -> Unit)? = null,
+    switchMode: (Boolean) -> Unit = { chat.agentOn = it; chat.touched() },
 ) {
     var menu by remember { mutableStateOf(false) }
-    val mode = chat.mode
-    val color = mode.tint()
+    val agent = chat.agent?.takeIf { chat.agentOn }
+    val busy = chat.busy || agent?.busy == true
+    val color = ShellColors.Accent
     val likelySecret = remember(chat.draft) { masked(chat.draft) != chat.draft }
     val attached = chat.attachment.isNotEmpty()
     val privateDraft = likelySecret || chat.attachment.contains("[redacted]")
@@ -146,78 +104,85 @@ internal fun Composer(
         shadowElevation = 4.dp,
         border = BorderStroke(1.dp, if (privateDraft) ShellColors.Amber else CardBorder),
     ) {
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Box(Modifier.weight(1f, fill = false)) {
-                    ShellyTextButton({ menu = true }, contentPadding = PaddingValues(horizontal = 10.dp)) {
-                        ShellIcon(mode.icon, null, Modifier.size(18.dp), tint = color)
-                        Spacer(Modifier.width(7.dp))
-                        Text(mode.title, maxLines = 1, color = color, overflow = TextOverflow.Ellipsis)
-                        ShellIcon(ShellIcons.compact(ShellIcons.ExpandMore), null, Modifier.size(16.dp), tint = color)
+        BoxWithConstraints(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+            val roomy = maxWidth >= 310.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
+            Column {
+                if (attached) Row(Modifier.padding(start = 8.dp, top = 6.dp).clip(CircleShape).background(ShellColors.AccentSurface),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f, fill = false).clickable(onClick = reviewAttachment).heightIn(min = 48.dp).padding(start = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ShellIcon(ShellIcons.compact(ShellIcons.AttachFile), null, Modifier.size(16.dp), tint = ShellColors.Accent)
+                        Text("Attached output", color = ShellColors.Accent, style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    ShellyMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        for (item in AssistantMode.entries) {
+                    ShellyIconButton({ chat.attachment = "" }) { ShellIcon(ShellIcons.Close, "Remove attachment", Modifier.size(16.dp)) }
+                }
+                if (likelySecret) Text(if (agent != null) "Possible secrets will be hidden." else "Possible secrets hidden. Review before sending.",
+                    style = MaterialTheme.typography.bodySmall, color = ShellColors.Amber,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
+                ShellyField(
+                    value = chat.draft, onValueChange = { chat.touched(); chat.draft = it.bounded(16_000) },
+                    modifier = Modifier.fillMaxWidth(), maxLines = 4,
+                    placeholder = { Text(if (agent != null) "Give the agent a task…" else "Ask Shelly…", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (attach != null) ShellyIconButton(attach) { ShellIcon(ShellIcons.Add, "Attach terminal output") }
+                    if (chat.agent != null || pickHost != null) Box {
+                        ShellyTextButton({ menu = true }, enabled = !busy) {
+                            if (roomy) {
+                                ShellIcon(if (agent != null) ShellIcons.Terminal else ShellIcons.Assistant, null, Modifier.size(18.dp), tint = color)
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(if (agent != null) "Agent" else "Ask", maxLines = 1, color = color)
+                            ShellIcon(ShellIcons.compact(ShellIcons.ExpandMore), null, Modifier.size(16.dp), tint = color)
+                        }
+                        ShellyMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             ShellyMenuItem(
-                                text = { Text(item.title) },
-                                leadingIcon = { ShellIcon(item.icon, null, tint = item.tint()) },
-                                trailingIcon = { if (item == mode) ShellIcon(ShellIcons.Check, null) },
+                                text = { ModeText("Ask", "Answers questions", !chat.empty && agent != null) },
+                                leadingIcon = { ShellIcon(ShellIcons.Assistant, null, tint = ShellColors.Accent) },
+                                trailingIcon = { if (agent == null) ShellIcon(ShellIcons.Check, null) },
+                                onClick = { menu = false; switchMode(false) },
+                            )
+                            ShellyMenuItem(
+                                text = { ModeText(if (chat.agent == null) "Agent on a host…" else "Agent", "Runs commands and edits files", !chat.empty && agent == null) },
+                                leadingIcon = { ShellIcon(ShellIcons.Terminal, null, tint = ShellColors.Accent) },
+                                trailingIcon = { if (agent != null) ShellIcon(ShellIcons.Check, null) },
                                 onClick = {
                                     menu = false
-                                    chat.mode = item
-                                    // Swap in the new mode's question unless the person wrote their own.
-                                    if (chat.draft.isBlank() || chat.draft in AssistantMode.entries.map { it.starter })
-                                        chat.draft = item.starter
-                                    chat.touched()
+                                    if (chat.agent == null) pickHost?.invoke() else switchMode(true)
                                 },
                             )
                         }
                     }
-                }
-                ShellyTextButton(inspect, enabled = !chat.busy,
-                    contentPadding = PaddingValues(horizontal = 10.dp)) {
-                    ShellIcon(if (privateDraft) ShellIcons.GppGood else ShellIcons.Layers, null,
-                        Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Context",
-                        style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                }
-            }
-            if (attached) {
-                Row(Modifier.fillMaxWidth().clip(ControlShape).background(ShellColors.AccentSurface),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).clickable(onClick = reviewAttachment).padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ShellIcon(ShellIcons.compact(ShellIcons.AttachFile), null, Modifier.size(17.dp), tint = ShellColors.Accent)
-                        Text("Review attached output", color = ShellColors.Accent,
-                            style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (agent != null) com.shelly.app.ui.ai.agent.LevelPicker(agent)
+                    else if (roomy) ShellyTextButton(inspect, enabled = !busy) {
+                        ShellIcon(if (privateDraft) ShellIcons.GppGood else ShellIcons.Layers, null, Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Context", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    } else ShellyIconButton(inspect, enabled = !busy) {
+                        ShellIcon(if (privateDraft) ShellIcons.GppGood else ShellIcons.Layers, "Context", Modifier.size(18.dp))
                     }
-                    ShellyIconButton({ chat.attachment = "" }) { ShellIcon(ShellIcons.Close, "Remove attachment", Modifier.size(19.dp)) }
-                }
-            }
-            if (likelySecret) Text("Possible secrets hidden. Review before sending.",
-                style = MaterialTheme.typography.bodySmall, color = ShellColors.Amber,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
-            ShellyField(
-                value = chat.draft, onValueChange = { chat.touched(); chat.draft = it.bounded(16_000) },
-                modifier = Modifier.fillMaxWidth(), maxLines = 4,
-                placeholder = { Text(mode.placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                ),
-                leadingIcon = if (attach == null) null else ({
-                    ShellyIconButton(attach) { ShellIcon(ShellIcons.Add, "Attach terminal output") }
-                }),
-                trailingIcon = {
-                    if (chat.busy) ShellyFilledIconButton(chat::stop) {
-                        ShellIcon(ShellIcons.Stop, "Stop response")
+                    Spacer(Modifier.weight(1f))
+                    if (busy) ShellyFilledIconButton({ if (agent != null) agent.stop() else chat.stop() }) {
+                        ShellIcon(ShellIcons.Stop, if (agent != null) "Stop agent" else "Stop response")
                     } else ShellyFilledIconButton(send, enabled = chat.draft.isNotBlank()) {
-                        ShellIcon(ShellIcons.ArrowUpward, "Send question")
+                        ShellIcon(ShellIcons.ArrowUpward, if (agent != null) "Start agent" else "Send question")
                     }
-                },
-            )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun ModeText(title: String, hint: String, fresh: Boolean) {
+    Column(Modifier.padding(vertical = 6.dp)) {
+        Text(title)
+        Text(if (fresh) "$hint. Starts a new chat" else hint, color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -318,7 +283,7 @@ internal fun ContextInspector(chat: Conversation, retry: Boolean, close: () -> U
                         }
                         Text(data.endpoint, color = ShellColors.TextLo,
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
-                        Text(data.turn.mode.title + if (data.streaming) "  ·  Streaming" else "  ·  Full reply",
+                        Text(if (data.streaming) "Streaming" else "Full reply",
                             color = ShellColors.Accent, style = MaterialTheme.typography.labelLarge)
                     }
                 }
@@ -386,47 +351,33 @@ internal fun ContextInspector(chat: Conversation, retry: Boolean, close: () -> U
     }
 }
 
+/** Quiet actions under the latest reply. */
 @Composable
-internal fun ReplyHeading(turn: Exchange, notify: (String) -> Unit) {
+internal fun ReplyActions(turn: Exchange, retry: (() -> Unit)?, notify: (String) -> Unit) {
     val clipboard = LocalClipboardManager.current
-    val mode = turn.mode
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ShellIcon(mode.icon, null, Modifier.size(19.dp), tint = mode.tint())
-        Text(if (mode == AssistantMode.Ask) "Shelly" else "Shelly  ·  ${mode.title}",
-            Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = mode.tint())
+    // Line the glyphs up with the text above.
+    Row(Modifier.offset(x = (-14).dp)) {
         if (turn.complete) ShellyIconButton({
             clipboard.setText(AnnotatedString(turn.answer))
             notify("Reply copied")
         }) { ShellIcon(ShellIcons.compact(ShellIcons.ContentCopy), "Copy reply", Modifier.size(18.dp), tint = ShellColors.TextLo) }
+        if (retry != null) ShellyIconButton(retry) {
+            ShellIcon(ShellIcons.compact(ShellIcons.Refresh), if (turn.complete) "Regenerate" else "Retry", Modifier.size(18.dp), tint = ShellColors.TextLo)
+        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FollowUps(chat: Conversation, mode: AssistantMode) {
+internal fun FollowUps(chat: Conversation) {
     if (chat.historyLimit == 0 || chat.draft.isNotBlank() || chat.attachment.isNotBlank()) return
-    val suggestions = when (mode) {
-        AssistantMode.Diagnose -> listOf(
-            "Rule it out" to "What evidence would rule out the leading cause?",
-            "Next check" to "Give me a single read-only check and explain how to interpret the result.",
-        )
-        AssistantMode.Explain -> listOf(
-            "Show an example" to "Show a small example with sample input and output.",
-            "Simplify" to "Explain this again in everyday language without jargon.",
-        )
-        AssistantMode.Review -> listOf(
-            "Safer option" to "What is the least disruptive way to verify this?",
-            "Rollback" to "Which effects are reversible and what should I preserve before changing anything?",
-        )
-        AssistantMode.Ask -> listOf(
-            "Break it down" to "Walk me through your answer one step at a time.",
-            "Verify it" to "How can I check that safely without making changes?",
-        )
-    }
+    val suggestions = listOf(
+        "Break it down" to "Walk me through your answer one step at a time.",
+        "Verify it" to "How can I check that safely without making changes?",
+    )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         suggestions.forEach { (label, text) ->
-            SuggestionChip(onClick = { chat.mode = mode; chat.draft = text; chat.touched() }, label = { Text(label) })
+            ShellyFilter(false, { chat.draft = text; chat.touched() }, { Text(label) })
         }
     }
 }

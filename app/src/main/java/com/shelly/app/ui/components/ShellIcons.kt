@@ -29,6 +29,7 @@ internal object ShellIcons {
     val ArrowDropDown by lazy { vector("ArrowDropDown", "", "", "M5 9H19L12 16Z", false, false) }
     val ArrowForward by lazy { vector("ArrowForward", "", "M12 4L20 12 12 20M3 12H19", "", true, false) }
     val ArrowUpward by lazy { vector("ArrowUpward", "", "M5 11L12 4 19 11M12 5V21", "", false, false) }
+    val Assistant by lazy { vector("Assistant", "M12 4.8C12 3.2 10.7 2.2 9.1 2.2C7.2 2.2 5.7 3.5 5.6 5.4C3.6 5.6 2.6 7.2 2.8 8.8C2.9 9.8 3.2 10.3 3.6 10.8C2.3 11.6 1.9 12.8 2 14C2.2 16 3.3 17 4.8 17.2C4.8 19.8 6.3 21.8 8.6 21.8C10.6 21.8 12 20.6 12 19.2C12 20.6 13.4 21.8 15.4 21.8C17.7 21.8 19.2 19.8 19.2 17.2C20.7 17 21.8 16 22 14C22.1 12.8 21.7 11.6 20.4 10.8C20.8 10.3 21.1 9.8 21.2 8.8C21.4 7.2 20.4 5.6 18.4 5.4C18.3 3.5 16.8 2.2 14.9 2.2C13.3 2.2 12 3.2 12 4.8Z", "M12 4.8V19.2M5.6 5.4C5.6 7.6 6.6 9 8.5 9.1M18.4 5.4C18.4 7.6 17.4 9 15.5 9.1M4.8 17.2C4.7 15 6 13.8 8.4 13.8M19.2 17.2C19.3 15 18 13.8 15.6 13.8", "", false, false) }
     val AttachFile by lazy { vector("AttachFile", "", "M20 10L11 19A5.6 5.6 0 0 1 3 11L11 3A4 4 0 0 1 17 9L9 17A2 2 0 0 1 6 14L14 6", "", false, false) }
     val AudioFile by lazy { vector("AudioFile", "M3 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM14 15a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z", "M9 17V6L20 3V15M9 10L20 7", "", false, false) }
     val AutoAwesome by lazy { vector("AutoAwesome", "M10 5Q11 13 19 14Q11 15 10 23Q9 15 1 14Q9 13 10 5Z", "M19 2V8M16 5H22", "", false, false) }
@@ -100,6 +101,7 @@ internal object ShellIcons {
     val MoreHoriz by lazy { vector("MoreHoriz", "", "", "M3.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0ZM10.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0ZM17.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0Z", false, false) }
     val MoreVert by lazy { vector("MoreVert", "", "", "M10.2 5a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0ZM10.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0ZM10.2 19a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0Z", false, false) }
     val Movie by lazy { vector("Movie", "M6 4H18Q22 4 22 8V16Q22 20 18 20H6Q2 20 2 16V8Q2 4 6 4Z", "M2 10H22M6 4L9 10M13 4L16 10", "M10 12L15 15 10 18Z", false, false) }
+    val NewChat by lazy { vector("NewChat", "M6 3H18Q22 3 22 7V14Q22 18 18 18H12L7 22V18H6Q2 18 2 14V7Q2 3 6 3Z", "M12 7V14M8.5 10.5H15.5", "", false, false) }
     val Package by lazy { vector("Package", "M2 7L12 3 22 7V17L12 21 2 17Z", "M2 7L12 11 22 7M12 11V21M7 5L17 9V13", "", false, false) }
     val Palette by lazy { vector("Palette", "M12 3A9 9 0 1 0 12 21Q15 21 14 18Q12 15 17 15Q22 15 21 10Q20 3 12 3Z", "", "M5.6 13a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0ZM7.6 8a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0ZM13.6 8a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0Z", false, false) }
     val Pause by lazy { vector("Pause", "", "", "M5 4H10V20H5ZM14 4H19V20H14Z", false, false) }
@@ -150,6 +152,7 @@ internal object ShellIcons {
     val VpnKey get() = Key
     private val tinyActivity by lazy { vector("Activity", "", "M2 13H7L10 4 14 20 17 11H22", "", false, true) }
     private val tinyAdd by lazy { vector("Add", "", "M5 12H19M12 5V19", "", false, true) }
+    private val tinyAssistant by lazy { vector("Assistant", "M12 4.8C12 3.2 10.7 2.2 9.1 2.2C7.2 2.2 5.7 3.5 5.6 5.4C3.6 5.6 2.6 7.2 2.8 8.8C2.9 9.8 3.2 10.3 3.6 10.8C2.3 11.6 1.9 12.8 2 14C2.2 16 3.3 17 4.8 17.2C4.8 19.8 6.3 21.8 8.6 21.8C10.6 21.8 12 20.6 12 19.2C12 20.6 13.4 21.8 15.4 21.8C17.7 21.8 19.2 19.8 19.2 17.2C20.7 17 21.8 16 22 14C22.1 12.8 21.7 11.6 20.4 10.8C20.8 10.3 21.1 9.8 21.2 8.8C21.4 7.2 20.4 5.6 18.4 5.4C18.3 3.5 16.8 2.2 14.9 2.2C13.3 2.2 12 3.2 12 4.8Z", "M12 4.8V19.2M5.6 5.4C5.6 7.6 6.6 9 8.5 9.1M18.4 5.4C18.4 7.6 17.4 9 15.5 9.1M4.8 17.2C4.7 15 6 13.8 8.4 13.8M19.2 17.2C19.3 15 18 13.8 15.6 13.8", "", false, true) }
     private val tinyBolt by lazy { vector("Bolt", "M14 2L4 14H11L10 22 20 10H13Z", "", "", false, true) }
     private val tinyCheck by lazy { vector("Check", "", "M5 12L10 17 20 6", "", false, true) }
     private val tinyClose by lazy { vector("Close", "", "M6 6L18 18M18 6L6 18", "", false, true) }
@@ -178,6 +181,7 @@ internal object ShellIcons {
     fun compact(icon: ImageVector): ImageVector = when (icon.name) {
         "Activity" -> tinyActivity
         "Add" -> tinyAdd
+        "Assistant" -> tinyAssistant
         "Bolt" -> tinyBolt
         "Check" -> tinyCheck
         "Close" -> tinyClose

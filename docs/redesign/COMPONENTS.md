@@ -53,7 +53,7 @@ Use the tokens in `ui/theme/Theme.kt` so screens share one grid.
 
 When a 48dp icon button ends a card row, use 4dp of end padding so its glyph also sits 16dp from the edge. Text starts at 64dp in grouped rows and 68dp in cards, and dividers start with the text.
 
-`ShellyField` always fills its width. In a form, use `ShellyToggleField` for an on or off choice. Use `ShellyCheckRow` for checks with a label, so the whole row can be tapped. The terminal key bar, tray and tabs keep their own tighter spacing.
+`ShellyField` always fills its width. In a form, use `ShellyToggleField` for an on or off choice. Use `ShellyCheckRow` for checks with a label, so the whole row can be tapped. The terminal key bar, tray and tabs keep their own tighter spacing. `DockIcon` uses a 38 by 48dp slot around a 34dp shape in both terminal bars and the Files tab bar.
 
 ## Wide windows
 
@@ -66,3 +66,7 @@ Inside a card, pass `quiet = true` to `ChoiceMenu` to drop its outline and fill.
 Use `ShellyAlert` or `ShellyConfirmation` for prompts. `Action`, `Destructive` and `Disconnect` appear as a panel on the bottom edge of phones, and `Alert` and `Form` as a centered card. Put plain Shelly buttons in the button slots: `LocalAlertRole` gives them the filled style. Do not color their labels, because destructive buttons already have a red fill. Focus the first field of a form when it opens.
 
 `ShellySheet` is opaque and stops below the status bar. Give long content its own scrolling area.
+
+## Assistant and mascots
+
+ChatActions and ChatHistory are shared by Library and the terminal sheet. ShellBuddy draws the mascots in ShellyMascot.kt. They are decorative: one per screen, near a heading or in an empty state, never in a list row or beside a warning. Hide them in windows under 480 dp high and while the keyboard is open.

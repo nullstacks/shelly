@@ -105,7 +105,7 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                             key = null
                             fetched = null
                         } catch (e: AiError) { failure = e.message }
-                    }, icon = ShellIcons.AutoAwesome)
+                    }, icon = ShellIcons.Assistant)
             }
             if (!saved.enabled) {
                 Intro()
@@ -221,6 +221,14 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                 SwitchRow("Attach visible output", "Opening the assistant in a terminal attaches the current screen. You can review or remove it before sending.",
                     draft.autoAttach, { draft = draft.copy(autoAttach = it) }, enabled = !busy, icon = ShellIcons.AttachFile)
             }
+            ShellySection(title = "Agent") {
+                SwitchRow("Agent mode", "Lets the assistant run commands and edit files on a host you choose.",
+                    draft.agent, { draft = draft.copy(agent = it) }, enabled = !busy, icon = ShellIcons.Terminal)
+            }
+            Text("The agent starts by asking before each change. Shelly’s checks catch many risky commands, but they are not a sandbox. " +
+                "Command output and files it reads go to your provider, and tasks use more tokens than chat. " +
+                "Changing this setting clears open chats.",
+                Modifier.padding(horizontal = CardInset), style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
             ShellyField(
                 draft.instructions, { draft = draft.copy(instructions = it.take(4000)) },
                 Modifier.fillMaxWidth(), label = { Text("Custom instructions") }, minLines = 3,
@@ -235,12 +243,12 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                 GroupRow("Per-host access", "Provider and privacy for each host", ShellIcons.GppGood,
                     tint = ShellColors.Online) { sheet = "hosts" }
                 GroupDivider()
-                GroupRow("Memory", "History sent and idle clearing", ShellIcons.History,
+                GroupRow("Memory", "Chat history, idle clearing and context", ShellIcons.History,
                     tint = ShellColors.Lilac) { sheet = "memory" }
             }
             Row(Modifier.padding(horizontal = CardInset), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ShellIcon(ShellIcons.compact(ShellIcons.Lock), null, Modifier.size(16.dp), tint = ShellColors.TextLo)
-                Text("Chats live in memory only. Tap Context in a chat to see exactly what will be sent.",
+                Text("Saved chats are encrypted on this device. Tap Context in a chat to see exactly what will be sent.",
                     style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
             }
             ShellySecondaryButton({ clear = true }, Modifier.fillMaxWidth()) {
@@ -287,10 +295,10 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
         val dismiss = { clear = false; discard = false }
         ShellyAlert(presentation = Presentation.Destructive, onDismissRequest = dismiss,
             title = { Text(if (clear) "Clear all conversations?" else "Discard settings changes?") },
-            text = { Text(if (clear) "This stops replies and clears Library and terminal chats on this device."
+            text = { Text(if (clear) "This stops replies and agents, and deletes every open and saved chat on this device."
                 else "The enable switch takes effect immediately. Other edits will be lost.") },
             confirmButton = {
-                ShellyTextButton({ if (clear) vm.clearAll() else onBack(); dismiss() }) {
+                ShellyTextButton({ if (clear) vm.deleteHistory() else onBack(); dismiss() }) {
                     Text(if (clear) "Clear" else "Discard")
                 }
             },
@@ -316,7 +324,7 @@ private fun Intro() {
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            IconTile(ShellIcons.AutoAwesome, ShellColors.Lilac, 56.dp)
+            ShellBuddy(Modifier.size(112.dp, 104.dp), Pose.Chip)
             Spacer(Modifier.height(4.dp))
             Text("Bring your own AI", style = MaterialTheme.typography.titleLarge)
             Text("Explain errors, review commands and get help in any terminal.", color = ShellColors.TextLo,
@@ -325,9 +333,9 @@ private fun Intro() {
         ShellySection {
             IntroRow(ShellIcons.Route, "Your provider, your key", "OpenAI, Anthropic, OpenRouter, Groq, Ollama or any compatible API.")
             GroupDivider()
-            IntroRow(ShellIcons.Visibility, "You see what's sent", "Nothing leaves the device until you send it, and secrets are masked.")
+            IntroRow(ShellIcons.Visibility, "You see what's sent", "Chat sends only what you choose, and likely secrets are masked.")
             GroupDivider()
-            IntroRow(ShellIcons.Terminal, "Never runs on its own", "Commands are only inserted or run when you tap.")
+            IntroRow(ShellIcons.Terminal, "You stay in control", "Chat never runs commands by itself. Agent mode is separate, and off until you turn it on.")
         }
     }
 }

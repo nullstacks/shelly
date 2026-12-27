@@ -254,7 +254,7 @@ internal fun MonitorView(
 @Composable
 private fun ReviewButton(onClick: () -> Unit) {
     ShellyTextButton(onClick) {
-        ShellIcon(ShellIcons.compact(ShellIcons.AutoAwesome), null, Modifier.size(18.dp))
+        ShellIcon(ShellIcons.compact(ShellIcons.Assistant), null, Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text("Review with AI")
     }

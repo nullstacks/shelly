@@ -76,7 +76,7 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                         BrandIcons.alpinelinux, tint = ShellColors.Online, onClick = onLocalLinux,
                     )
                     GroupDivider()
-                    GroupRow("AI Assistant", aiStatus, ShellIcons.AutoAwesome, tint = ShellColors.Lilac,
+                    GroupRow("AI Assistant", aiStatus, ShellIcons.Assistant, tint = ShellColors.Lilac,
                         onClick = onAssistant)
                     GroupDivider()
                     GroupRow("Backup & restore", "Encrypted archives and recovery", ShellIcons.Backup,

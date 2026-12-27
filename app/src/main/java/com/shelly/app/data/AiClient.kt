@@ -32,9 +32,25 @@ internal data class AiConfig(
     val showRun: Boolean = false,
     /** Attach the visible terminal screen when the assistant opens without a selection. */
     val autoAttach: Boolean = true,
+    /** Offer Agent mode, which can run commands and edit files on a host. */
+    val agent: Boolean = false,
 )
 
-internal data class AiMessage(val role: String, val text: String)
+internal data class AiMessage(
+    val role: String, val text: String,
+    /** Tools an assistant message asked for. */
+    val calls: List<ToolCall> = emptyList(),
+    /** The call that a tool message answers. */
+    val callId: String? = null,
+)
+
+/** [arguments] is always a complete JSON object. */
+internal data class ToolCall(val id: String, val name: String, val arguments: String)
+
+internal sealed interface AgentEvent {
+    data class Text(val chunk: String) : AgentEvent
+    data class Calls(val calls: List<ToolCall>) : AgentEvent
+}
 internal class AiError(message: String) : IOException(message)
 
 internal fun aiErrorMessage(error: Throwable): String = when (error) {
@@ -125,47 +141,136 @@ internal class AiClient(
                     }
                 }
             }
-            val source = response.body!!.source()
-            if (response.header("Content-Type").orEmpty().startsWith("text/event-stream", true) ||
-                source.rangeEquals(0, "data:".encodeUtf8())) {
-                val pending = StringBuilder()
-                fun flushEvent() {
-                    if (pending.isEmpty()) return
-                    val event = try { JSONObject(pending.toString()) }
-                    catch (_: JSONException) { throw AiError("Incomplete provider event. Retry or turn off streaming.") }
-                    pending.clear()
-                    readChoice(event)
-                }
-                while (!source.exhausted()) {
-                    val line = try {
-                        source.readUtf8LineStrict(1_048_576)
-                    } catch (_: java.io.EOFException) {
-                        if (source.buffer.size > 1_048_576) throw AiError("Provider event is too large.")
-                        source.readUtf8() // Some providers omit the final newline.
-                    }
-                    if (line.isEmpty()) { flushEvent(); continue }
-                    if (!line.startsWith("data:")) continue
-                    val data = line.substring(5).trim()
-                    if (data == "[DONE]") {
-                        flushEvent()
-                        finished = true
-                        break
-                    }
-                    // Accept multi-line data fields and servers with no empty event separators.
-                    if (data.isNotEmpty()) {
-                        if (pending.isNotEmpty()) pending.append('\n')
-                        pending.append(data)
-                        if (pending.length > 1_048_576) throw AiError("Provider event is too large.")
-                        if (data.endsWith('}')) {
-                            val event = try { JSONObject(pending.toString()) } catch (_: JSONException) { null }
-                            if (event != null) { pending.clear(); readChoice(event) }
-                        }
-                    }
-                }
-                flushEvent()
-                if (!finished) throw AiError("The stream ended early. Retry or turn off streaming.")
-            } else readChoice(json(response))
+            readEvents(response, ::readChoice) { finished }
             if (length == 0) throw AiError("No text returned. Check your model or turn off streaming.")
+        }
+    }
+
+    /** Reads one JSON reply or a stream of server-sent events. */
+    private fun readEvents(response: Response, receive: (JSONObject) -> Unit, finished: () -> Boolean) {
+        val source = response.body!!.source()
+        var done = false
+        if (response.header("Content-Type").orEmpty().startsWith("text/event-stream", true) ||
+            source.rangeEquals(0, "data:".encodeUtf8())) {
+            val pending = StringBuilder()
+            fun flushEvent() {
+                if (pending.isEmpty()) return
+                val event = try { JSONObject(pending.toString()) }
+                catch (_: JSONException) { throw AiError("Incomplete provider event. Retry or turn off streaming.") }
+                pending.clear()
+                receive(event)
+            }
+            while (!source.exhausted()) {
+                val line = try {
+                    source.readUtf8LineStrict(1_048_576)
+                } catch (_: java.io.EOFException) {
+                    if (source.buffer.size > 1_048_576) throw AiError("Provider event is too large.")
+                    source.readUtf8() // Some providers omit the final newline.
+                }
+                if (line.isEmpty()) { flushEvent(); continue }
+                if (!line.startsWith("data:")) continue
+                val data = line.substring(5).trim()
+                if (data == "[DONE]") {
+                    flushEvent()
+                    done = true
+                    break
+                }
+                // Accept multi-line data fields and servers with no empty event separators.
+                if (data.isNotEmpty()) {
+                    if (pending.isNotEmpty()) pending.append('\n')
+                    pending.append(data)
+                    if (pending.length > 1_048_576) throw AiError("Provider event is too large.")
+                    if (data.endsWith('}')) {
+                        val event = try { JSONObject(pending.toString()) } catch (_: JSONException) { null }
+                        if (event != null) { pending.clear(); receive(event) }
+                    }
+                }
+            }
+            flushEvent()
+            if (!done && !finished()) throw AiError("The stream ended early. Retry or turn off streaming.")
+        } else receive(json(response))
+    }
+
+    /**
+     * One model turn with tools. Text arrives as it streams. Calls arrive once, after the reply has finished and
+     * every argument object has parsed, so a cut-off reply never runs anything.
+     */
+    fun agentStep(config: AiConfig, key: String, messages: List<AiMessage>, tools: JSONArray): Flow<AgentEvent> {
+        if (config.model.isBlank()) throw AiError("Choose a model in Settings.")
+        val payload = JSONObject().put("model", config.model).put("stream", config.stream).put("tools", tools)
+            .put("messages", JSONArray(messages.map { message ->
+                JSONObject().put("role", message.role).put("content", message.text).apply {
+                    if (message.callId != null) put("tool_call_id", message.callId)
+                    if (message.calls.isNotEmpty()) {
+                        if (message.text.isEmpty()) put("content", JSONObject.NULL)
+                        put("tool_calls", JSONArray(message.calls.map {
+                            JSONObject().put("id", it.id).put("type", "function")
+                                .put("function", JSONObject().put("name", it.name).put("arguments", it.arguments))
+                        }))
+                    }
+                }
+            }))
+        val request = request(config, key, "chat/completions")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        return exchange(request, tools = true) { response, emit ->
+            class Partial(var id: String = "", var name: String = "", val arguments: StringBuilder = StringBuilder())
+            val partial = sortedMapOf<Int, Partial>()
+            var length = 0
+            var finished = false
+            fun count(size: Int) {
+                length += size
+                if (length > 512_000) throw AiError("Response too long. Give the agent a smaller task.")
+            }
+            fun readChoice(obj: JSONObject) {
+                if (obj.has("error")) throw AiError("The provider rejected this request. Check that the model supports tools.")
+                val choice = obj.optJSONArray("choices")?.optJSONObject(0) ?: return
+                when (choice.opt("finish_reason")) {
+                    "stop", "tool_calls", "function_call" -> finished = true
+                    "length", "content_filter" -> throw AiError("The provider cut the reply short. Nothing from it was run.")
+                }
+                val part = choice.optJSONObject("delta") ?: choice.optJSONObject("message") ?: return
+                fun sendText(text: String) {
+                    count(text.length)
+                    if (text.isNotEmpty()) emit(AgentEvent.Text(text))
+                }
+                when (val content = part.opt("content")) {
+                    is String -> sendText(content)
+                    is JSONArray -> for (index in 0 until content.length()) {
+                        val block = content.optJSONObject(index) ?: continue
+                        if (block.optString("type") in setOf("text", "output_text")) (block.opt("text") as? String)?.let(::sendText)
+                    }
+                }
+                val calls = part.optJSONArray("tool_calls") ?: return
+                for (position in 0 until calls.length()) {
+                    val call = calls.optJSONObject(position) ?: continue
+                    val id = (call.opt("id") as? String).orEmpty()
+                    // Some providers omit the index. A new ID then starts a new call.
+                    val index = if (call.has("index")) call.optInt("index") else when {
+                        choice.has("message") -> position
+                        id.isNotEmpty() && partial.values.none { it.id == id } -> (partial.keys.lastOrNull() ?: -1) + 1
+                        else -> partial.keys.lastOrNull() ?: 0
+                    }
+                    val target = partial.getOrPut(index) { Partial() }
+                    if (id.isNotEmpty()) target.id = id
+                    val function = call.optJSONObject("function") ?: continue
+                    (function.opt("name") as? String)?.takeIf { it.isNotEmpty() }?.let { target.name = it }
+                    when (val arguments = function.opt("arguments")) {
+                        is String -> { count(arguments.length); target.arguments.append(arguments) }
+                        is JSONObject -> { val text = arguments.toString(); count(text.length); target.arguments.append(text) }
+                    }
+                }
+            }
+            readEvents(response, ::readChoice) { finished }
+            if (partial.isEmpty()) {
+                if (length == 0) throw AiError("No reply returned. Check that the model supports tools.")
+                return@exchange
+            }
+            emit(AgentEvent.Calls(partial.entries.map { (index, call) ->
+                val text = call.arguments.toString().ifBlank { "{}" }
+                val valid = call.name.isNotEmpty() && try { JSONObject(text); true } catch (_: JSONException) { false }
+                if (!valid) throw AiError("The model sent an incomplete tool request. Nothing from it was run.")
+                ToolCall(call.id.ifEmpty { "call_$index" }, call.name, text)
+            }))
         }
     }
 
@@ -176,13 +281,16 @@ internal class AiClient(
     }
 
     // Tie the underlying socket to the collector, even if a provider is idle between tokens.
-    private fun <T> exchange(request: Request, read: (Response, (T) -> Unit) -> Unit): Flow<T> = callbackFlow {
+    private fun <T> exchange(request: Request, tools: Boolean = false, read: (Response, (T) -> Unit) -> Unit): Flow<T> = callbackFlow {
         val call = (if (request.method == "GET") discovery else http).newCall(request)
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) { close(e) }
             override fun onResponse(call: Call, response: Response) {
                 try {
                     response.use {
+                        // Never fall back to running commands found in plain text.
+                        if (tools && it.code in setOf(400, 404, 422)) throw AiError(
+                            "The provider rejected the agent’s request. The model may not support tools. Try another model.")
                         if (!it.isSuccessful) throw AiError(when (it.code) {
                             401, 403 -> "Access denied. Check your API key and model permissions."
                             404 -> "Endpoint or model not found. Check the base URL and model ID."

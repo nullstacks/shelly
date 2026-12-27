@@ -13,14 +13,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,30 +53,6 @@ internal fun answerBlocks(answer: String): List<AnswerBlock> = buildList {
     flush(language == null)
 }
 
-private val bullet = Regex("""^[-*] """)
-private val inline = Regex("""`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*""")
-private fun prose(text: String, accent: Color) = buildAnnotatedString {
-    text.lines().forEachIndexed { index, raw ->
-        if (index > 0) append('\n')
-        val heading = raw.startsWith("#")
-        val line = if (heading) raw.trimStart('#', ' ') else raw.replaceFirst(bullet, "• ")
-        withStyle(SpanStyle(fontWeight = if (heading) FontWeight.Bold else null)) {
-            var start = 0
-            inline.findAll(line).forEach { token ->
-                append(line.substring(start, token.range.first))
-                val style = when {
-                    token.groups[1] != null -> SpanStyle(color = accent, fontFamily = Mono)
-                    token.groups[2] != null -> SpanStyle(fontWeight = FontWeight.Bold)
-                    else -> SpanStyle(fontStyle = FontStyle.Italic)
-                }
-                withStyle(style) { append(token.groupValues.drop(1).first { it.isNotEmpty() }) }
-                start = token.range.last + 1
-            }
-            append(line.substring(start))
-        }
-    }
-}
-
 private val tokens = Regex("""#[^\n]*|"[^"\n]*"|'[^'\n]*'|[$][\w{}]+|--?[\w-]+|\b(if|then|else|fi|for|in|do|done|while|function|export|return|def|import|true|false)\b|[|&;<>]+""")
 
 private fun highlight(code: String, palette: ShellPalette) = buildAnnotatedString {
@@ -104,13 +76,12 @@ internal fun Answer(
 ) {
     val clipboard = LocalClipboardManager.current
     val palette = ShellColors
-    val accent = palette.Accent
     val blocks = remember(text) { answerBlocks(text) }
     blocks.forEach { block ->
         val code = block.text
         if (block.language == null) {
             SelectionContainer {
-                Text(remember(code, accent) { prose(code, accent) }, style = MaterialTheme.typography.bodyLarge)
+                AnswerProse(code)
             }
         } else {
             Surface(shape = ControlShape, color = ShellColors.Surface, border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder)) {

@@ -82,7 +82,7 @@ internal fun ProvidersSheet(vm: AssistantViewModel, load: (AiConfig, String) -> 
                             color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
-                    ShellyTextButton({ load(p.config.copy(showRun = vm.config.showRun), token(storage, p)); close() }) {
+                    ShellyTextButton({ load(p.config.copy(showRun = vm.config.showRun, agent = vm.config.agent), token(storage, p)); close() }) {
                         Text("Use")
                     }
                     ShellyIconButton({
@@ -159,7 +159,14 @@ internal fun HostAccessSheet(vm: AssistantViewModel, close: () -> Unit) {
 internal fun MemorySheet(vm: AssistantViewModel, close: () -> Unit) {
     var n by remember { mutableStateOf(storage.note("context").toIntOrNull() ?: 6) }
     var ttl by remember { mutableStateOf(storage.note("expiry")) }
-    AiSheet("Memory", "Less history means smaller, cheaper and more private requests.", close) {
+    var dropSaved by remember { mutableStateOf(false) }
+    AiSheet("Memory", "Choose what Shelly keeps and how much goes with each request.", close) {
+        ShellySection {
+            SwitchRow("Save chat history", "Keeps your last ${com.shelly.app.data.ChatLimit} chats, encrypted on this device", vm.keepsHistory, {
+                vm.keepHistory(it)
+                if (!it) dropSaved = true
+            }, icon = ShellIcons.History)
+        }
         SurfaceCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -178,13 +185,17 @@ internal fun MemorySheet(vm: AssistantViewModel, close: () -> Unit) {
                         ttl = v
                         storage.note("expiry", v)
                         vm.clearAll()
-                    }, { Text(if (v == "") "When closed" else "After $v min") })
+                    }, { Text(if (v == "") "Never" else "After $v min") })
                 }
             }
         }
-        Text("Changing these clears current chats. Chats are never written to disk.",
+        Text("Changing the last two closes current chats. Idle chats are also deleted from history. History isn’t included in backups.",
             color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
     }
+    if (dropSaved) ShellyAlert(presentation = Presentation.Destructive, onDismissRequest = { dropSaved = false },
+        title = { Text("Delete saved chats too?") }, text = { Text("New chats won’t be saved. This also closes the chats that are open now.") },
+        confirmButton = { ShellyTextButton({ dropSaved = false; vm.deleteHistory() }) { Text("Delete") } },
+        dismissButton = { ShellyTextButton({ dropSaved = false }) { Text("Keep") } })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

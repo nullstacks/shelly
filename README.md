@@ -23,7 +23,7 @@ A native Android SSH client with a tabbed terminal, SFTP files, server monitorin
 <img src="docs/images/settings.webp" width="23%" alt="Appearance and general settings">
 
 <img src="docs/images/monitor.webp" width="23%" alt="Monitor with memory, disk and CPU history">&nbsp;
-<img src="docs/images/assistant.webp" width="23%" alt="AI Assistant answering with a shell command">&nbsp;
+<img src="docs/images/assistant.webp" width="23%" alt="AI Assistant summing up a server’s health">&nbsp;
 <img src="docs/images/automation.webp" width="23%" alt="Automation with a command library and runbook">&nbsp;
 <img src="docs/images/tunnels.webp" width="23%" alt="SSH tunnels with a saved local tunnel">
 
@@ -35,13 +35,13 @@ A native Android SSH client with a tabbed terminal, SFTP files, server monitorin
 
 | Feature | What you can do |
 | --- | --- |
-| **Terminal** | Several shells in tabs, background sessions, tmux, Mosh, a customizable shortcut bar, output search, 18 color schemes and four offline fonts. |
+| **Terminal** | Several shells in tabs, background sessions, tmux, Mosh, a customizable shortcut bar with pinned keys, output search, 18 color schemes and four offline fonts. |
 | **Files** | Browse, preview and edit over SFTP. Upload, download, copy, move or change permissions on many files at once. |
 | **Monitor** | Live CPU, memory and disk, plus processes, services, journal, Docker and Podman on Linux servers. |
 | **Automation** | Run reviewed commands and runbooks across the hosts you choose. |
 | **Access** | Passwords, SSH keys, certificates, MFA, jump hosts, proxies, and local, remote or SOCKS tunnels. |
 | **Local Linux** | An optional Alpine Linux shell on your phone. No server or root needed. |
-| **AI Assistant** | Optional, and off by default. Uses your own provider to explain output and suggest commands. |
+| **AI Assistant** | Optional, and off by default. Uses your own provider to answer questions about output. Turn on Agent mode and it can also run commands and edit files on one server, asking before it changes anything unless you choose otherwise. |
 
 It also works on tablets, with light, dim and dark themes and your choice of accent and background.
 
@@ -59,9 +59,9 @@ The [user guide](docs/GUIDE.md) covers everything else.
 ## Privacy and security
 
 - **Direct connections.** Shelly connects straight to the servers you configure.
-- **Encrypted on your device.** Passwords, private keys, API keys, snippets and command history are protected by a key in Android Keystore.
+- **Encrypted on your device.** Passwords, private keys, API keys, snippets, command history and saved AI chats are protected by a key in Android Keystore.
 - **You stay in control.** Lock the app with your fingerprint, face or screen lock, and block connections when a server's key changes.
-- **AI only when you send.** Nothing goes to an AI provider until you set one up and tap **Send**.
+- **AI only when you ask.** Nothing goes to an AI provider until you set one up and send a question or task. While an agent works, what it reads on the server goes to that provider too.
 
 Found a vulnerability? Please follow the [security policy](SECURITY.md).
 

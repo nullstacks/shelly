@@ -5,6 +5,7 @@ import org.json.JSONObject
 
 internal enum class KeyArea(val title: String) {
     Bar("Shortcut bar"),
+    Pinned("Pinned keys"),
     Menu("More keys"),
     Available("Available"),
 }
@@ -15,6 +16,25 @@ internal enum class KeyKind(val title: String) {
     Special("Special key"),
     Insert("Insert text"),
     Snippet("Snippet"),
+    Action("Action"),
+}
+
+/** Terminal actions that can sit beside ordinary keys. The first three are pinned by default. */
+internal enum class KeyAction(val title: String) {
+    Lock("Lock keyboard"),
+    Upload("Upload file"),
+    Keyboard("Keyboard"),
+    Paste("Paste"),
+    Find("Find output"),
+    Snippets("Snippets"),
+    Assistant("AI Assistant"),
+}
+
+internal const val PinnedLimit = 4
+private val defaultPins = listOf(KeyAction.Lock, KeyAction.Upload, KeyAction.Keyboard)
+private val actionKeys = KeyAction.entries.map {
+    Shortcut("action:${it.name}", it.title, KeyKind.Action, it.name,
+        if (it in defaultPins) KeyArea.Pinned else KeyArea.Available)
 }
 
 internal enum class KeySymbol {
@@ -55,16 +75,21 @@ internal data class Shortcut(
     val symbol: KeySymbol = KeySymbol.None,
     val accent: KeyAccent = KeyAccent.Default,
 ) {
+    val action get() = if (kind == KeyKind.Action) KeyAction.entries.find { it.name == value } else null
+
     fun valid(): Boolean {
         if (!label.singleLineValue() || label.length > 18 || !value.singleLineValue()) return false
         if (kind == KeyKind.BuiltIn)
             return id == "key:$label" && value == label && label in builtInKeys
+        if (kind == KeyKind.Action)
+            return action?.let { id == "action:$value" && label == it.title } == true
         if (!id.startsWith("custom:") || id.length !in 8..80) return false
         return when (kind) {
             KeyKind.Combo -> value.matches(Regex("(Ctrl|Alt)\\+[A-Z]"))
             KeyKind.Special -> value in specialKeys
             KeyKind.Insert -> value.length <= 512
             KeyKind.Snippet -> value.length <= 256
+            else -> false
         }
     }
 }
@@ -73,9 +98,14 @@ internal data class ShortcutLayout(val items: List<Shortcut>) {
     init {
         require(items.map { it.id }.distinct().size == items.size && items.all { it.valid() })
         require(items.count { it.kind == KeyKind.BuiltIn } == builtInKeys.size)
+        require(items.count { it.kind == KeyKind.Action } == KeyAction.entries.size)
+        require(items.count { it.area == KeyArea.Pinned } <= PinnedLimit)
     }
 
     fun inArea(area: KeyArea) = items.filter { it.area == area }
+
+    fun fits(item: Shortcut, area: KeyArea) =
+        area != KeyArea.Pinned || inArea(area).count { it.id != item.id } < PinnedLimit
 
     // Index refers to the destination after removing the moving key.
     fun place(item: Shortcut, area: KeyArea, index: Int = Int.MAX_VALUE): ShortcutLayout {
@@ -93,7 +123,7 @@ internal data class ShortcutLayout(val items: List<Shortcut>) {
         ShortcutLayout(
             defaults().items +
                 items
-                    .filter { it.kind != KeyKind.BuiltIn }
+                    .filter { it.id.startsWith("custom:") }
                     .map { it.copy(area = KeyArea.Available) }
         )
 
@@ -111,13 +141,13 @@ internal data class ShortcutLayout(val items: List<Shortcut>) {
                     .put("accent", k.accent.name)
             )
         }
-        return JSONObject().put("version", 1).put("items", rows).toString()
+        return JSONObject().put("version", 2).put("items", rows).toString()
     }
 
     companion object {
         fun defaults(): ShortcutLayout {
             return ShortcutLayout(
-                (defaultBar + (builtInKeys - defaultBar.toSet())).map { key ->
+                ((defaultBar + (builtInKeys - defaultBar.toSet())).map { key ->
                     Shortcut(
                         "key:$key",
                         key,
@@ -125,15 +155,16 @@ internal data class ShortcutLayout(val items: List<Shortcut>) {
                         key,
                         if (key in defaultBar) KeyArea.Bar else KeyArea.Menu,
                     )
-                }
+                } + actionKeys).sortedBy { it.area }
             )
         }
 
         fun decode(text: String): ShortcutLayout {
             val root = JSONObject(text)
-            require(root.getInt("version") == 1)
+            val version = root.getInt("version")
+            require(version in 1..2)
             val rows = root.getJSONArray("items")
-            return ShortcutLayout(
+            val saved =
                 List(rows.length()) { index ->
                     val o = rows.getJSONObject(index)
                     Shortcut(
@@ -146,7 +177,8 @@ internal data class ShortcutLayout(val items: List<Shortcut>) {
                         KeyAccent.valueOf(o.getString("accent")),
                     )
                 }
-            )
+            // Version 1 had fixed buttons at the end of the bar instead of pinned actions.
+            return ShortcutLayout(if (version == 1) (saved + actionKeys).sortedBy { it.area } else saved)
         }
     }
 }

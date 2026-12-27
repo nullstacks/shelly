@@ -38,7 +38,7 @@ for (const n of ui) {
  let a=layers(source('ui',n)),b=a.find(x=>x['fill-opacity'])?.d||'',d=a.find(x=>x.fill=='none')?.d||'',f=a.find(x=>x.stroke=='none')?.d||''
  const args = `"${n}", "${b}", "${d}", "${f}", ${['ArrowBack','ArrowForward','KeyboardArrowRight','WrapText'].includes(n)}`
  out+=`    val ${n} by lazy { vector(${args}, false) }\n`
- if(['Terminal','Keyboard','KeyboardHide','Dns','Folder','FolderOpen','Schedule','Search','Close','Check','Key','MonitorHeart','FileUpload','FileDownload','ContentCopy','Refresh','Edit','Add','Terminal','Text','PlayArrow','Activity','Sort','Lock','MoreHoriz','MoreVert','Memory','Pin','Bolt'].includes(n)){
+ if(['Terminal','Keyboard','KeyboardHide','Dns','Folder','FolderOpen','Schedule','Search','Close','Check','Key','MonitorHeart','FileUpload','FileDownload','ContentCopy','Refresh','Edit','Add','Terminal','Text','PlayArrow','Activity','Sort','Lock','MoreHoriz','MoreVert','Memory','Pin','Bolt','Assistant'].includes(n)){
    let args2=args
    if(n==='Keyboard') args2=`"Keyboard", "${b}", "M6 9H7M11 9H12M16 9H17M8 15H16", "", false`
    if(n==='Memory') args2=args.replace("M9 9H15V15H9Z","M10 12H14")

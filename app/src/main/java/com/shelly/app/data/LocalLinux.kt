@@ -367,6 +367,55 @@ internal object LocalLinux {
 
     /** Starts a login shell in the guest on a new pseudo-terminal. */
     fun launch(context: Context, folder: String? = null, released: () -> Unit): TerminalTransport {
+        val (script, native, home) = prepareLaunch(context, "start.sh", folder,
+            "'if [ -x /bin/bash ]; then exec /bin/bash -l; else exec /bin/sh -l; fi'")
+        val handle = Pty.launch(
+            arrayOf("/system/bin/sh", script.path, "shelly", "SHELLY_NATIVE=" + native.path, "SHELLY_HOME=" + home.path),
+        )
+        check(handle > 0) { "Could not start Alpine Linux." }
+        return LocalTransport(handle, released)
+    }
+
+    /** Runs one shell command in the guest without a terminal or keyboard input. */
+    suspend fun run(command: String, seconds: Int, clip: Int): ResultText = withContext(Dispatchers.IO) {
+        val (script, native, home) = prepareLaunch(checkNotNull(app), "agent.sh", null, "\"\$SHELLY_COMMAND\"")
+        val process = ProcessBuilder("/system/bin/sh", script.path).redirectErrorStream(true).apply {
+            environment()["SHELLY_NATIVE"] = native.path
+            environment()["SHELLY_HOME"] = home.path
+            environment()["SHELLY_COMMAND"] = command
+        }.start()
+        try {
+            process.outputStream.close()
+            val input = process.inputStream
+            val out = ClippedOutput(clip)
+            val buffer = ByteArray(8192)
+            val deadline = System.nanoTime() + seconds * 1_000_000_000L
+            while (true) {
+                ensureActive()
+                val done = runCatching { process.exitValue() }.isSuccess
+                while (input.available() > 0 && System.nanoTime() < deadline) {
+                    ensureActive()
+                    val count = input.read(buffer, 0, minOf(input.available(), buffer.size))
+                    if (count <= 0) break
+                    out.write(buffer, count)
+                }
+                if (done) return@withContext ResultText(out.toString().trimEnd(), process.exitValue())
+                if (System.nanoTime() >= deadline)
+                    return@withContext ResultText(out.toString().trimEnd(), -1, timedOut = true)
+                kotlinx.coroutines.delay(20)
+            }
+            @Suppress("UNREACHABLE_CODE") error("Unreachable")
+        } finally {
+            // PRoot ends its children when it exits. Ask first, then force it.
+            process.destroy()
+            withContext(kotlinx.coroutines.NonCancellable) {
+                if (!process.waitFor(1, java.util.concurrent.TimeUnit.SECONDS)) process.destroyForcibly()
+            }
+        }
+    }
+
+    /** Writes the PRoot start script. [guest] is the quoted argument for the guest's `sh -c`. */
+    private fun prepareLaunch(context: Context, name: String, folder: String?, guest: String): Triple<File, File, File> {
         check(ready) { "Install Alpine Linux in Settings first." }
         val native = File(context.applicationInfo.nativeLibraryDir)
         val proot = File(native, "libproot.so")
@@ -377,7 +426,7 @@ internal object LocalLinux {
         File(home, "tmp").mkdirs()
         val loader32 = File(native, "libproot_loader32.so")
         val binds = procBinds(home).joinToString("") { (fake, real) -> " -b \"$fake:$real\"" }
-        val script = File(home, "start.sh")
+        val script = File(home, name)
         script.writeText(
             """
             |N="${'$'}SHELLY_NATIVE"; H="${'$'}SHELLY_HOME"
@@ -388,14 +437,10 @@ internal object LocalLinux {
             |  -r "${'$'}H/rootfs" -b /dev -b /proc -b /sys -b /proc/self/fd:/dev/fd$binds -w ${quote(folder?.takeIf { it.startsWith('/') && it.none(Char::isISOControl) } ?: "/root")} \
             |  /usr/bin/env -i HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=xterm-256color \
             |  LANG=C.UTF-8 TMPDIR=/tmp PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
-            |  /bin/sh -c 'if [ -x /bin/bash ]; then exec /bin/bash -l; else exec /bin/sh -l; fi'
+            |  /bin/sh -c $guest
             |""".trimMargin(),
         )
-        val handle = Pty.launch(
-            arrayOf("/system/bin/sh", script.path, "shelly", "SHELLY_NATIVE=" + native.path, "SHELLY_HOME=" + home.path),
-        )
-        check(handle > 0) { "Could not start Alpine Linux." }
-        return LocalTransport(handle, released)
+        return Triple(script, native, home)
     }
 
     /**

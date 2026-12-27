@@ -26,6 +26,7 @@ internal class LocalShellStore(
     context: Context,
     private val encryptionKey: () -> SecretKey = ::androidKey,
 ) : AiStore {
+    internal val chats = ChatStore({ java.io.File(context.noBackupFilesDir, "chats") }, ::seal, ::unseal)
     internal val prefs = context.getSharedPreferences("shelly", Context.MODE_PRIVATE)
 
     /**
@@ -78,6 +79,7 @@ internal class LocalShellStore(
         stream = prefs.getBoolean("ai.stream", true),
         showRun = prefs.getBoolean("ai.showRun", false),
         autoAttach = prefs.getBoolean("ai.autoAttach", true),
+        agent = prefs.getBoolean("ai.agent", false),
     )
 
     override fun hasAiKey() = prefs.contains("ai.key")
@@ -97,6 +99,7 @@ internal class LocalShellStore(
             .putString("ai.instructions", config.instructions).putBoolean("ai.stream", config.stream)
             .putBoolean("ai.showRun", config.showRun)
             .putBoolean("ai.autoAttach", config.autoAttach)
+            .putBoolean("ai.agent", config.agent)
         if (!replacement.isNullOrBlank()) {
             val bytes = replacement.encodeToByteArray()
             try { edit.putString("ai.key", encrypt("ai.key", bytes)) } finally { bytes.fill(0) }
@@ -322,16 +325,21 @@ internal class LocalShellStore(
         check(editor.commit()) { "Could not save Shelly data on this device." }
     }
 
-    internal fun encrypt(entry: String, plaintext: ByteArray): String {
+    internal fun encrypt(entry: String, plaintext: ByteArray): String = Base64.encodeToString(seal(entry, plaintext), Base64.NO_WRAP)
+
+    private fun seal(entry: String, plaintext: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, encryptionKey())
         cipher.updateAAD(entry.toByteArray())
-        return Base64.encodeToString(cipher.iv + cipher.doFinal(plaintext), Base64.NO_WRAP)
+        return cipher.iv + cipher.doFinal(plaintext)
     }
 
     internal fun decrypt(entry: String): ByteArray? {
         val value = prefs.getString(entry, null) ?: return null
-        val bytes = Base64.decode(value, Base64.NO_WRAP)
+        return unseal(entry, Base64.decode(value, Base64.NO_WRAP))
+    }
+
+    private fun unseal(entry: String, bytes: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, encryptionKey(), GCMParameterSpec(128, bytes, 0, 12))
         cipher.updateAAD(entry.toByteArray())

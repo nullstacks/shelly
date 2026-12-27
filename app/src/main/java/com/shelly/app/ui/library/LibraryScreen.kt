@@ -70,7 +70,7 @@ fun LibraryScreen(
                     )
                     if (onAssistant != null) {
                         GroupDivider()
-                        GroupRow("AI Assistant", "Ask a question or draft a command", ShellIcons.AutoAwesome,
+                        GroupRow("AI Assistant", "Ask a question or open a past chat", ShellIcons.Assistant,
                             tint = ShellColors.Lilac, onClick = onAssistant)
                     }
                 }

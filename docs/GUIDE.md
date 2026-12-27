@@ -26,7 +26,7 @@ How to use each part of Shelly. New here? Start with [Get started](../README.md#
 - **Connect over SSH** with passwords or keys. Set up a jump host, keepalives, a startup command, or agent forwarding per host.
 - **Switch between live shells** with terminal tabs. Use **Terminal actions → Close session** to disconnect a shell.
 - **Keep sessions running in the background.** Shelly shows a notification while shells stay connected after you leave the app. Tap **Disconnect all** there to end them, or turn this off in **Settings → Background sessions**. Fully stopping Shelly closes all sessions.
-- **Lock the keyboard** with the padlock in the shortcut bar. Tapping the terminal then scrolls and selects without opening the on-screen keyboard.
+- **Lock the keyboard** with the padlock at the end of the shortcut bar. Tapping the terminal then scrolls and selects without opening the on-screen keyboard.
 - **Use terminal shortcuts** for Tab, Ctrl, and the arrow keys. Open **More keys** for Esc, Alt, Home, End, Page Up, and Page Down. **Terminal actions** lets you change the text size, hide the shortcut row, and review multiline clipboard text before pasting.
 - **Browse and transfer files** over SSH File Transfer Protocol (SFTP). Search the current folder, sort by name or size, hide dotfiles, and pull down to refresh. Tap a file to preview text, code, logs, or images without downloading it, and tap **Edit** to change a text file and save it straight back to the server. Open a file's menu to download, rename, copy its path, or delete it. Transfers show their progress and can be canceled.
 - **Review your command history** in **Library → Command history**. Search by command or host and filter by host or source. Clearing history removes only matching entries after confirmation. Tap the copy icon to copy a command, save it as a snippet, or run it again from **Terminal actions → Run from history**. Shelly reads each command from the terminal screen when you press Enter, so completions and recalled commands are recorded as the shell ran them, and input the shell hides, such as passwords, is never saved. Start a command with a space to keep it out of history, or turn recording off in **Settings → Command history**.
@@ -59,7 +59,7 @@ How to use each part of Shelly. New here? Start with [Get started](../README.md#
 - **Settings → Terminal appearance → Connection bar position** is where you choose **Top** or **Bottom**. The connection strip and collapsed key rail have matching heights.
 - **…** opens a compact four-column tray. Scroll vertically to reach the other keys. Very short layouts use a scrollable menu to keep output visible.
 - Pinch in or out to resize terminal text. Once you lift your fingers, the current size is saved and reflected in **⋮ → Text size** and **Settings → Terminal appearance**. The +/− text controls start at that size, and opening another terminal keeps it.
-- The upload icon beside the keyboard button opens Android’s document picker. Review the host and destination before approving. Shelly uses SFTP and stores the selected file in a new private `/tmp/shelly-…/` folder rather than replacing a remote file. The progress strip has a cancel button. When it finishes, **Copy remote path** gives you the path without typing into the terminal. Normal SSH uploads reuse the open authenticated session; a transport without an SFTP channel uses the saved host’s authenticated SSH connection.
+- The upload icon, pinned beside the keyboard button by default, opens Android’s document picker. Review the host and destination before approving. Shelly uses SFTP and stores the selected file in a new private `/tmp/shelly-…/` folder rather than replacing a remote file. The progress strip has a cancel button. When it finishes, **Copy remote path** gives you the path without typing into the terminal. Normal SSH uploads reuse the open authenticated session; a transport without an SFTP channel uses the saved host’s authenticated SSH connection.
 - Temporary files are subject to the server’s own cleanup rules. A dropped connection can leave an incomplete temporary file. Shelly does not execute the uploaded file.
 
 | 4 × 4 shortcut tray | Independent files tabs | Upload progress |
@@ -100,11 +100,13 @@ In **Sessions**, expand **tmux** on a remote host. Each row shows the window cou
 
 Open **More keys (•••) → Customize shortcut keys** in the terminal. You can also open the editor in **Sessions** or **Settings → Features & navigation → Shortcuts**. Hold a key and drag it to its new position, or use its menu to move it. The first keys appear first on narrow screens. Drop a key in **Available** to hide it.
 
-**New shortcut** lets you add a Ctrl or Alt combination, a special key, single-line text or a saved snippet. Text inserts without Enter. Snippets open for review, including any variables. Key combinations take effect immediately. Tap **Save** to apply the layout to all hosts. Reset keeps custom shortcuts in Available.
+**Pinned keys** stay visible at the end of the bar while the other keys scroll. Lock keyboard, Upload file and Keyboard are pinned at first. You can pin up to four: any key, your own shortcuts, or **Paste**, **Find output**, **Snippets** and **AI Assistant**. If you unpin Lock keyboard, Upload file or Keyboard, it moves to the terminal’s **⋮** menu so you can still reach it.
+
+**New shortcut** lets you add a Ctrl or Alt combination, a special key, single-line text or a saved snippet. Text inserts without Enter. Snippets open for review, including any variables. Key combinations take effect immediately. Tap **Save** to apply the layout to all hosts. Reset restores the original pinned keys and keeps custom shortcuts in Available.
 
 | Shortcut order | Create a shortcut | Tunnel profiles |
 | --- | --- | --- |
-| <img src="workspace/shortcut-editor.png" width="240" alt="Drag handles and terminal bar preview"> | <img src="workspace/new-shortcut.png" width="240" alt="An Interrupt key for Ctrl+C"> | <img src="workspace/tunnels.png" width="240" alt="Saved tunnel with port direction, state and Start button"> |
+| <img src="workspace/shortcut-editor.png" width="240" alt="Drag handles, pinned keys and a preview of the bar"> | <img src="workspace/new-shortcut.png" width="240" alt="An Interrupt key for Ctrl+C"> | <img src="workspace/tunnels.png" width="240" alt="Saved tunnel with port direction, state and Start button"> |
 
 ## Monitor and terminal search
 
@@ -135,30 +137,62 @@ Turn on **Settings → Local Linux** to run a real Alpine Linux shell on the dev
 
 | Provider settings | Library chat | Example reply |
 | --- | --- | --- |
-| <img src="workspace/provider.png" width="240" alt="Base URL, API key, model ID and connection controls"> | <img src="workspace/assistant.png" width="240" alt="Choose a response mode or open a sample log"> | <img src="workspace/answer.png" width="240" alt="Example reply with a shell command, copy and bookmark buttons"> |
+| <img src="workspace/provider.png" width="240" alt="Base URL, API key, model ID and connection controls"> | <img src="workspace/assistant.png" width="240" alt="Starter questions and a sample log"> | <img src="workspace/answer.png" width="240" alt="Example reply with a shell command, copy and bookmark buttons"> |
 
 AI is off by default and uses your own provider account. To set it up, open **Settings → AI Assistant**.
 
 1. Enable the assistant and pick a provider: **OpenAI**, **Anthropic**, **OpenRouter**, **Groq**, **Ollama** or **Custom**. A preset fills in the base URL. Custom accepts any endpoint that supports OpenAI Chat Completions; Shelly preserves the path prefix and adds `/v1` if omitted. HTTP works only on the Android device’s own loopback address. Saved providers, per-host access and memory are under **Advanced**.
 2. Enter a bearer API key if your provider requires one. Tap **Fetch models** to search the result of `GET /v1/models`, or enter a chat model ID directly.
 3. Tap **Test connection** to send a short request to `POST /v1/chat/completions`. Provider charges may apply. If the server does not support streaming, turn off **Stream responses**. Add any custom instructions, then tap **Save**.
-4. Ask a question in **Library → AI Assistant**, or tap the sparkle icon in a terminal. In a terminal, the visible output is attached automatically; tap **Review attached output** to check it or ✕ to remove it, or turn off **Attach visible output** in settings. Tapping **Diagnose**, **Explain** or **Review** writes a starter question into the composer. If you select terminal text first, the assistant opens **Review output** with that selection, even when the keyboard closes. Review up to 12,000 characters, remove secrets and tap **Attach**. You can also use **+** to choose selected text or visible output. Only **Send** shares the reviewed text with the provider.
+4. Ask a question in **Library → AI Assistant**, or tap the brain icon in a terminal. In a terminal, the visible output is attached automatically; tap **Attached output** to check it or ✕ to remove it, or turn off **Attach visible output** in settings. Starters such as **Why did this fail?** and **Is this safe to run?** write a question into the composer. If you select terminal text first, the assistant opens **Review output** with that selection, even when the keyboard closes. Review up to 12,000 characters, remove secrets and tap **Attach**. You can also use **+** to choose selected text or visible output. Only **Send** shares the reviewed text with the provider.
 5. Copy a code block or bookmark it as an encrypted snippet. In a connected terminal, **Insert** shows a confirmation for a single line. Check the active prompt first. Shelly pastes the text without pressing Enter. Multiline scripts are available to copy or save.
 6. To run a single line in one tap, enable **Settings → AI Assistant → Show Run button** and tap **Save**. This is off by default. **Run** sends the command and Enter immediately to the connected terminal, without confirmation. Check the full command, active host and prompt first. Any input already at the prompt may be submitted along with the command. If command history is enabled, these entries are labeled **AI**.
 
-**Ask** is for general questions. **Diagnose** requests evidence, likely cause and a non-destructive next check. **Explain** asks for a plain-language breakdown. **Review** asks about risks and safer alternatives. Follow-up chips only fill the input. Edit or discard them freely.
+**Ask** answers questions about errors, commands and logs. It never reads or runs anything on a host. **Agent** can, and is described below. Switching between them in a chat that has messages starts a new one, and the old chat stays in history. Replies are kept short and can include status rows, tables, callouts and code blocks. Links show their address but can’t be tapped. Follow-up chips only fill the input. Edit or discard them freely.
 
-**Context** shows the outgoing text, model and endpoint. Expand **System instructions** to inspect the prompt, including the selected mode. Choose **None**, **Last only**, or the configured number of recent exchanges. Only completed exchanges are used; older messages are bounded to 8,000 characters each and 24,000 in total. Shortening triggers review. Retrying uses the original mode and a new confirmation, with no more history than before. The prior attachments themselves are excluded from follow-ups; earlier answers can still quote them.
+**Context** shows the outgoing text, model and endpoint. Expand **System instructions** to inspect the prompt. Choose **None**, **Last only**, or the configured number of recent exchanges. Only completed exchanges are used; older messages are bounded to 8,000 characters each and 24,000 in total. Shortening triggers review. Retrying asks for a new confirmation, with no more history than before. The prior attachments themselves are excluded from follow-ups; earlier answers can still quote them.
 
 Sensitive patterns such as common tokens, authorization headers and private key blocks are masked locally. This is a best-effort filter: inspect your text manually, including filenames and private addresses. Shelly does not add the on-device clue to the request. The API credential is sent separately to authenticate to the selected endpoint and is never shown in the request preview.
 
-Each terminal session has a separate in-memory conversation. The provider receives your instructions, question, up to six earlier exchanges from that chat, and any output you explicitly attach. Retrying resends that attachment. Follow-ups can include details quoted in prior replies. Shelly never automatically attaches terminal output, SSH credentials or command history. Closing a session clears that chat. **Clear conversations** and disabling AI stop replies and clear all local chats. The provider may retain its own records.
+Each terminal session has its own conversation. The provider receives your instructions, question, up to six earlier exchanges from that chat, and the attached output. In a terminal the visible output is attached for you unless you remove it or turn that off. Retrying resends that attachment. Follow-ups can include details quoted in prior replies. Shelly never attaches SSH credentials or command history. In **Ask**, nothing is read or run on a host. Closing a session, changing the provider or turning off AI stops replies and closes the chat, but keeps it in history. **Clear conversations** also deletes the history. The provider may retain its own records.
+
+| Formatted reply | Chat history | Agent approval |
+| --- | --- | --- |
+| <img src="workspace/reply.png" width="240" alt="Status rows, a usage table with bars and a list of programs"> | <img src="workspace/chat-history.png" width="240" alt="Saved chats with their host, mode and time"> | <img src="workspace/agent-approval.png" width="240" alt="The agent asking before it runs a command that deletes files"> |
+
+### Chat history
+
+Tap **New chat** to start again. The old chat stays in **Chat history**. In **Library → AI Assistant** the list has every saved chat, including those from terminals and Monitor. In a terminal, open the chat’s menu to see that host’s chats. Tap one to continue it. If it’s still open in a terminal, you see the same live chat.
+
+- Shelly keeps the last 20 chats, encrypted on this device with likely secrets masked. They aren’t included in backups.
+- Attached output and the file contents behind **Revert this edit** aren’t saved. A question that had an attachment can’t be regenerated later, and older edits can’t be reverted from a reopened chat.
+- A reopened agent chat starts at **Ask** and waits for you.
+- Continuing a chat sends its earlier messages to your current provider. Shelly tells you if that has changed.
+- Delete one chat or all of them from the list. Deleting a host deletes its chats. To stop saving, turn off **AI settings → Memory → Save chat history**. **Clear idle chats** also deletes them from history.
+
+### Agent mode
+
+The agent works on one host at a time. It looks around, decides the next step, runs commands, edits files and checks the result. It’s off by default. Turn on **Settings → AI Assistant → Agent mode** and tap **Save**, then choose **Agent** in the mode menu. In a terminal or Monitor it uses the current host. In Library, choose a host first. Your model must support tool calls.
+
+| Level | Known read-only commands | Changes and edits | Destructive or unclear scripts |
+| --- | --- | --- | --- |
+| **Read only** | Run | Blocked | Blocked |
+| **Ask** (default) | Run | Ask first | Ask first, with a warning |
+| **Auto** | Run | Run | Ask first, with a warning |
+
+- Files that are likely to hold passwords or keys, such as `.env` and private keys, always ask first. Production hosts can’t use **Auto**. Hosts set to **Review only** are limited to **Read only**, and hosts set to **Off** have no agent. Each new chat starts at **Ask**.
+- An approval shows the host, folder and full command, or the changed lines of a file. Choose **Allow once**, **Edit** or **Decline**, with an optional note. **Revert this edit** undoes an edit until you clear the chat, if the file hasn’t changed since.
+- Commands run on a separate background connection. The agent can read the open terminal but never types in it. It can’t answer prompts or enter passwords, so `sudo` works only where no password is needed.
+- **Stop** closes the connection, but a command that has already started may keep running on the host. The agent pauses after 30 steps, or when the same step fails three times. Tap **Continue** to go on.
+- Closing the sheet doesn’t stop a run. Closing the terminal tab does. Without an open terminal, Android may stop a run while Shelly is in the background. A run never resumes on its own.
+
+Everything the agent reads goes to your provider, with likely secrets masked as described above. It sends several requests per task, so it uses more tokens than chat. The approval rules are a guardrail, not a sandbox: a command that looks harmless can still have side effects. Use **Read only** on hosts that matter. If command history is on, its commands are labeled **AI**.
 
 ### Try a sample log
 
-| Choose a mode | Inspect the request | Read a diagnosis |
+| Pick a starter | Inspect the request | Read a diagnosis |
 | --- | --- | --- |
-| <img src="workspace/assistant-dark.png" width="240" alt="Shelly assistant modes in dark theme"> | <img src="workspace/context-dark.png" width="240" alt="Request preview with history options and a masked test token"> | <img src="workspace/diagnosis-dark.png" width="240" alt="Example diagnostic reply from a test provider"> |
+| <img src="workspace/assistant-dark.png" width="240" alt="Assistant starters in the dim theme"> | <img src="workspace/context-dark.png" width="240" alt="Request preview with history options and a masked test token"> | <img src="workspace/diagnosis-dark.png" width="240" alt="Example diagnostic reply from a test provider"> |
 
 Open **Library → AI Assistant → Try a sample log**. Shelly highlights a possible cause locally. **Focus errors** keeps the relevant lines with their neighbors. **Restore lines** undoes the selection. **Attach** prepares a draft, not a request. Open **Context** to check the destination, instructions and included messages. **Send** contacts the selected model; only that provider determines the actual response. The screenshots use sample data and a mock provider.
 
@@ -190,7 +224,7 @@ Drag the scrollbar at the right edge of a text preview to move through long file
 
 ## Tabs, tools and defaults
 
-Open **Settings → Features & navigation** to choose the tabs, tools and shortcuts you use. You can hide Monitor, Sessions and Library individually. The bar and tablet rail update immediately. Home and Settings always stay available. Hiding a feature preserves its data.
+Open **Settings → Features & navigation** to choose the tabs, tools and shortcuts you use. You can hide Monitor, Sessions and Library individually. The bar and tablet sidebar update immediately. Home and Settings always stay available. Hiding a feature preserves its data.
 
 | Features | Shortcuts | Tool defaults |
 | --- | --- | --- |
@@ -200,4 +234,4 @@ Use **Defaults** to configure Monitor, Automation and SSH tunnels. Turn a tool o
 
 ## Data and security
 
-Shelly connects directly to the servers you configure and stores host profiles, fingerprints, and preferences on your device. It encrypts passwords, private keys, passphrases, AI API keys, snippets, and command history with a key backed by Android Keystore. Changing providers removes the old API key when you save. Disabling AI keeps the key available for later use unless you choose **Remove saved key**. You can require device authentication to unlock the app and enable strict host key checking to reject changed fingerprints.
+Shelly connects directly to the servers you configure and stores host profiles, fingerprints, and preferences on your device. It encrypts passwords, private keys, passphrases, AI API keys, snippets, command history, and saved AI chats with a key backed by Android Keystore. Changing providers removes the old API key when you save. Disabling AI keeps the key available for later use unless you choose **Remove saved key**. You can require device authentication to unlock the app and enable strict host key checking to reject changed fingerprints.
