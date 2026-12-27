@@ -5,11 +5,19 @@ import com.shelly.app.ui.design.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shelly.app.data.quote
@@ -94,167 +102,166 @@ internal fun parseMonitorRow(mode: String, line: String): MonitorRow? {
     }
 }
 
+/** One row of the grouped list. [first] and [last] round the outer corners of the shared card. */
 @Composable
 internal fun MonitorCard(
     row: MonitorRow,
     waiting: Boolean,
     request: (String) -> Unit,
     stack: Boolean = false,
+    first: Boolean = true,
+    last: Boolean = true,
+    order: String = "CPU",
     logs: () -> Unit,
 ) {
     val process = row.mode == "Processes"
-    val (icon, color) =
-        when (row.mode) {
-            "Processes" -> ShellIcons.Terminal to ShellColors.Sky
-            "Services" -> ShellIcons.Layers to ShellColors.Lilac
-            "Docker" -> com.shelly.app.ui.components.BrandIcons.docker to ShellColors.Sky
-            else -> com.shelly.app.ui.components.BrandIcons.podman to ShellColors.Amber
-        }
-    SurfaceCard {
-        Column(
-            Modifier.fillMaxWidth().padding(start = CardInset, top = 12.dp, end = 4.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+    val readOnly = LocalWorkspace.current.readOnlyMonitor
+    Column(Modifier.fillMaxWidth().groupedCard(first, last)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .padding(start = CardInset, top = 8.dp, end = if (process && readOnly) CardInset else 4.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(ItemGap),
-            ) {
-                IconTile(icon, color, CardIcon)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val tint = stateTint(row.state)
+            if (!process) {
+                Box(Modifier.size(8.dp).background(tint, CircleShape))
+                Spacer(Modifier.width(ItemGap))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    row.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val detail = if (process) "${row.description} · ${row.state}" else row.description
+                if (detail.isNotBlank())
                     Text(
-                        row.name,
-                        style = MaterialTheme.typography.titleMedium,
+                        detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ShellColors.TextLo,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (row.description.isNotBlank())
-                        Text(
-                            row.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ShellColors.TextLo,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                }
-                if (!LocalWorkspace.current.readOnlyMonitor) Box {
-                    var open by remember(row.id, row.name) { mutableStateOf(false) }
-                    ShellyIconButton({ open = true }, enabled = !waiting) {
-                        ShellIcon(
-                            ShellIcons.MoreVert,
-                            "Actions for ${row.name}",
-                            tint = ShellColors.TextLo,
-                        )
+                if (!process)
+                    Text(
+                        row.state.replaceFirstChar { it.uppercaseChar() },
+                        color = tint,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                if (process && stack)
+                    Row(horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
+                        Metric("CPU", row.cpu, order == "CPU", true)
+                        Metric("RAM", row.memory, order == "Memory", true)
                     }
-                    ShellyMenu(open, { open = false }) {
-                        for (verb in row.verbs) {
-                            val symbol =
-                                when (verb) {
-                                    "restart" -> ShellIcons.Restart
-                                    "pause" -> ShellIcons.Pause
-                                    "Terminate",
-                                    "stop" -> ShellIcons.Stop
-                                    "start" -> ShellIcons.Power
-                                    else -> ShellIcons.PlayArrow
-                                }
-                            val tint =
-                                if (verb == "Terminate" || verb == "stop") ShellColors.Danger
-                                else ShellColors.TextHi
-                            ShellyMenuItem(
-                                {
-                                    Text(verb.replaceFirstChar { it.uppercaseChar() }, color = tint)
-                                },
-                                {
-                                    open = false
-                                    request(row.command(verb))
-                                },
-                                leadingIcon = { ShellIcon(symbol, null, tint = tint) },
-                                enabled = !waiting,
-                            )
-                        }
+            }
+            if (process && !stack) {
+                Spacer(Modifier.width(8.dp))
+                Metric("CPU", row.cpu, order == "CPU", false)
+                Metric("RAM", row.memory, order == "Memory", false)
+            }
+            if (!process) ShellyTextButton(logs) { Text("Logs") }
+            if (!readOnly) Box {
+                var open by remember(row.id, row.name) { mutableStateOf(false) }
+                ShellyIconButton({ open = true }, enabled = !waiting) {
+                    ShellIcon(
+                        ShellIcons.MoreVert,
+                        "Actions for ${row.name}",
+                        tint = ShellColors.TextLo,
+                    )
+                }
+                ShellyMenu(open, { open = false }) {
+                    for (verb in row.verbs) {
+                        val symbol =
+                            when (verb) {
+                                "restart" -> ShellIcons.Restart
+                                "pause" -> ShellIcons.Pause
+                                "Terminate",
+                                "stop" -> ShellIcons.Stop
+                                "start" -> ShellIcons.Power
+                                else -> ShellIcons.PlayArrow
+                            }
+                        val tint =
+                            if (verb == "Terminate" || verb == "stop") ShellColors.Danger
+                            else ShellColors.TextHi
+                        ShellyMenuItem(
+                            {
+                                Text(verb.replaceFirstChar { it.uppercaseChar() }, color = tint)
+                            },
+                            {
+                                open = false
+                                request(row.command(verb))
+                            },
+                            leadingIcon = { ShellIcon(symbol, null, tint = tint) },
+                            enabled = !waiting,
+                        )
                     }
                 }
             }
-            if (process) {
-                Column(Modifier.fillMaxWidth().padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Meter("CPU", row.cpu, ShellColors.Sky)
-                        Meter("RAM", row.memory, ShellColors.Online)
-                        if (!stack) Elapsed(row.state, false)
-                    }
-                    if (stack) Elapsed(row.state, true)
-                }
-            } else
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val tint =
-                        when (row.state.substringBefore(" ").lowercase()) {
-                            "up",
-                            "running",
-                            "listening" -> ShellColors.Online
-                            "failed",
-                            "dead",
-                            "exited" -> ShellColors.Danger
-                            else -> ShellColors.Amber
-                        }
-                    Box(Modifier.weight(1f)) {
-                        Text(
-                            row.state.replaceFirstChar { it.uppercaseChar() },
-                            Modifier.background(tint.copy(alpha = .10f), ControlShape)
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            color = tint,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                    ShellyTextButton(logs) {
-                        ShellIcon(ShellIcons.compact(ShellIcons.Logs), null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Logs")
-                    }
-                }
         }
+        if (!last) GroupDivider(if (process) CardInset else CardInset + 8.dp + ItemGap)
     }
 }
 
 @Composable
-private fun RowScope.Meter(label: String, value: String, tint: Color) {
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text("$label $value%", color = tint, style = MaterialTheme.typography.labelMedium)
-        Box(Modifier.fillMaxWidth().height(4.dp).background(ShellColors.Raised, CircleShape)) {
-            val percent = value.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() } ?: 0f
-            Box(
-                Modifier.fillMaxHeight()
-                    .fillMaxWidth((percent / 100).coerceIn(0f, 1f))
-                    .background(tint, CircleShape)
+private fun stateTint(state: String): Color =
+    when (state.substringBefore(" ").lowercase()) {
+        "up",
+        "running",
+        "listening" -> ShellColors.Online
+        "failed",
+        "dead",
+        "exited" -> ShellColors.Danger
+        else -> ShellColors.Amber
+    }
+
+/** Matches [SurfaceCard], with the outline left open where the next row continues. */
+@Composable
+private fun Modifier.groupedCard(first: Boolean, last: Boolean): Modifier {
+    val radius = 18.dp
+    val top = if (first) radius else 0.dp
+    val bottom = if (last) radius else 0.dp
+    val outline = CardBorder
+    return clip(RoundedCornerShape(top, top, bottom, bottom))
+        .background(ShellColors.Surface)
+        .drawWithContent {
+            drawContent()
+            val r = radius.toPx()
+            val above = if (first) 0f else r * 2
+            val below = if (last) 0f else r * 2
+            // Half of the stroke falls outside the clip, which leaves a one pixel hairline.
+            drawRoundRect(
+                outline,
+                Offset(0f, -above),
+                Size(size.width, size.height + above + below),
+                CornerRadius(r),
+                Stroke(2f),
             )
         }
-    }
 }
 
 @Composable
-private fun Elapsed(time: String, label: Boolean) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        ShellIcon(
-            ShellIcons.Schedule,
-            if (label) null else "Elapsed time",
-            Modifier.size(14.dp),
-            ShellColors.TextLo,
-        )
-        if (label)
-            Text("Elapsed", style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+private fun Metric(label: String, value: String, strong: Boolean, inline: Boolean) {
+    val amount: @Composable () -> Unit = {
         Text(
-            time,
-            color = ShellColors.TextLo,
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = Mono,
+            "$value%",
+            color = if (strong) ShellColors.TextHi else ShellColors.TextLo,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Normal,
         )
     }
+    val name: @Composable () -> Unit = {
+        Text(label, color = ShellColors.TextLo, style = MaterialTheme.typography.labelSmall)
+    }
+    if (inline)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            name()
+            amount()
+        }
+    else
+        Column(Modifier.widthIn(min = 52.dp), horizontalAlignment = Alignment.End) {
+            amount()
+            name()
+        }
 }

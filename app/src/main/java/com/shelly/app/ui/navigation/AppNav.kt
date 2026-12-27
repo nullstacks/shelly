@@ -1,5 +1,7 @@
 package com.shelly.app.ui.navigation
 
+import com.shelly.app.ui.theme.ControlShape
+import com.shelly.app.ui.theme.ItemGap
 import com.shelly.app.ui.theme.PageGutter
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -82,7 +84,7 @@ import com.shelly.app.data.SshTarget
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.di.vmFactory
 import com.shelly.app.session.SessionKeeper
-import com.shelly.app.ui.components.BrandMark
+import com.shelly.app.ui.components.CardBorder
 import com.shelly.app.ui.connections.ConnectionsScreen
 import com.shelly.app.ui.hosts.HostEditScreen
 import com.shelly.app.ui.hosts.HostsScreen
@@ -107,6 +109,8 @@ import com.shelly.app.ui.theme.ShellColors
 private const val TerminalRoute = "terminal"
 private const val HostEditRoute = "host_edit?id={id}&address={address}&username={username}&port={port}"
 private const val WideBreakpointDp = 600
+private const val SidebarWidthDp = 840
+private const val SidebarHeightDp = 480
 private const val FilesRoute = "sftp"
 private const val HistoryRoute = "history?host={host}"
 
@@ -528,7 +532,7 @@ internal fun DockScaffold(
         Scaffold(
             modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent,
             contentColor = ShellColors.TextHi, contentWindowInsets = WindowInsets(0),
-            bottomBar = { if (tab != null && showDock) ShellDock(tab, badge, false, destinations, select) },
+            bottomBar = { if (tab != null && showDock) ShellDock(tab, badge, destinations, select) },
         ) { padding ->
             // Scaffold draws its bottom slot last. Keep the entire page underneath the rounded surface.
             val bottom = when {
@@ -537,13 +541,17 @@ internal fun DockScaffold(
                 else -> 0.dp
             }
             CompositionLocalProvider(LocalDockInset provides bottom, LocalWorkspace provides workspace) {
-                Row(
-                    Modifier.fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                        .then(if (tab != null) Modifier.imePadding() else Modifier),
-                ) {
-                    if (tab != null && wide) ShellDock(tab, badge, true, destinations, select)
-                    content()
+                val sidebar = tab != null && wide
+                val start = WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
+                Row(Modifier.fillMaxSize()) {
+                    if (tab != null && wide) ShellySidebar(tab, badge, destinations, select)
+                    // The sidebar already covers the start inset, and it stays put while the keyboard is open.
+                    Row(
+                        Modifier.weight(1f).fillMaxHeight()
+                            .then(if (sidebar) Modifier.consumeWindowInsets(start) else Modifier)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .then(if (tab != null) Modifier.imePadding() else Modifier),
+                    ) { content() }
                 }
             }
         }
@@ -598,40 +606,23 @@ private fun SessionNotices(tabs: List<TerminalTab>, shellHosts: List<Host>, sett
 
 private fun isTab(route: String?) = Tab.entries.any { it.route == route }
 
-/** An inset dock on phones and a scrollable rail in short landscape windows. */
+/** An inset dock on phones. Wider windows use [ShellySidebar]. */
 @Composable
-private fun ShellDock(current: Tab, sessions: Int, wide: Boolean, destinations: List<Tab>, select: (Tab) -> Unit) {
-    val insets = if (wide) {
-        Modifier.systemBarsPadding().padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
-    } else {
-        Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .padding(horizontal = PageGutter, vertical = 8.dp)
-    }
-    Box(insets.then(if (wide) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()), contentAlignment = Alignment.Center) {
+private fun ShellDock(current: Tab, sessions: Int, destinations: List<Tab>, select: (Tab) -> Unit) {
+    val insets = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+        .padding(horizontal = PageGutter, vertical = 8.dp)
+    Box(insets.fillMaxWidth(), contentAlignment = Alignment.Center) {
         GlassSurface() {
-            val group = Modifier.selectableGroup().padding(4.dp)
-            if (wide) {
-                Column(
-                    group.width(88.dp).verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    BrandMark(Modifier.padding(vertical = 10.dp), size = 36.dp)
-                    destinations.forEach { tab ->
-                        DockItem(tab, current, sessions, Modifier.fillMaxWidth(), select)
-                    }
-                }
-            } else {
-                BoxWithConstraints(group.fillMaxWidth()) {
-                    // Reflow before the longer labels are cut off at accessibility font sizes.
-                    val columns = if (maxWidth >= 53.dp * destinations.size * LocalDensity.current.fontScale)
-                        destinations.size else if (destinations.size == 4) 2 else 3
-                    Column {
-                        for (tabs in destinations.chunked(columns)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                for (tab in tabs) {
-                                    val weight = if (columns == 3 && destinations.size == 5 && tab == Tab.Connections) .78f else 1f
-                                    DockItem(tab, current, sessions, Modifier.weight(weight), select)
-                                }
+            BoxWithConstraints(Modifier.selectableGroup().padding(4.dp).fillMaxWidth()) {
+                // Reflow before the longer labels are cut off at accessibility font sizes.
+                val columns = if (maxWidth >= 53.dp * destinations.size * LocalDensity.current.fontScale)
+                    destinations.size else if (destinations.size == 4) 2 else 3
+                Column {
+                    for (tabs in destinations.chunked(columns)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            for (tab in tabs) {
+                                val weight = if (columns == 3 && destinations.size == 5 && tab == Tab.Connections) .78f else 1f
+                                DockItem(tab, current, sessions, Modifier.weight(weight), select)
                             }
                         }
                     }
@@ -641,12 +632,91 @@ private fun ShellDock(current: Tab, sessions: Int, wide: Boolean, destinations: 
     }
 }
 
+/** Full-height navigation at the start edge: labelled rows on large tablets, a slim rail in other wide windows. */
+@Composable
+private fun ShellySidebar(current: Tab, sessions: Int, destinations: List<Tab>, select: (Tab) -> Unit) {
+    val window = LocalConfiguration.current
+    val expanded = window.screenWidthDp >= SidebarWidthDp && window.screenHeightDp >= SidebarHeightDp
+    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        .only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)
+    Row(Modifier.fillMaxHeight().background(ShellColors.Surface)) {
+        BoxWithConstraints(Modifier.windowInsetsPadding(insets).width(if (expanded) 220.dp else 88.dp).fillMaxHeight()) {
+            // Settings rests at the bottom when there is room and scrolls after the other items when there is not.
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
+                    .selectableGroup().padding(horizontal = if (expanded) 12.dp else 4.dp, vertical = if (expanded) 20.dp else 12.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                val item: @Composable (Tab) -> Unit = { tab ->
+                    if (expanded) SidebarRow(tab, tab == current, sessions, select)
+                    else RailItem(tab, tab == current, sessions, select)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    destinations.filter { it != Tab.Settings }.forEach { item(it) }
+                }
+                Box(Modifier.padding(top = 4.dp)) { item(Tab.Settings) }
+            }
+        }
+        VerticalDivider(thickness = androidx.compose.ui.unit.Dp.Hairline, color = CardBorder)
+    }
+}
+
+@Composable
+private fun SidebarRow(tab: Tab, selected: Boolean, sessions: Int, select: (Tab) -> Unit) {
+    val fill by tabFill(selected)
+    Row(
+        Modifier.fillMaxWidth().clip(ControlShape).background(fill)
+            .selectable(selected, role = Role.Tab, onClick = { select(tab) })
+            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap),
+    ) {
+        Icon(painterResource(tab.artwork(selected)), null, Modifier.size(23.dp),
+            tint = if (selected) ShellColors.Accent else ShellColors.TextLo)
+        Text(tab.label, Modifier.weight(1f), color = if (selected) ShellColors.Accent else ShellColors.TextHi,
+            style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+        if (tab == Tab.Sessions && sessions > 0) SessionBadge(sessions)
+    }
+}
+
+@Composable
+private fun RailItem(tab: Tab, selected: Boolean, sessions: Int, select: (Tab) -> Unit) {
+    val fill by tabFill(selected)
+    val tint = if (selected) ShellColors.Accent else ShellColors.TextLo
+    Column(
+        Modifier.fillMaxWidth().clip(ControlShape)
+            .selectable(selected, role = Role.Tab, onClick = { select(tab) })
+            .heightIn(min = 56.dp).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        BadgedBox(badge = {
+            if (tab == Tab.Sessions && sessions > 0) SessionBadge(sessions, Modifier.offset(x = (-12).dp, y = 4.dp))
+        }) {
+            Box(Modifier.size(56.dp, 32.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(painterResource(tab.artwork(selected)), null, Modifier.size(23.dp), tint = tint)
+            }
+        }
+        Text(tab.label, color = tint, style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun tabFill(selected: Boolean) = animateColorAsState(
+    if (selected) ShellColors.Accent.copy(alpha = .14f) else Color.Transparent,
+    androidx.compose.animation.core.spring(stiffness = 520f), label = "Tab surface",
+)
+
+@Composable
+private fun SessionBadge(sessions: Int, modifier: Modifier = Modifier) {
+    Badge(modifier.semantics { contentDescription = if (sessions == 1) "1 open session" else "$sessions open sessions" },
+        containerColor = ShellColors.Accent, contentColor = ShellColors.Ink) { Text(sessions.toString()) }
+}
+
 @Composable
 private fun DockItem(tab: Tab, current: Tab, sessions: Int, modifier: Modifier, select: (Tab) -> Unit) {
     val selected = tab == current
-    val background by animateColorAsState(
-        if (selected) ShellColors.Accent.copy(alpha = .14f) else Color.Transparent, androidx.compose.animation.core.spring(stiffness = 520f), label = "Tab surface",
-    )
+    val background by tabFill(selected)
     val tint = if (selected) ShellColors.Accent else ShellColors.TextLo
     Column(
         modifier.clip(RoundedCornerShape(30.dp)).background(background)
@@ -656,10 +726,7 @@ private fun DockItem(tab: Tab, current: Tab, sessions: Int, modifier: Modifier, 
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         BadgedBox(badge = {
-            if (tab == Tab.Sessions && sessions > 0) {
-                Badge(Modifier.offset(x = (-4).dp, y = 3.dp).semantics { contentDescription = if (sessions == 1) "1 open session" else "$sessions open sessions" },
-                    containerColor = ShellColors.Accent, contentColor = ShellColors.Ink) { Text(sessions.toString()) }
-            }
+            if (tab == Tab.Sessions && sessions > 0) SessionBadge(sessions, Modifier.offset(x = (-4).dp, y = 3.dp))
         }) {
             Box(Modifier.size(48.dp, 30.dp), contentAlignment = Alignment.Center) {
                 Icon(painterResource(tab.artwork(selected)), null, Modifier.size(23.dp), tint = tint)

@@ -55,17 +55,6 @@ internal fun resources(text: String): List<Usage> {
 internal fun Overview(output: String, samples: List<Float>) {
     val metrics = remember(output) { resources(output) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (metrics.isNotEmpty())
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (maxWidth < 308.dp * LocalDensity.current.fontScale) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        metrics.forEach { ResourceGauge(it) }
-                    }
-                } else
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        metrics.forEach { ResourceGauge(it, Modifier.weight(1f)) }
-                    }
-            }
         SurfaceCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -110,6 +99,17 @@ internal fun Overview(output: String, samples: List<Float>) {
                 }
             }
         }
+        if (metrics.isNotEmpty())
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth < 308.dp * LocalDensity.current.fontScale) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        metrics.forEach { ResourceGauge(it) }
+                    }
+                } else
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        metrics.forEach { ResourceGauge(it, Modifier.weight(1f)) }
+                    }
+            }
     }
 }
 
@@ -127,7 +127,6 @@ private fun ResourceGauge(metric: Usage, modifier: Modifier = Modifier) {
     SurfaceCard(modifier) {
         Column(
             Modifier.fillMaxWidth()
-                .background(Brush.linearGradient(listOf(tint.copy(.08f), ShellColors.Surface)))
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -172,13 +171,24 @@ internal fun TrafficChart(samples: List<NetworkRate>) {
     val peak = samples.maxOf { maxOf(it.received, it.sent) }.coerceAtLeast(1L)
     SurfaceCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Network", style = MaterialTheme.typography.titleMedium)
-            Text("All interfaces except loopback", style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
-            Text("Received  ${current.received.readableSize()}/s", color = ShellColors.Sky)
-            HistoryChart(samples.map { it.received * 100f / peak }, ShellColors.Sky, compact = true)
-            Text("Sent  ${current.sent.readableSize()}/s", color = ShellColors.Lilac)
-            HistoryChart(samples.map { it.sent * 100f / peak }, ShellColors.Lilac, compact = true)
+            Column {
+                Text("Network", style = MaterialTheme.typography.titleMedium)
+                Text("All interfaces except loopback", style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+            }
+            TrafficLine("Received", current.received, samples.map { it.received * 100f / peak }, ShellColors.Sky)
+            TrafficLine("Sent", current.sent, samples.map { it.sent * 100f / peak }, ShellColors.Lilac)
         }
+    }
+}
+
+@Composable
+private fun TrafficLine(label: String, rate: Long, samples: List<Float>, color: androidx.compose.ui.graphics.Color) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = ShellColors.TextLo)
+            Text("${rate.readableSize()}/s", style = MaterialTheme.typography.titleSmall, color = color)
+        }
+        HistoryChart(samples, color, compact = true)
     }
 }
 
@@ -186,8 +196,8 @@ internal fun TrafficChart(samples: List<NetworkRate>) {
 private fun HistoryChart(samples: List<Float>, color: androidx.compose.ui.graphics.Color, compact: Boolean = false) {
     val grid = ShellColors.Outline
     Canvas(Modifier.fillMaxWidth().height(if (compact) 56.dp else 96.dp).padding(vertical = 4.dp)) {
-        for (i in 0..4) {
-            val y = size.height * i / 4
+        for (i in 0..2) {
+            val y = size.height * i / 2
             drawLine(grid.copy(alpha = .6f), Offset(0f, y), Offset(size.width, y))
         }
         val readings = samples.takeLast(60)

@@ -879,7 +879,8 @@ class WorkspaceTest {
             }
         }
         compose.onNodeWithText("Received", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Sent  368 B/s").assertIsDisplayed()
+        compose.onNodeWithText("Sent").assertIsDisplayed()
+        compose.onNodeWithText("368 B/s").assertIsDisplayed()
         capture("network")
     }
 
@@ -946,13 +947,13 @@ class WorkspaceTest {
         compose.onAllNodesWithText("Logs").onFirst().performClick()
         compose.onNodeWithText("nginx.service").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back to Services").performClick()
-        compose.onNodeWithText("Docker").performClick()
+        compose.onNodeWithText("Docker").performScrollTo().performClick()
         capture("monitor-containers")
         compose.onAllNodesWithText("Logs").onFirst().performClick()
         compose.onNodeWithText("Docker logs").assertExists()
-        compose.onNodeWithText("Podman").performClick()
+        compose.onNodeWithText("Podman").performScrollTo().performClick()
         compose.onNodeWithText("studio-api").assertIsDisplayed()
-        compose.onNodeWithText("Journal").performClick()
+        compose.onNodeWithText("Journal").performScrollTo().performClick()
         capture("monitor-journal")
     }
 
@@ -1121,8 +1122,8 @@ class WorkspaceTest {
             }
         }
         compose.onNodeWithText("Processes").assertIsSelected()
-        compose.onNodeWithText("Podman").assertIsDisplayed()
         capture("monitor-compact")
+        compose.onNodeWithText("Podman").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Actions for renderer").performScrollTo().performClick()
         compose.onNodeWithText("Terminate").assertIsDisplayed()
     }
@@ -1281,10 +1282,58 @@ class WorkspaceTest {
     fun tabletRailSwitchesSections() {
         launchApp()
         capture("tablet")
+        compose.onNodeWithText("Home").assertIsSelected()
+        compose.onNode(hasText("Settings") and isSelectable()).assertIsDisplayed().performClick().assertIsSelected()
         compose.onNodeWithText("Library").performClick()
         compose.onNodeWithText("SSH keys").assertIsDisplayed()
         compose.onNodeWithText("Home").performClick()
         compose.onNodeWithText("Quick connect").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "w700dp-h900dp-xhdpi")
+    fun compactRailInMediumWindow() {
+        wideMonitor("Light")
+        compose.onNodeWithText("Settings").assertIsDisplayed()
+        capture("monitor-rail")
+    }
+
+    @Test @Config(qualifiers = "w840dp-h680dp-land-xhdpi")
+    fun monitorBesideExpandedSidebar() {
+        wideMonitor("Dark")
+        compose.onNodeWithText("Podman").assertIsDisplayed()
+        capture("monitor-tablet-dark")
+    }
+
+    @Test @Config(qualifiers = "w900dp-h360dp-land-xhdpi")
+    fun railScrollsInShortWindow() {
+        wideMonitor("Light")
+        capture("monitor-short")
+        compose.onNodeWithText("Settings").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "w390dp-h844dp-xhdpi", fontScale = 1.3f)
+    fun monitorWithLargeText() {
+        wideMonitor("Dark", wide = false)
+        compose.onNodeWithText("node").assertIsDisplayed()
+        capture("monitor-large-text")
+    }
+
+    private fun wideMonitor(appearance: String, wide: Boolean = true) {
+        val host = Host("one", "Studio", "edge.example.org", username = "alex")
+        val output = "781 alex 32.8 5.7 02:05 node\n323 root 14.1 8.0 01:01 worker pool\n877 dev 3.7 2.2 1-00:24:10 redis"
+        compose.setContent {
+            ShellyTheme("Sky", appearance) {
+                DockScaffold(Tab.MonitorTab, 2, wide, {}) {
+                    Box(Modifier.weight(1f)) {
+                        com.shelly.app.ui.navigation.MonitorView(
+                            listOf(host), host, "Processes", "",
+                            com.shelly.app.ui.navigation.MonitorReading(output, stamp = "19:17:53"),
+                            {}, { _, _ -> }, {}, {}, {}, {}, {}, false, "", false, {},
+                        )
+                    }
+                }
+            }
+        }
     }
 
     @Test fun setupKeepsHostDraftAcrossKeyManagement() {

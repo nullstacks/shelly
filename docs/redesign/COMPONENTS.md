@@ -55,6 +55,12 @@ When a 48dp icon button ends a card row, use 4dp of end padding so its glyph als
 
 `ShellyField` always fills its width. In a form, use `ShellyToggleField` for an on or off choice. Use `ShellyCheckRow` for checks with a label, so the whole row can be tapped. The terminal key bar, tray and tabs keep their own tighter spacing.
 
+## Wide windows
+
+From 600dp wide, a full-height sidebar replaces the dock. It is an 88dp rail with icons over labels, or 220dp with labelled rows when the window is at least 840dp wide and 480dp tall. Settings stays at the bottom and joins the scrolling list in short windows.
+
+Inside a card, pass `quiet = true` to `ChoiceMenu` to drop its outline and fill.
+
 ## Prompts and sheets
 
 Use `ShellyAlert` or `ShellyConfirmation` for prompts. `Action`, `Destructive` and `Disconnect` appear as a panel on the bottom edge of phones, and `Alert` and `Form` as a centered card. Put plain Shelly buttons in the button slots: `LocalAlertRole` gives them the filled style. Do not color their labels, because destructive buttons already have a red fill. Focus the first field of a form when it opens.

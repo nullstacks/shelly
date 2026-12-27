@@ -158,7 +158,7 @@ private fun Option(title: String, value: String, choices: List<String>, icon: Im
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        ChoiceMenu(value, choices, icon, "Choose ${title.lowercase()}", choose)
+        ChoiceMenu(value, choices, icon, "Choose ${title.lowercase()}", select = choose)
     }
 }
 

@@ -3,13 +3,14 @@ package com.shelly.app.ui.navigation
 import com.shelly.app.ui.design.*
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -17,11 +18,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -45,15 +46,12 @@ internal data class MonitorReading(
     val traffic: List<NetworkRate> = emptyList(),
 )
 
-private val sections =
-    listOf(
-        "Health" to ShellIcons.MonitorHeart,
-        "Processes" to ShellIcons.Activity,
-        "Services" to ShellIcons.Layers,
-        "Journal" to ShellIcons.Logs,
-        "Docker" to com.shelly.app.ui.components.BrandIcons.docker,
-        "Podman" to com.shelly.app.ui.components.BrandIcons.podman,
-    )
+private val sections = listOf("Health", "Processes", "Services", "Journal", "Docker", "Podman")
+
+/** Rows of a list touch each other, so the other blocks carry their own gap. */
+private fun LazyListScope.block(content: @Composable () -> Unit) = item {
+    Box(Modifier.fillMaxWidth().padding(bottom = ItemGap)) { content() }
+}
 
 @Composable
 internal fun MonitorView(
@@ -109,13 +107,18 @@ internal fun MonitorView(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding =
                     PaddingValues(start = PageGutter, end = PageGutter, bottom = inset + 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { WorkspaceTitle("Monitor", mark = true, horizontalPadding = 0.dp) }
-                item { HostSelector(hosts, host, select = selectHost) }
-                item { SectionPicker(source) { changeMode(it, "") } }
+                block { WorkspaceTitle("Monitor", mark = true, horizontalPadding = 0.dp) }
+                block {
+                    SurfaceCard {
+                        HostSelector(hosts, host, embedded = true, select = selectHost)
+                        GroupDivider(CardInset)
+                        RefreshControls(reading, togglePause, changeInterval, refresh)
+                    }
+                }
+                block { SectionPicker(source) { changeMode(it, "") } }
                 if (target.isNotBlank())
-                    item {
+                    block {
                         Surface(
                             { changeMode(source, "") },
                             shape = ControlShape,
@@ -138,18 +141,17 @@ internal fun MonitorView(
                             }
                         }
                     }
-                item { RefreshControls(reading, togglePause, changeInterval, refresh) }
                 if (reading.warning.isNotEmpty())
-                    item {
+                    block {
                         SurfaceCard {
                             StatusBanner(reading.warning, true)
                             ShellyTextButton(refresh, Modifier.padding(horizontal = 8.dp)) { Text("Retry") }
                         }
                     }
-                if (waiting) item { ShellyProgress(Modifier.fillMaxWidth()) }
-                if (result.isNotEmpty()) item { StatusBanner(result, failed, successPose = Pose.Health) }
+                if (waiting) block { ShellyProgress(Modifier.fillMaxWidth()) }
+                if (result.isNotEmpty()) block { StatusBanner(result, failed, successPose = Pose.Health) }
                 if (mode != "Health")
-                    item {
+                    block {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -174,16 +176,16 @@ internal fun MonitorView(
                                     listOf("CPU", "Memory"),
                                     ShellIcons.Sort,
                                     "Sort processes",
-                                    changeOrder,
+                                    select = changeOrder,
                                 )
                         }
                     }
                 if (mode == "Health" && reading.output.isNotBlank()) {
-                    item { Overview(reading.output, reading.samples) }
-                    if (reading.traffic.isNotEmpty()) item { TrafficChart(reading.traffic) }
+                    block { Overview(reading.output, reading.samples) }
+                    if (reading.traffic.isNotEmpty()) block { TrafficChart(reading.traffic) }
                 }
                 if (reading.output.isBlank() && reading.stamp.isEmpty() && reading.warning.isEmpty())
-                    item {
+                    block {
                         if (reading.paused && !reading.refreshing)
                             WorkspaceEmpty(
                                 Pose.Paused,
@@ -205,33 +207,22 @@ internal fun MonitorView(
                                 }
                             }
                     }
-                if (
-                    reading.output.isNotBlank() &&
-                        (review != null || (isList && reading.warning.isEmpty()))
-                )
-                    item {
+                val reviewable = review != null && shown.isNotBlank()
+                if (mode != "Health" && reading.output.isNotBlank() && (reviewable || (isList && reading.warning.isEmpty())))
+                    block {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            if (isList && reading.warning.isEmpty())
-                                Text(
-                                    "${rows.size} shown",
-                                    Modifier.weight(1f),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = ShellColors.TextLo,
-                                )
-                            if (review != null && shown.isNotBlank())
-                                ShellySecondaryButton(
-                                    { review(shown) },
-                                    if (isList) Modifier else Modifier.fillMaxWidth(),
-                                ) {
-                                    ShellIcon(ShellIcons.compact(ShellIcons.AutoAwesome), null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Review with AI")
-                                }
+                            Text(
+                                if (isList && reading.warning.isEmpty()) "${rows.size} shown" else "",
+                                Modifier.weight(1f).padding(start = CardInset),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ShellColors.TextLo,
+                            )
+                            if (review != null && reviewable) ReviewButton { review(shown) }
                         }
                     }
                 if (isList && reading.warning.isEmpty()) {
-                    itemsIndexed(rows, key = { index, _ -> rowKeys[index] }, contentType = { _, _ -> mode }) { _, row ->
-                        MonitorCard(row, waiting, request, stack) {
+                    itemsIndexed(rows, key = { index, _ -> rowKeys[index] }, contentType = { _, _ -> mode }) { index, row ->
+                        MonitorCard(row, waiting, request, stack, index == 0, index == rows.lastIndex, reading.order) {
                             changeMode(if (mode == "Services") "Journal" else "$mode logs", row.id)
                         }
                     }
@@ -241,7 +232,7 @@ internal fun MonitorView(
                         reading.warning.isEmpty() &&
                         (if (isList) rows.isEmpty() else shown.isBlank())
                 )
-                    item {
+                    block {
                         WorkspaceEmpty(
                             ShellIcons.SearchOff,
                             if (filter.isBlank()) "No entries" else "No matching entries",
@@ -250,82 +241,54 @@ internal fun MonitorView(
                         )
                     }
                 if ((!isList || reading.warning.isNotEmpty()) && shown.isNotBlank())
-                    item { Readings(mode, target, shown) }
+                    block { Readings(mode, target, shown) }
+                if (mode == "Health" && review != null && reviewable)
+                    block {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ReviewButton { review(shown) } }
+                    }
             }
         }
     }
 }
 
 @Composable
+private fun ReviewButton(onClick: () -> Unit) {
+    ShellyTextButton(onClick) {
+        ShellIcon(ShellIcons.compact(ShellIcons.AutoAwesome), null, Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Review with AI")
+    }
+}
+
+/** One scrolling row that runs to the screen edges, so a cut-off chip shows there is more. */
+@Composable
 private fun SectionPicker(active: String, choose: (String) -> Unit) {
     val containers = LocalWorkspace.current.shows(Feature.Containers)
-    val visible = if (containers) sections else sections.filterNot { it.first == "Docker" || it.first == "Podman" }
-    SurfaceCard {
-        BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup().padding(6.dp)) {
-            val scale = LocalDensity.current.fontScale
-            val columns =
-                when {
-                    maxWidth >= 102.dp * visible.size * scale -> visible.size
-                    !containers -> 2
-                    maxWidth >= 264.dp * scale -> 3
-                    else -> 2
-                }
-            val inline = maxWidth / columns >= 102.dp * scale
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (group in visible.chunked(columns)) Row(
-                    Modifier.height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    for ((name, icon) in group) {
-                        val selected = name == active
-                        val tint = if (selected) ShellColors.Accent else ShellColors.TextLo
-                        val fill by
-                            animateColorAsState(
-                                if (selected) ShellColors.Raised else Color.Transparent,
-                                label = "Monitor tab",
-                            )
-                        Box(
-                            Modifier.weight(1f)
-                                .fillMaxHeight()
-                                .heightIn(min = 48.dp)
-                                .clip(ControlShape)
-                                .background(fill)
-                                .selectable(selected, role = Role.Tab) { choose(name) }
-                                .padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (inline)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    ShellIcon(ShellIcons.compact(icon), null, Modifier.size(17.dp), tint)
-                                    Text(
-                                        name,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = tint,
-                                    )
-                                }
-                            else
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    ShellIcon(ShellIcons.compact(icon), null, Modifier.size(18.dp), tint)
-                                    Text(
-                                        name,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = tint,
-                                    )
-                                }
-                        }
-                    }
-                }
-            }
+    val visible = if (containers) sections else sections.filterNot { it == "Docker" || it == "Podman" }
+    Row(
+        Modifier.layout { measurable, constraints ->
+            val gutter = PageGutter.roundToPx()
+            val width = constraints.maxWidth + gutter * 2
+            val row = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+            layout(constraints.maxWidth, row.height) { row.placeRelative(-gutter, 0) }
+        }.horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = PageGutter),
+        horizontalArrangement = Arrangement.spacedBy(ListGap),
+    ) {
+        for (name in visible) {
+            val view = remember { BringIntoViewRequester() }
+            val selected = name == active
+            LaunchedEffect(selected) { if (selected) view.bringIntoView() }
+            ShellyFilter(
+                selected,
+                { choose(name) },
+                { Text(name) },
+                Modifier.bringIntoViewRequester(view).semantics { role = Role.Tab },
+            )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RefreshControls(
     reading: MonitorReading,
@@ -342,17 +305,16 @@ private fun RefreshControls(
             else -> "Live" to ShellColors.Online
         }
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().padding(start = CardInset, end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(
-            Modifier.size(16.dp).background(tone.copy(.15f), CircleShape),
-            contentAlignment = Alignment.Center,
+        Box(Modifier.size(8.dp).background(tone, CircleShape))
+        // The time moves below the state on narrow screens and with large text.
+        FlowRow(
+            Modifier.weight(1f).padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(8.dp).background(tone, CircleShape))
-        }
-        Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(state, color = tone, style = MaterialTheme.typography.titleSmall)
             if (reading.stamp.isNotEmpty())
                 Text(
@@ -366,18 +328,19 @@ private fun RefreshControls(
             WorkspaceSettings.intervals.map { "${it}s" },
             ShellIcons.Schedule,
             "Refresh interval",
+            quiet = true,
         ) {
             interval(it.removeSuffix("s").toInt())
         }
-        ShellyFilledIconButton(pause) {
+        ShellyIconButton(pause) {
             ShellIcon(
                 if (reading.paused) ShellIcons.PlayArrow else ShellIcons.Pause,
                 if (reading.paused) "Resume" else "Pause",
-                Modifier.size(18.dp),
+                Modifier.size(20.dp),
             )
         }
-        ShellyFilledIconButton(refresh, enabled = !reading.refreshing) {
-            ShellIcon(ShellIcons.compact(ShellIcons.Refresh), "Refresh", Modifier.size(18.dp))
+        ShellyIconButton(refresh, enabled = !reading.refreshing) {
+            ShellIcon(ShellIcons.compact(ShellIcons.Refresh), "Refresh", Modifier.size(20.dp))
         }
     }
 }

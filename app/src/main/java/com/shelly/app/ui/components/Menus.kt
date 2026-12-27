@@ -71,6 +71,8 @@ internal fun ChoiceMenu(
     options: List<String>,
     icon: ImageVector,
     label: String,
+    /** Drops the outline and fill for use inside a card. */
+    quiet: Boolean = false,
     select: (String) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -78,8 +80,9 @@ internal fun ChoiceMenu(
         Surface(
             { expanded = true },
             shape = CircleShape,
-            color = ShellColors.Surface,
-            border = BorderStroke(1.dp, CardBorder),
+            color = if (quiet) androidx.compose.ui.graphics.Color.Transparent else ShellColors.Surface,
+            contentColor = ShellColors.TextHi,
+            border = if (quiet) null else BorderStroke(1.dp, CardBorder),
         ) {
             Row(
                 Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
