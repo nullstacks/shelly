@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shelly: your servers, in your pocket</title>
-<meta name="description" content="Shelly is a free Android app for looking after your servers over SSH: terminal, files, monitoring, tunnels and automation in one place.">
+<meta name="description" content="Shelly is a free Android app for looking after your servers over SSH: terminal, files, coding agents, monitoring, tunnels and automation in one place.">
 <meta name="theme-color" content="#a96fff">
 <link rel="canonical" href="https://nullstacks.github.io/shelly/">
 <meta property="og:url" content="https://nullstacks.github.io/shelly/">
@@ -89,8 +89,25 @@
   </div>
 </section>
 
-<section class="chapter files" id="files">
+<section class="chapter agents" id="agents">
   <div class="edge" data-drift=".2" aria-hidden="true"></div>
+  <div class="chapter-in">
+    <div class="tell">
+      <h2>Keep your coding agent going from the couch</h2>
+      <p>Your agent works in tmux on your own machine. Open it on the phone, tell it what to do next and approve its next step, then carry on at your desk.</p>
+      <ul><li><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path fill="currentColor" fill-opacity=".18" d="M6 4H18Q22 4 22 8V16Q22 20 18 20H6Q2 20 2 16V8Q2 4 6 4Z"/><path fill="none" d="M7 9L10 12 7 15M13 15H17"/></svg><span>Each agent fills the screen in its own full-screen mode.</span></li><li><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path fill="currentColor" fill-opacity=".18" d="M12 2Q16 2 16 6V11Q16 15 12 15Q8 15 8 11V6Q8 2 12 2Z"/><path fill="none" d="M4.5 11Q4.5 18.5 12 18.5Q19.5 18.5 19.5 11M12 18.5V22"/></svg><span>Type or dictate, and attach photos and files.</span></li><li><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path fill="currentColor" fill-opacity=".18" d="M8 2H14L20 8V18Q20 22 16 22H8Q4 22 4 18V6Q4 2 8 2Z"/><path fill="none" d="M12 7.5V13.5M9 10.5H15M9 17.5H15"/></svg><span>Review the diff, comment on a line, then commit and push.</span></li><li><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path fill="currentColor" fill-opacity=".18" d="M6 3A2.5 2.5 0 1 1 6 8A2.5 2.5 0 1 1 6 3ZM6 16A2.5 2.5 0 1 1 6 21A2.5 2.5 0 1 1 6 16ZM18 4A2.5 2.5 0 1 1 18 9A2.5 2.5 0 1 1 18 4Z"/><path fill="none" d="M6 8V16M18 9V10Q18 13 15 13H9Q6 13 6 16"/></svg><span>Works with Claude Code, Codex, OpenCode, Pi, Gemini, Qwen and more, or any command you add.</span></li></ul>
+      <p class="cmd"><span>On a laptop you'd type</span> <code>tmux new -s app claude</code></p>
+      <div class="seg" role="group" aria-label="Choose a screen"><button type="button" data-n="0" aria-pressed="true">Chat</button><button type="button" data-n="1" aria-pressed="false">Terminal</button><button type="button" data-n="2" aria-pressed="false">Changes</button></div>
+    </div>
+    <div class="show">
+      <div class="phone"><img src="assets/img/agent-chat.webp" width="585" height="1266" loading="lazy" alt="A coding agent asking to save an edit, with buttons to allow or decline"><img src="assets/img/agent-terminal.webp" width="585" height="1266" loading="lazy" alt="A coding agent filling the terminal, with a message bar and shortcut keys below" hidden><img src="assets/img/agent-changes.webp" width="585" height="1266" loading="lazy" alt="The changes an agent made, shown as a diff" hidden></div>
+      <img class="crab" src="assets/crab/runs.webp" width="271" height="269" loading="lazy" alt="">
+    </div>
+  </div>
+</section>
+
+<section class="chapter files" id="files">
+  <div class="edge" data-drift="-.2" aria-hidden="true"></div>
   <div class="chapter-in">
     <div class="tell">
       <h2>Fix that config file right here</h2>
@@ -107,7 +124,7 @@
 </section>
 
 <section class="chapter monitor" id="monitor">
-  <div class="edge" data-drift="-.2" aria-hidden="true"></div>
+  <div class="edge" data-drift=".2" aria-hidden="true"></div>
   <div class="chapter-in">
     <div class="tell">
       <h2>Find out why the fan is loud</h2>
@@ -124,7 +141,7 @@
 </section>
 
 <section class="chapter automation" id="automation">
-  <div class="edge" data-drift=".2" aria-hidden="true"></div>
+  <div class="edge" data-drift="-.2" aria-hidden="true"></div>
   <div class="chapter-in">
     <div class="tell">
       <h2>Do it once, on every server</h2>
@@ -141,7 +158,7 @@
 </section>
 
 <section class="chapter tunnels" id="tunnels">
-  <div class="edge" data-drift="-.2" aria-hidden="true"></div>
+  <div class="edge" data-drift=".2" aria-hidden="true"></div>
   <div class="chapter-in">
     <div class="tell">
       <h2>Reach the dashboard behind your router</h2>
@@ -158,7 +175,7 @@
 </section>
 
 <section class="chapter assistant" id="assistant">
-  <div class="edge" data-drift=".2" aria-hidden="true"></div>
+  <div class="edge" data-drift="-.2" aria-hidden="true"></div>
   <div class="chapter-in">
     <div class="tell">
       <h2>A second opinion, or a second pair of hands</h2>
@@ -259,8 +276,9 @@
   <div>
     <details open><summary>Is it on Google Play?<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path fill="none" d="M5 9L12 16 19 9"/></svg></summary><p>No. The official app comes from the <a href="https://github.com/nullstacks/shelly/releases">releases page on GitHub</a>.</p></details>
     <details><summary>Is it open source?<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path fill="none" d="M5 9L12 16 19 9"/></svg></summary><p>It's source-available. You can read the code and build it for yourself, but you can't redistribute your own builds without permission. The <a href="https://github.com/nullstacks/shelly/blob/main/LICENSE">license</a> has the details.</p></details>
-    <details><summary>Do I need to install anything on my server?<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path fill="none" d="M5 9L12 16 19 9"/></svg></summary><p>For the terminal and files, a normal SSH server is enough. Monitoring works on Linux servers. tmux and Mosh need to be on the server if you want to use them.</p></details>
+    <details><summary>Do I need to install anything on my server?<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path fill="none" d="M5 9L12 16 19 9"/></svg></summary><p>For the terminal and files, a normal SSH server is enough. Monitoring works on Linux servers. tmux and Mosh need to be on the server if you want to use them. Coding agents run in tmux. Chat with them needs a small script or plugin, which Shelly shows you before it adds it.</p></details>
     <details><summary>Will my sessions survive if I switch apps?<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path fill="none" d="M5 9L12 16 19 9"/></svg></summary><p>Yes. Shelly keeps shells connected in the background and shows a notification while they're open. Fully stopping the app closes them, so use tmux for anything long.</p></details>
+    <details><summary>Which coding agents work?<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path fill="none" d="M5 9L12 16 19 9"/></svg></summary><p>Any that runs in a terminal. Claude Code, Codex, OpenCode and Pi also have a chat view where you can approve requests. The <a href="guide.html#coding-agents">guide</a> has the details.</p></details>
     <details><summary>Can I import my SSH config?<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path fill="none" d="M5 9L12 16 19 9"/></svg></summary><p>Yes, for simple Host blocks. Paste the text into Access &amp; tunnels, then check the hosts before you save them. Wildcards and commands are skipped. The <a href="guide.html#automation-access-and-tunnels">guide</a> shows where to find it.</p></details>
     <details><summary>Can Shelly lock itself?<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path fill="none" d="M5 9L12 16 19 9"/></svg></summary><p>Yes. You can ask for your fingerprint, face or screen lock each time the app is unlocked.</p></details>
     <details><summary>Is there an iPhone version?<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path fill="none" d="M5 9L12 16 19 9"/></svg></summary><p>No. Shelly is a native Android app for phones and tablets.</p></details>
