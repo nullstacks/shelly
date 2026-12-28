@@ -139,7 +139,7 @@ internal suspend fun loadPreview(file: RemoteFile, read: suspend (Int) -> FileSa
     }
 }
 
-private fun decodeImage(bytes: ByteArray): PreviewContent.Picture? {
+internal fun decodeImage(bytes: ByteArray): PreviewContent.Picture? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -641,7 +641,7 @@ private fun PreviewScrollbar(state: LazyListState, modifier: Modifier) {
 }
 
 @Composable
-private fun ImagePreview(content: PreviewContent.Picture, position: PreviewPosition) {
+internal fun ImagePreview(content: PreviewContent.Picture, position: PreviewPosition) {
     var scale by position::zoom
     var offset by position::pan
     Box(

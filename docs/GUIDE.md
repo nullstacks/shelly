@@ -14,6 +14,7 @@ How to use each part of Shelly. New here? Start with [Get started](../README.md#
 - [Monitor and terminal search](#monitor-and-terminal-search)
 - [Automation, access and tunnels](#automation-access-and-tunnels)
 - [Local Linux](#local-linux)
+- [Coding agents](#coding-agents)
 - [AI Assistant](#ai-assistant)
 - [System icons](#system-icons)
 - [App backgrounds](#app-backgrounds)
@@ -132,6 +133,78 @@ Turn on **Settings → Local Linux** to run a real Alpine Linux shell on the dev
 - **Files** works on the local system the same way it works over SFTP: browse, preview, edit, upload, download, rename, copy, chmod and delete. **Shell here** opens a terminal in the current folder.
 - Linux runs inside the app sandbox as an unprivileged process. It doesn't have systemd, a kernel of its own, or access to other apps' data. Some `/proc` files are emulated so tools like `htop` still work.
 - **Remove** deletes the whole rootfs and everything you installed into it. Closing a tab ends its Linux processes.
+
+## Coding agents
+
+| Chat | Terminal | Changes |
+| --- | --- | --- |
+| <img src="workspace/agent-chat.png" width="240" alt="A coding agent asking to save an edit, with buttons to allow or decline"> | <img src="workspace/agent-terminal.png" width="240" alt="A coding agent filling the terminal, with a message bar and shortcut keys below"> | <img src="workspace/agent-changes.png" width="240" alt="The changes an agent made, shown as a diff"> |
+
+Shelly can follow coding agents that run in tmux on a Linux or macOS host. Open **Sessions → Agents** and tap **+**. Choose a host, a folder and an agent. Agents you started yourself in tmux appear in the list too, once you have used **Find running agents** on that host.
+
+The session stays on the host, so you can carry on at your computer at any time.
+
+### Which agents work
+
+Every coding agent that runs in a terminal works. The list shows the ones installed on the host.
+
+- **Claude Code, Codex, OpenCode and Pi** have a **Chat** view as well as **Terminal**. Both show the same session.
+- **Hermes, Gemini, Cursor, Copilot, Qwen, Kimi, Crush, Kilo, Amp, Goose, Aider and others** have the terminal view, with the same message bar, files, changes and web preview.
+- **Add another agent** adds any other one. Give it a name and the command you would type, such as `my-agent --fast`. It is saved on the phone and works on every host. Tap the pencil to change or remove it.
+
+### Terminal view
+
+Shelly starts each agent in its full-screen mode where it has one, and shows only the agent: no login text, no shell prompt and no tmux bar. It does this when it starts the agent, and never changes the agent's own settings. An agent that you started yourself keeps the mode it has until Shelly starts it again.
+
+- Swipe to scroll the conversation.
+- If an agent takes long to start, tap **Show terminal** to see what it says.
+- The tmux bar is hidden only while your phone is the only one looking at the session. It comes back when you leave or when a computer joins. It stays if the session has its own `status` or `mouse` setting, or if tmux is too old to undo the change.
+- Gemini CLI has no start option for full screen. To turn it on, type `/settings` in Gemini and choose the alternate screen buffer.
+- If a computer takes over the session, for example with `tmux attach -d`, tap **Open again**.
+
+### Chat and approvals
+
+Claude Code, Codex, OpenCode and Pi can also show a chat view, and ask for your answer on your phone. Turn this on for each agent in the host's options, under **Chat and approvals**. Shelly shows every change before it makes it. **Turn off** removes only what Shelly added, and leaves any file you changed since. Agents missing from the host show **Not installed**.
+
+| Agent | What Shelly adds | After turning it on | What the phone can answer |
+| --- | --- | --- | --- |
+| **Claude Code** | Hooks in `settings.json` | Restart it | Approvals, questions and plans |
+| **Codex** | Hooks in `hooks.json` | Restart it, then trust the hooks once in its own menu | Approvals |
+| **OpenCode** 1.18.29 or later | A plugin | Restart it | Approvals and questions |
+| **Pi** | An extension | Send `/reload` | Prompts from extensions |
+
+Pi runs tools without asking unless you install an extension that asks. Shelly doesn't change that.
+
+OpenCode keeps conversations in a database, so its plugin writes a copy of recent messages to `~/.shelly/run/chat` on the host. Only you can read it. It is deleted a day after you last use it, or when you turn the agent off.
+
+The chat shows images, checklists and the agent's subagents. Tap an image to zoom or share it. Images on the web load only when you tap them. Tap **Open its conversation**, or the **agents** button under the header, to read what a subagent did. Start a message with `!` to run a command yourself.
+
+- **Allow once** and **Decline** answer the request. **Decline with a note** tells the agent what to do instead. Some agents also offer **Always allow** or **Allow for this session**, with the rule when there is one. Shelly leaves these out for risky commands.
+- You can still answer in the terminal. The card then closes by itself.
+- Codex hides its own prompt while it waits for your phone, so it waits two minutes at most, or 20 seconds when someone else has the session open. After that, answer in **Terminal**.
+- If Shelly isn't connected, agents never wait for it.
+
+### When an agent ends
+
+The tmux session stays open. **Use shell** gives you its shell in the same folder, and **Resume** continues the conversation. Agents that can't do that show **Start again**. If the session was closed too, **Start again** opens a new one in the same folder.
+
+### The type bar
+
+Type `/` for commands and `@` for project files. **+** adds photos, files, terminal output or a snippet. Files are uploaded to a temporary folder on the host. While an agent works, a message you send is queued, and with an empty draft the button becomes **Stop**.
+
+The microphone types what you say into the draft. It never sends it. Shelly uses offline speech recognition when your phone has it for your language. Otherwise it asks first, because the phone's speech service may process audio online.
+
+### Files, changes and web preview
+
+The changes button opens the project. **Browse** is a file tree. **Changes** shows the diff, where you can stage, discard, commit and push. Tap a line, and a second one for a range, then **Comment** to quote it in your message. **History** lists commits. Shelly doesn't switch branches.
+
+**More → Web preview** opens a development server that runs on the host, through the SSH connection.
+
+### Alerts
+
+Turn on **Agent alerts** at the end of the Agents list to hear when an agent needs you or finishes. Shelly has no server of its own, so alerts arrive only while it stays connected in the background. If Android closes Shelly, they stop until you open it again. On Android 12 and later, ordinary requests can be answered from the notification after you unlock. Risky ones, and any on a production host, have to be opened first.
+
+To hide all of this, open **Settings → Features & navigation** and turn off **Agents**.
 
 ## AI Assistant
 

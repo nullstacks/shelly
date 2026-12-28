@@ -4,6 +4,9 @@ import com.jcraft.jsch.ChannelExec
 import com.shelly.app.di.ServiceLocator
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 
 internal val storage
     get() = ServiceLocator.aiStore as LocalShellStore
@@ -104,9 +107,54 @@ internal suspend fun ConnectionChain.execute(command: String, seconds: Int = 30,
         }
     }
 
+/** Runs a long-lived command and emits its output line by line. Cancel the collector to end it. */
+internal fun ConnectionChain.stream(command: String, input: ByteArray? = null): Flow<String> = flow {
+    val ch = session.openChannel("exec") as ChannelExec
+    try {
+        val lines = ch.inputStream.bufferedReader()
+        ch.setCommand(command)
+        ch.setInputStream(input?.inputStream())
+        runInterruptible { ch.connect(10_000) }
+        while (true) emit(runInterruptible { lines.readLine() } ?: break)
+    } finally {
+        ch.disconnect()
+    }
+}.flowOn(Dispatchers.IO)
+
+/** Exec channels skip the login profile, so add the usual package manager locations. */
+internal fun hostShell(script: String) = "sh -c " + quote(
+    "PATH=\"\$PATH:/usr/local/bin:/opt/homebrew/bin:/opt/local/bin:/home/linuxbrew/.linuxbrew/bin:" +
+        "\$HOME/.local/bin:\$HOME/.npm-global/bin:\$HOME/.bun/bin:\$HOME/.opencode/bin\"; export PATH; " + script)
+
 internal val muxName = Regex("[a-zA-Z0-9_-]{1,64}")
+
+/** Shows an agent's session without tmux's own bar, for as long as only this phone looks at it. */
+internal object TmuxView {
+    private val events = listOf("client-attached", "client-detached", "client-session-changed")
+    // Gives everything back as soon as someone else could see it, or nobody does.
+    private const val Restore = "if-shell -F \"#{&&:#{@shelly_clean},#{!=:#{session_attached},1}}\" \"set-option -qu status ; set-option -qu mouse ; set-option -qu @shelly_clean\""
+
+    /**
+     * Run once this phone shows the session of [pane]. Prints the phone's client in tmux.
+     * [stale] is the client from before, which may still be there if its connection was lost.
+     *
+     * Hides the bar and lets a swipe scroll, but only where that can be undone without touching anything of the user's: the session has
+     * no settings or hooks of its own for this, and tmux knows numbered hooks, which leave others alone.
+     */
+    fun clean(pane: String, stale: String = ""): String {
+        val target = quote(pane)
+        return (if (stale.isEmpty()) "" else "[ \"\$(tmux show-options -qv -t $target @shelly)\" = $stale ] || tmux list-clients -t $target -F '#{client_pid} #{client_name}' | while read -r p n; do " +
+                "[ \"\$p\" != $stale ] || tmux detach-client -t \"\$n\"; done; ") +
+            "if [ -n \"\$(tmux show-options -qv -t $target @shelly_clean)\" ] || { [ -z \"\$(tmux show-options -t $target status 2>/dev/null; tmux show-options -t $target mouse 2>/dev/null)\" ] && " +
+            "! tmux show-hooks -t $target 2>/dev/null | grep -qE '^(${events.joinToString("|")})'; }; then { " +
+            events.joinToString("") { "tmux set-hook -g '$it[77]' ${quote(Restore)} && " } +
+            "tmux if-shell -F -t $target '#{==:#{session_attached},1}' ${quote("set-option -q -t '$pane' status off ; set-option -q -t '$pane' mouse on ; set-option -q -t '$pane' @shelly_clean 1")}; } 2>/dev/null; fi; " +
+            "tmux show-options -qv -t $target @shelly"
+    }
+}
 
 internal fun muxCommand(name: String): String {
     require(muxName.matches(name))
-    return "tmux new-session -A -s " + quote(name)
+    // Marks this client, so an agent's hook can tell the phone from someone at the computer.
+    return "tmux new-session -A -s " + quote(name) + " \\; set -qF @shelly '#{client_pid}'"
 }

@@ -1,0 +1,621 @@
+package com.shelly.app.ui.agents
+
+import androidx.compose.runtime.*
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.shelly.app.data.*
+import com.shelly.app.data.agents.*
+import com.shelly.app.di.ServiceLocator
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.InputStream
+
+internal data class AgentSession(
+    val kind: AgentKind, val hostId: String, val host: String, val pane: AgentPane, val state: AgentState, val title: String,
+    val activity: String, val at: Long, val report: AgentReport?, val ask: AgentAsk?, val online: Boolean,
+) {
+    val id get() = "$hostId/${pane.key}"
+}
+
+/** What the agent screens need from a host. Tests replace it. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal class AgentsViewModel(
+    private val script: String,
+    private val connect: suspend (String) -> ConnectionChain,
+    private val asset: (String) -> String = { "" },
+    private val readNote: (String) -> String = { runCatching { storage.note(it) }.getOrDefault("") },
+    private val writeNote: (String, String) -> Unit = { name, value -> runCatching { storage.note(name, value) } },
+) : ViewModel() {
+    /** Agents someone added themselves, for every host. */
+    var own by mutableStateOf(readOwn(readNote("agents.own")))
+        private set
+    /** Every agent that can be started. */
+    val kinds: List<AgentKind> get() = AgentKind.entries + own
+    private val links = mutableStateMapOf<String, AgentLink>()
+    private val desks = mutableMapOf<String, AgentDesk>()
+    private var hosts by mutableStateOf(emptyList<Host>())
+    private val watched = mutableStateListOf<String>()
+    val watching: List<String> get() = watched
+    private var visible = false
+    /** The host that the New agent sheet is about. */
+    private var openHost: String? = null
+    /** The hosts of the workspaces on screen. One that is leaving overlaps with the next. */
+    private val workspaces = mutableListOf<String>()
+    /** Keep listening after Shelly leaves the screen. */
+    var alerts by mutableStateOf(readNote("agents.alerts") == "yes")
+        private set
+    var foreground = true
+    /** How many sessions need someone. Kept apart so that only a change in the number redraws the dock. */
+    var waiting by mutableIntStateOf(0)
+        private set
+    /** The state and request last seen for each session. Two requests in a row are two pieces of news. */
+    private val known = mutableMapOf<String, Pair<AgentState, String?>>()
+    /** Sessions that just began to need someone, or finished, while Shelly was in the background. */
+    val news = MutableSharedFlow<AgentSession>(extraBufferCapacity = 16)
+
+    init {
+        runCatching { JSONArray(readNote("agents.hosts")) }.getOrNull()?.let { list -> repeat(list.length()) { watched += list.getString(it) } }
+        viewModelScope.launch {
+            snapshotFlow { links.values.toList() }.flatMapLatest { all -> all.map { it.snapshot }.merge() }.collect { notice() }
+        }
+    }
+
+    fun useHosts(list: List<Host>) {
+        val usable = list.filter { !it.local }
+        if (usable == hosts) return
+        hosts.forEach { old -> if (usable.none { it.id == old.id && it.endpoint == old.endpoint }) links.remove(old.id)?.stop() }
+        hosts = usable
+        if (usable.isNotEmpty() && watched.removeAll { id -> usable.none { it.id == id } }) save()
+        update()
+    }
+
+    fun host(id: String) = hosts.firstOrNull { it.id == id }
+    fun link(id: String): AgentLink = links.getOrPut(id) { AgentLink(id, viewModelScope, script, { own }) { connect(id) } }
+
+    fun watch(id: String) { if (id !in watched) { watched += id; save() }; update() }
+    fun unwatch(id: String) { watched -= id; save(); links.remove(id)?.stop(); desks.keys.removeAll { it.startsWith("$id/") } }
+    /** Adds an agent, or replaces the one with its id. */
+    fun keep(kind: AgentKind) {
+        own = if (own.any { it.id == kind.id }) own.map { if (it.id == kind.id) kind else it } else own + kind
+        saveOwn()
+    }
+    fun forget(kind: AgentKind) { own = own.filterNot { it.id == kind.id }; saveOwn() }
+    private fun saveOwn() = writeNote("agents.own", JSONArray(own.map { JSONObject().put("id", it.id).put("name", it.label).put("command", it.command) }).toString())
+
+    private fun save() = writeNote("agents.hosts", JSONArray(watched.toList()).toString())
+
+    fun showInbox(show: Boolean) { visible = show; update() }
+    fun openWorkspace(host: String?) { openHost = host; update() }
+    fun enter(host: String) { workspaces += host; update() }
+    fun leave(host: String) { workspaces -= host; if (workspaces.isEmpty()) openHost = null; update() }
+    fun chooseAlerts(on: Boolean) { alerts = on; writeNote("agents.alerts", if (on) "yes" else "no"); update() }
+
+    /** Hosts to keep connected in the background, by name. */
+    val background: List<String> get() = if (alerts) watched.mapNotNull { id -> host(id)?.label } else emptyList()
+
+    fun update() {
+        for (host in hosts) {
+            val wanted = host.id in watched && (visible || alerts) || host.id == openHost || host.id in workspaces
+            if (wanted) link(host.id).start() else links[host.id]?.stopSoon()
+        }
+    }
+
+    fun stopAll() { links.values.forEach { it.stop() } }
+
+    val sessions: List<AgentSession> @Composable get() {
+        val now by produceState(System.currentTimeMillis() / 1000) { while (true) { delay(20_000); value = System.currentTimeMillis() / 1000 } }
+        return now.let { hosts.flatMap { host ->
+            val link = links[host.id] ?: return@flatMap emptyList()
+            key(host.id) { sessionsOf(host, link.snapshot.collectAsState().value, link.state.collectAsState().value == LinkState.Online) }
+        } }
+    }
+
+    fun current(): List<AgentSession> = hosts.flatMap { host ->
+        links[host.id]?.let { sessionsOf(host, it.snapshot.value, it.state.value == LinkState.Online) }.orEmpty()
+    }
+
+    private fun sessionsOf(host: Host, snapshot: HostSnapshot?, online: Boolean): List<AgentSession> =
+        snapshot?.panes.orEmpty().mapNotNull { found ->
+            val desk = desks["${host.id}/${found.key}"]
+            val pane = found.assuming(desk?.lastKind?.takeIf { !desk.left })
+            // An agent that has exited stays only while its workspace is open.
+            if (pane.kind == null && desk?.lastKind == null) return@mapNotNull null
+            describe(host, pane, snapshot!!, online, desk)
+        }
+
+    private fun notice() {
+        for (link in links.values) link.snapshot.value?.panes?.forEach { desks["${link.hostId}/${it.key}"]?.see(it) }
+        val sessions = current()
+        waiting = sessions.count { it.state == AgentState.NeedsYou }
+        for (session in sessions) {
+            val before = known.put(session.id, session.state to session.ask?.id) ?: continue
+            if (before.first == session.state && (session.ask == null || before.second == session.ask.id)) continue
+            desks[session.id]?.changed(session)
+            if (!foreground && (session.state == AgentState.NeedsYou || session.state == AgentState.Done)) news.tryEmit(session)
+        }
+    }
+
+    fun desk(hostId: String, key: String): AgentDesk = desks.getOrPut("$hostId/$key") { AgentDesk(hostId, key, link(hostId), viewModelScope) }
+
+    /** Starts [kind] in a new tmux session and returns its name. */
+    suspend fun launch(hostId: String, folder: String, kind: AgentKind): String {
+        watch(hostId)
+        openWorkspace(hostId)
+        val link = link(hostId)
+        val stem = (folder.trimEnd('/').substringAfterLast('/').ifEmpty { "home" } + "-" + if (kind.custom) kind.label.lowercase() else kind.id).replace(Regex("[^a-zA-Z0-9_-]"), "-").take(48)
+        val command = link.startCommand(kind)
+        val result = link.run("cd -- ${quote(folder)} || exit 90; n=${quote(stem)}; i=2; while tmux has-session -t \"=\$n\" 2>/dev/null; do n=${quote(stem)}-\$i; i=\$((i+1)); done; " +
+            // The agent is typed into a normal shell, so its own profile applies and the shell remains when it exits.
+            "tmux new-session -d -s \"\$n\" -c ${quote(folder)} && ${mark("\"=\$n:\"", kind)}tmux send-keys -t \"=\$n:\" ${quote("clear; $command")} Enter && printf %s \"\$n\"", 30)
+        check(result.exit != 90) { "Couldn’t open $folder on this host." }
+        check(result.exit == 0) { "Couldn’t start a tmux session. ${result.output.take(160)}".trim() }
+        rememberFolder(hostId, folder)
+        return result.output.lines().last().trim()
+    }
+
+    fun recentFolders(hostId: String): List<String> = readNote("agents.folders.$hostId").lines().filter { it.startsWith("/") }
+    private fun rememberFolder(hostId: String, folder: String) =
+        writeNote("agents.folders.$hostId", (listOf(folder) + recentFolders(hostId)).distinct().take(8).joinToString("\n"))
+
+    suspend fun end(session: AgentSession): String? {
+        val result = link(session.hostId).run("tmux kill-session -t ${quote("=" + session.pane.session)}", 20)
+        return if (result.exit == 0) null else "Couldn’t end the session."
+    }
+
+    suspend fun rename(session: AgentSession, name: String): String? {
+        require(muxName.matches(name))
+        val result = link(session.hostId).run("tmux rename-session -t ${quote("=" + session.pane.session)} ${quote(name)}", 20)
+        return if (result.exit == 0) null else "Couldn’t rename the session. Another one may use that name."
+    }
+
+    private var listening = false
+    fun listenForAlerts(show: (com.shelly.app.session.AgentAlert) -> Unit, locked: () -> Boolean) {
+        if (listening) return
+        listening = true
+        viewModelScope.launch {
+            news.collect { show(alertFor(it, locked(), runCatching { com.shelly.app.ui.library.production(it.hostId) }.getOrDefault(true))) }
+        }
+        viewModelScope.launch {
+            com.shelly.app.session.AgentAlerts.answers.collect { reply ->
+                val session = current().firstOrNull { it.hostId == reply.hostId && it.pane.key == reply.key } ?: return@collect
+                // Only the request the alert was about.
+                val ask = session.ask?.takeIf { it.id == reply.askId } ?: return@collect
+                desk(reply.hostId, reply.key).answer(ask, if (reply.allow) allowOnce(session.kind) else decline(session.kind, ""))
+            }
+        }
+    }
+
+    fun installer(hostId: String) = HelperInstaller(hostId, link(hostId), script, asset)
+    override fun onCleared() = stopAll()
+}
+
+internal fun readOwn(text: String): List<AgentKind> = runCatching {
+    val list = JSONArray(text)
+    (0 until list.length()).map { list.getJSONObject(it) }.map { AgentKind.own(it.getString("id"), it.getString("name"), it.getString("command")) }
+        .filter { it.id.startsWith("own-") && AgentKind.problem(it.label, it.command) == null }
+}.getOrDefault(emptyList())
+
+/** Names the agent on its pane, because someone's own agent may run under any name. Older versions of tmux have no options for panes. */
+internal fun mark(target: String, kind: AgentKind): String = if (!kind.custom) "" else
+    "{ tmux set-option -p -t $target @shelly_agent ${kind.id} 2>/dev/null || tmux set-option -w -t $target @shelly_agent ${kind.id}; } && "
+
+private val emphasis = Regex("\\*\\*|`|^#+ ")
+private val leadingMark = Regex("^[^\\p{L}\\p{N}/~]*(Action Required \\| |π - |OC \\| )?")
+
+internal fun describe(host: Host, pane: AgentPane, snapshot: HostSnapshot, online: Boolean, desk: AgentDesk?): AgentSession {
+    val report = snapshot.reports[pane.key]?.takeIf { pane.kind == null || pane.kind.chat && it.agent == pane.kind.id }
+    val asks = snapshot.asks(pane)
+    // An agent may ask several things at once. The next one shows as soon as this one is answered.
+    val ask = asks.firstOrNull { desk?.answered?.contains(it.id) != true }
+    var state = snapshot.state(pane)
+    if (state == AgentState.NeedsYou && ask == null && desk != null && asks.isNotEmpty()) state = AgentState.Working
+    val kind = pane.kind ?: desk?.lastKind ?: AgentKind.Claude
+    if (state == AgentState.Ended && !pane.dead && desk?.starting == true) state = AgentState.Open
+    val name = pane.title.replace(leadingMark, "").removeSuffix(" | " + pane.project).trim().let {
+        // Hermes adds the folder, after the task or, before there is one, after the model.
+        if (kind == AgentKind.Hermes && " · " in it) it.substringBeforeLast(" · ").takeIf { task -> ' ' in task }.orEmpty() else it
+    }.let {
+        // Others show their own name or state with the folder, such as "Ready (web app)", which says nothing new.
+        if (!kind.chat && it.contains(pane.project)) "" else it
+    }
+    val question = (ask?.payload ?: report?.payload?.takeIf { state == AgentState.NeedsYou })?.let(::askSummary)
+    val title = desk?.reader?.title ?: name.takeIf {
+        it.isNotBlank() && !it.equals(kind.label, true) && !it.equals(kind.command, true) && !it.equals(kind.program.substringAfterLast('/'), true) && !it.equals(host.label, true) && !it.equals(pane.machine, true) && !it.equals(pane.machine.substringBefore('.'), true) &&
+            !it.equals("localhost", true) && '@' !in it && !it.startsWith("/") && !it.startsWith("~")
+    } ?: pane.project
+    val activity = question ?: when (report?.event) {
+        "UserPromptSubmit" -> report.payload.optString("prompt")
+        "Stop" -> report.payload.optString("last_assistant_message")
+        else -> ""
+    }.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().replace(emphasis, "").take(160)
+    return AgentSession(kind, host.id, host.label, pane, state, title, activity, maxOf(report?.at ?: 0, snapshot.tools[pane.key] ?: 0), report, ask, online)
+}
+
+internal fun askSummary(payload: JSONObject): String {
+    val input = payload.optJSONObject("tool_input") ?: JSONObject()
+    return when (val tool = payload.optString("tool_name")) {
+        "" -> payload.optString("title").replace('\n', ' ').trim()
+        "Confirm" -> input.optString("title")
+        "AskUserQuestion" -> input.optJSONArray("questions")?.optJSONObject(0)?.optString("question").orEmpty()
+        "ExitPlanMode" -> "Review the plan"
+        else -> (if (payload.has("choices")) toolStep("", tool, input) else claudeStep("", tool, input)).let { (it.verb + " " + it.target).trim() }
+    }
+}
+
+internal class Upload(val name: String) {
+    var path by mutableStateOf<String?>(null)
+    var failed by mutableStateOf(false)
+}
+
+/** One open workspace: its draft, its conversation and its project. Lives in memory only. */
+internal class AgentDesk(val hostId: String, val key: String, val link: AgentLink, private val scope: CoroutineScope) {
+    var draft by mutableStateOf(TextFieldValue())
+    /** Quoted code and mentioned output, sent above the message. */
+    val quotes = mutableStateListOf<Quote>()
+    val uploads = mutableStateListOf<Upload>()
+    var terminal by mutableStateOf<Boolean?>(null)
+    /** Whether this host reports to Shelly. Null until checked. */
+    var chatInstalled by mutableStateOf<Boolean?>(null)
+    var setupDismissed by mutableStateOf(false)
+    /** The shell the workspace opened to show the terminal. It closes with the workspace; tmux keeps running. */
+    var tab: String? = null
+    var sending by mutableStateOf(false)
+        private set
+    var problem by mutableStateOf<String?>(null)
+    val answered = mutableStateListOf<String>()
+    var lastKind by mutableStateOf<AgentKind?>(null)
+    /** Set for a moment after Shelly started the agent, before the host lists it. */
+    var starting by mutableStateOf(false)
+        private set
+    /** The mode read from the screen after changing it. The conversation catches up with the next message. */
+    var mode by mutableStateOf<String?>(null)
+        private set
+    /** Sent, but not in the conversation yet. */
+    val pending = mutableStateListOf<String>()
+    private var sent = ""
+    var reader by mutableStateOf<TranscriptReader?>(null)
+        private set
+    var items by mutableStateOf(emptyList<ChatItem>())
+        private set
+    /** True once the first part of the transcript has been read. */
+    var loaded by mutableStateOf(false)
+        private set
+    var git by mutableStateOf<GitStatus?>(null)
+        private set
+    var gitChecked by mutableStateOf(false)
+        private set
+    var gitProblem by mutableStateOf<String?>(null)
+        private set
+    var projectFiles by mutableStateOf(emptyList<String>())
+        private set
+    var commands by mutableStateOf(emptyList<SlashCommand>())
+        private set
+    val viewed = mutableStateMapOf<String, Int>()
+    val pictures = Pictures(link)
+    private var followed: String? = null
+    private var folder = ""
+    private var gitJob: Job? = null
+
+    data class Quote(val label: String, val text: String)
+    val repo get() = GitRepo(folder) { command, seconds -> link.run(command, seconds) }
+
+    /** Whether the agent is known to have ended. A script that runs in its shell afterwards isn't the agent. */
+    var left by mutableStateOf(false)
+        private set
+
+    /** The shell the agent left is in use, so the card about it stays away. */
+    var usingShell by mutableStateOf(false)
+
+    /** The terminal's background while it is shown. */
+    var backdrop by mutableStateOf<androidx.compose.ui.graphics.Color?>(null)
+
+    /** Resuming ended straight away, usually because there was no conversation. Offer a new one. */
+    var nothingToResume by mutableStateOf(false)
+        private set
+
+    /** Resume was chosen in the menu, so the card starts it by itself. */
+    var resumeNow by mutableStateOf(false)
+
+    /** Shelly is starting the agent, and it isn't in front yet. */
+    var covered by mutableStateOf(false)
+        private set
+    /** This phone's client in tmux, so that one a lost connection left behind can be told from someone else. */
+    private var client = ""
+
+    /** Hides what tmux adds to the agent. What someone else would see stays as it is. */
+    suspend fun clean(pane: AgentPane) {
+        client = link.run(TmuxView.clean(pane.pane, client), 15).output.lines().last().trim().takeIf { it.all(Char::isDigit) }.orEmpty()
+    }
+
+    private var present = false
+    private var startJob: Job? = null
+
+    fun see(pane: AgentPane) {
+        present = pane.kind != null
+        if (pane.kind != null) { lastKind = pane.kind; left = false; if (!pane.kind.fullscreen) covered = false }
+        else if (!starting && (pane.dead || pane.command in Shells)) left = true
+    }
+
+    fun started(kind: AgentKind, resumed: Boolean = false) {
+        lastKind = kind
+        left = false
+        usingShell = false
+        starting = true
+        nothingToResume = false
+        startJob?.cancel()
+        covered = true
+        startJob = scope.launch {
+            launch {
+                try { link.snapshot.value?.panes?.firstOrNull { it.key == key }?.let { if (it.kind == null || kind.fullscreen) link.awaitAgent(it, kind) } } catch (_: Exception) { currentCoroutineContext().ensureActive() }
+                covered = false
+            }
+            delay(25_000); starting = false; nothingToResume = resumed && !present
+        }
+    }
+
+    private fun settle() {
+        if (pending.isEmpty()) return
+        val said = items.takeLast(40).mapNotNull { (it as? ChatItem.Prompt)?.text ?: (it as? ChatItem.Shell)?.let { shell -> "!" + shell.command } }.map { it.filterNot(Char::isWhitespace) }
+        pending.removeAll { it.filterNot(Char::isWhitespace) in said }
+    }
+
+    fun changed(session: AgentSession) { 
+        if (session.state == AgentState.Working) return
+        pending.clear()
+        refreshGit(session.pane.folder)
+    }
+
+    fun refreshGit(at: String = folder) {
+        folder = at
+        if (folder.isEmpty()) return
+        gitJob?.cancel()
+        gitJob = scope.launch {
+            try {
+                git = repo.status()
+                gitProblem = null
+                gitChecked = true
+            } catch (failure: Exception) {
+                currentCoroutineContext().ensureActive()
+                gitProblem = failure.message ?: "Couldn’t read the project."
+            }
+        }
+    }
+
+    suspend fun loadHints(kind: AgentKind, at: String) {
+        folder = at
+        try {
+            commands = SlashCommand.builtIn(kind) + SlashCommand.parse(link.run(SlashCommand.find(kind, at), 20).output)
+            git?.root?.let { projectFiles = repo.files(it) }
+        } catch (_: Exception) { currentCoroutineContext().ensureActive() }
+    }
+
+    /** Runs until canceled, or until the file is gone. */
+    suspend fun follow(kind: AgentKind, path: String) {
+        loaded = false
+        // A new conversation starts empty, before it has a file.
+        if (followed != null && followed != path) { items = emptyList(); reader = null }
+        followed = path
+        link.conversation(kind, path, waiting = { loaded = true }) { next, all ->
+            items = all
+            settle()
+            mode = null
+            reader = next
+            loaded = true
+        }
+    }
+
+    val canSend get() = !sending && uploads.none { it.path == null } && (draft.text.isNotBlank() || quotes.isNotEmpty() || uploads.isNotEmpty())
+
+    fun message(): String = buildList {
+        quotes.forEach { add(it.label + "\n" + it.text) }
+        if (draft.text.isNotBlank()) add(draft.text.trim())
+        uploads.mapNotNull { it.path }.forEach(::add)
+    }.joinToString("\n\n")
+
+    suspend fun send(pane: AgentPane): Boolean {
+        if (!canSend) return false
+        val text = message()
+        if (text.length > 60_000) { problem = "This message is too long. Shorten it, or attach it as a file."; return false }
+        sending = true
+        problem = null
+        try {
+            problem = link.send(pane, text, sent)
+            if (problem == null) {
+                sent = text
+                if (!text.startsWith("/")) pending += text
+                draft = TextFieldValue(); quotes.clear(); uploads.clear()
+            }
+            return problem == null
+        } catch (failure: Exception) {
+            currentCoroutineContext().ensureActive()
+            // The connection may have dropped after the host accepted it.
+            problem = "Not sure this was sent. Check the terminal before sending it again."
+            return false
+        } finally { sending = false }
+    }
+
+    fun stop(pane: AgentPane) {
+        scope.launch {
+            problem = try { link.stop(pane) } catch (failure: Exception) { currentCoroutineContext().ensureActive(); "Couldn’t reach the session." }
+        }
+    }
+
+    fun press(pane: AgentPane, key: String) {
+        scope.launch {
+            problem = try { link.press(pane, key) } catch (failure: Exception) { currentCoroutineContext().ensureActive(); "Couldn’t reach the session." }
+        }
+    }
+
+    /** The conversation learns of a new mode only with the next message, so ask the screen. */
+    suspend fun readMode(pane: AgentPane) {
+        try { mode = onScreen(pane) ?: mode } catch (_: Exception) { currentCoroutineContext().ensureActive() }
+    }
+
+    private suspend fun onScreen(pane: AgentPane) = link.screen(pane).let { if (pane.kind == AgentKind.OpenCode) agentOnScreen(it) else modeOnScreen(it) }
+
+    fun nextMode(pane: AgentPane) {
+        scope.launch {
+            problem = try {
+                val failed = link.press(pane, "BTab")
+                delay(350)
+                mode = onScreen(pane)
+                failed
+            } catch (failure: Exception) { currentCoroutineContext().ensureActive(); "Couldn’t reach the session." }
+        }
+    }
+
+    fun answer(ask: AgentAsk, decision: String) {
+        if (ask.id in answered) return
+        answered += ask.id
+        scope.launch {
+            problem = try { link.answer(ask, decision) } catch (failure: Exception) {
+                currentCoroutineContext().ensureActive()
+                "Couldn’t send the answer."
+            }
+            if (problem != null) answered -= ask.id
+        }
+    }
+
+    fun insert(text: String) {
+        val at = draft.selection.min.coerceIn(0, draft.text.length)
+        val before = draft.text.take(at)
+        val gap = if (before.isEmpty() || before.last().isWhitespace()) "" else " "
+        val next = before + gap + text
+        val rest = draft.text.drop(draft.selection.max.coerceIn(at, draft.text.length))
+        draft = TextFieldValue(next + (if (rest.isEmpty() || rest.first().isWhitespace()) rest else " $rest"), TextRange(next.length))
+    }
+
+    fun attach(name: String, finished: () -> Unit = {}, source: () -> InputStream) {
+        val upload = Upload(name)
+        uploads += upload
+        scope.launch {
+            try {
+                val host = checkNotNull(device.host(hostId))
+                upload.path = device.uploadTemporary(TemporaryUploadPlan.create(hostId, host.endpoint, name), source, ServiceLocator.hostTrust::confirm)
+            } catch (failure: Exception) {
+                currentCoroutineContext().ensureActive()
+                uploads -= upload
+                problem = "Couldn’t upload $name. Check that SFTP is enabled and /tmp is writable."
+            } finally { finished() }
+        }
+    }
+}
+
+/** Reads the conversation in [path] until canceled. [waiting] is called while there is no such file. */
+internal suspend fun AgentLink.conversation(kind: AgentKind, path: String, inside: Boolean = false, waiting: () -> Unit, changed: (TranscriptReader, List<ChatItem>) -> Unit) {
+    val next = TranscriptReader.of(kind) ?: return
+    if (next is ClaudeTranscript) next.inside = inside
+    val batch = mutableListOf<String>()
+    while (true) {
+        try {
+            // A copy kept by Shelly's plugin repeats a row each time it changes, so it takes more of them to go as far back.
+            follow(path, if (next is SharedTranscript) 1_200 else 400).collect { line ->
+                when (line) {
+                    "!" -> { batch.clear(); batch += "!" }
+                    "." -> {
+                        val all = withContext(Dispatchers.Default) {
+                            for (row in batch) if (row == "!") next.clear() else next.add(row)
+                            next.items
+                        }
+                        batch.clear()
+                        changed(next, all)
+                    }
+                    "-" -> Unit
+                    else -> batch += line
+                }
+            }
+            // The agent names the file before its first message creates it.
+            waiting()
+        } catch (_: Exception) { currentCoroutineContext().ensureActive() }
+        batch.clear()
+        delay(2_000)
+    }
+}
+
+/** [opensTerminal] commands show a menu that only the terminal can display. */
+internal data class SlashCommand(val name: String, val detail: String, val opensTerminal: Boolean = false) {
+    companion object {
+        fun builtIn(kind: AgentKind): List<SlashCommand> = when (kind) {
+            AgentKind.Claude -> listOf(SlashCommand("clear", "Start a new conversation"), SlashCommand("compact", "Summarize to free up context"),
+                SlashCommand("context", "Show context use", true), SlashCommand("init", "Write a CLAUDE.md for this project"),
+                SlashCommand("model", "Choose a model", true), SlashCommand("permissions", "Manage permission rules", true),
+                SlashCommand("resume", "Return to a past conversation", true), SlashCommand("usage", "Show plan limits", true))
+            AgentKind.Codex -> listOf(SlashCommand("new", "Start a new conversation"), SlashCommand("compact", "Summarize to free up context"),
+                SlashCommand("init", "Write an AGENTS.md for this project"), SlashCommand("model", "Choose a model", true),
+                SlashCommand("permissions", "Choose what Codex may do", true), SlashCommand("hooks", "Review and trust hooks", true),
+                SlashCommand("resume", "Return to a past conversation", true), SlashCommand("review", "Review changes", true),
+                SlashCommand("status", "Show session settings", true))
+            AgentKind.Pi -> listOf(SlashCommand("new", "Start a new conversation"), SlashCommand("compact", "Summarize to free up context"), SlashCommand("reload", "Reload extensions and settings"),
+                SlashCommand("model", "Choose a model", true), SlashCommand("thinking", "Choose how long it thinks", true), SlashCommand("resume", "Return to a past conversation", true),
+                SlashCommand("tree", "Go back to an earlier message", true), SlashCommand("session", "Show session details", true), SlashCommand("settings", "Open settings", true))
+            AgentKind.OpenCode -> listOf(SlashCommand("new", "Start a new conversation"), SlashCommand("compact", "Summarize to free up context"), SlashCommand("undo", "Undo the last message and its edits"),
+                SlashCommand("redo", "Bring back what was undone"), SlashCommand("models", "Choose a model", true), SlashCommand("agents", "Choose an agent", true),
+                SlashCommand("sessions", "Return to a past conversation", true), SlashCommand("status", "Show status", true))
+            else -> emptyList()
+        }
+
+        fun find(kind: AgentKind, folder: String): String = when (kind) {
+            AgentKind.Claude -> "for d in ${quote(folder)}/.claude \"\$HOME/.claude\"; do " +
+                "(cd \"\$d/commands\" 2>/dev/null && find . -name '*.md' | sed 's/^/C /'); (cd \"\$d/skills\" 2>/dev/null && find -L . -maxdepth 2 -name SKILL.md | sed 's/^/S /'); done | head -n 300"
+            AgentKind.Codex -> "cd \"\$HOME/.codex/prompts\" 2>/dev/null && find . -name '*.md' | sed 's/^/P /' | head -n 300"
+            AgentKind.Pi -> "(cd \"\$HOME/.pi/agent/prompts\" 2>/dev/null && find . -maxdepth 1 -name '*.md' | sed 's/^/C /'); (cd ${quote(folder)}/.pi/prompts 2>/dev/null && find . -maxdepth 1 -name '*.md' | sed 's/^/C /'); " +
+                "for d in \"\$HOME/.pi/agent/skills\" \"\$HOME/.agents/skills\" ${quote(folder)}/.pi/skills; do (cd \"\$d\" 2>/dev/null && find -L . -maxdepth 2 -name SKILL.md | sed 's/^/K /'); done | head -n 300"
+            AgentKind.OpenCode -> "for d in \"\$HOME/.config/opencode\" ${quote(folder)}/.opencode; do for n in command commands; do (cd \"\$d/\$n\" 2>/dev/null && find . -name '*.md' | sed 's/^/O /'); done; done | head -n 300"
+            else -> "true"
+        }
+
+        /** Where to go back to an earlier conversation. */
+        fun past(kind: AgentKind) = if (kind == AgentKind.OpenCode) "/sessions " else "/resume "
+
+        fun parse(text: String): List<SlashCommand> = text.lines().mapNotNull { line ->
+            val path = line.drop(2).removePrefix("./")
+            when {
+                line.startsWith("C ") -> SlashCommand(path.removeSuffix(".md").replace('/', ':'), "Your command")
+                // OpenCode keeps the folder in the name.
+                line.startsWith("O ") -> SlashCommand(path.removeSuffix(".md"), "Your command")
+                line.startsWith("K ") -> SlashCommand("skill:" + path.substringBefore('/'), "Skill")
+                line.startsWith("S ") -> SlashCommand(path.substringBefore('/'), "Skill")
+                line.startsWith("P ") -> SlashCommand("prompts:" + path.removeSuffix(".md"), "Your prompt")
+                else -> null
+            }
+        }.distinctBy { it.name }.sortedBy { it.name }
+    }
+}
+
+/** OpenCode names its agent under the message field, as in "Build · model". */
+internal fun agentOnScreen(screen: String): String? =
+    screen.lines().asReversed().firstNotNullOfOrNull { Regex("^\\s*[┃│]\\s+(\\p{L}[\\w-]*)\\s+·\\s").find(it)?.groupValues?.get(1)?.lowercase() }
+
+/** Claude Code names its mode in the last lines of the screen. */
+internal fun modeOnScreen(screen: String): String? {
+    val text = screen.lines().filter(String::isNotBlank).takeLast(4).joinToString("\n")
+    return when {
+        "plan mode on" in text -> "plan"
+        "accept edits on" in text -> "acceptEdits"
+        "auto mode on" in text -> "auto"
+        "bypass permissions on" in text -> "bypassPermissions"
+        "manual mode on" in text || "? for shortcuts" in text -> "default"
+        else -> null
+    }
+}
+
+internal fun modeLabel(mode: String?): String? = when (mode) {
+    "default", "manual" -> "Ask first"
+    "acceptEdits" -> "Accept edits"
+    "plan" -> "Plan"
+    "auto" -> "Auto"
+    "bypassPermissions" -> "No limits"
+    "dontAsk" -> "Allowed only"
+    else -> null
+}
+
+/** What the type bar shows as the mode. Codex and Pi have none that can be changed with a key. */
+internal fun modeLabel(kind: AgentKind, mode: String?): String? = when (kind) {
+    AgentKind.Claude -> modeLabel(mode)
+    AgentKind.OpenCode -> mode?.replaceFirstChar { it.uppercaseChar() }
+    else -> null
+}

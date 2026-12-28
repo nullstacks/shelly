@@ -195,6 +195,17 @@ internal fun ShellySegments(labels: List<String>, index: Int, enabled: Boolean =
     BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup().background(ShellColors.Raised, ControlShape).padding(3.dp)) {
         val width = maxWidth / labels.size
         val x by animateDpAsState(width * index, ShellyMotion.selection, label = "Selection")
+        // At the largest text sizes a word can be wider than its segment. Shrink it instead of breaking it.
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val base = MaterialTheme.typography.labelLarge
+        val room = with(androidx.compose.ui.platform.LocalDensity.current) { (width - 10.dp).toPx() }
+        val fit = remember(labels, base, room, measurer) {
+            val words = labels.flatMap { it.split(' ') }
+            // Android scales large text unevenly, so measure each size rather than working out a ratio.
+            generateSequence(1f) { it - .05f }.takeWhile { it > .5f }.firstOrNull { scale ->
+                words.all { measurer.measure(it, base.copy(fontSize = base.fontSize * scale, fontWeight = FontWeight.SemiBold)).size.width <= room }
+            } ?: .5f
+        }
         Box(Modifier.matchParentSize().offset(x = x)) {
             Box(Modifier.width(width).fillMaxHeight().shadow(2.dp, RoundedCornerShape(10.dp))
                 .background(ShellColors.Surface, RoundedCornerShape(10.dp)))
@@ -204,7 +215,7 @@ internal fun ShellySegments(labels: List<String>, index: Int, enabled: Boolean =
                 Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(ControlShape)
                     .selectable(index == position, enabled = enabled, role = role) { select(position) }.padding(5.dp),
                     contentAlignment = Alignment.Center) {
-                    Text(label, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    Text(label, style = base.copy(fontSize = base.fontSize * fit), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         fontWeight = if (index == position) FontWeight.SemiBold else FontWeight.Normal)
                 }
             }

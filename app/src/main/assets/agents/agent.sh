@@ -1,0 +1,228 @@
+#!/bin/sh
+# Shelly agent helper, version 1.
+#
+# Lets the Shelly app show what coding agents in tmux are doing, and answer their questions.
+#   agent.sh hook AGENT EVENT   called by the agent, with the event as JSON on standard input
+#   agent.sh watch NAMES        run by Shelly over SSH while the app is connected
+#
+# It opens no ports and sends nothing anywhere. Events stay in ~/.shelly/run, readable only by you.
+# To remove it, use Host setup in Shelly, or delete ~/.shelly and the hooks that mention it.
+umask 077
+base="$HOME/.shelly"
+run="$base/run"
+
+now() { date +%s; }
+
+# A phone refreshes this once a second. Without a recent one, nothing here waits.
+phone() {
+    seen=$(cat "$run/lease" 2>/dev/null) || return 1
+    case $seen in ''|*[!0-9]*) return 1 ;; esac
+    [ $(($(now) - seen)) -le 12 ]
+}
+
+put() { # file, text: other readers never see half a file
+    printf '%s\n' "$2" > "$1.$$.tmp" && mv -f "$1.$$.tmp" "$1"
+}
+
+# The agent's own record of the conversation. The first match is the agent's, never text from a tool.
+transcript() {
+    case $1 in *'"transcript_path":"'*) ;; *) return ;; esac
+    rest=${1#*'"transcript_path":"'}
+    printf %s "${rest%%'"'*}"
+}
+
+# Whether the call this request is about got its result after byte $3 of the record.
+# Agents ask about several calls at once, so another call's result says nothing about this one.
+settled() { # record, payload, size
+    tool=${2#*'"tool_name":"'}
+    input=${2#*'"tool_input":'}
+    input=${input%',"permission_suggestions":'*}
+    [ "$input" != "$2" ] || return 1
+    call="\"name\":\"${tool%%'"'*}\",\"input\":$(printf %s "$input" | LC_ALL=C cut -c1-1500 | sed 's/} *$//')"
+    line=$(tail -n 60 "$1" | LC_ALL=C grep -F -e "$call" | tail -n 1)
+    [ -n "$line" ] || return 1
+    line=${line%%"$call"*}
+    line=${line##*'"id":"'}
+    tail -c +$(($3 + 1)) "$1" | grep -qF "\"tool_use_id\":\"${line%%'"'*}\""
+}
+
+# Prints "SERVER PANE" for a Codex event, or nothing when that isn't certain.
+# Codex may run hooks from a background process it shares between sessions. That one keeps the
+# TMUX_PANE it was first started with, so look at terminals instead: first the one this process
+# belongs to, then the only Codex in the event's folder, then the one that shows the event's title.
+codex_pane() { # payload
+    HOOK_CWD= HOOK_NAME=
+    case $1 in *'"cwd":"'*) HOOK_CWD=${1#*'"cwd":"'}; HOOK_CWD=${HOOK_CWD%%'"'*} ;; esac
+    case $1 in *'"session_id":"'*)
+        id=${1#*'"session_id":"'}; id=${id%%'"'*}
+        HOOK_NAME=$(grep -F "\"id\":\"$id\"" "${CODEX_HOME:-$HOME/.codex}/session_index.jsonl" 2>/dev/null | tail -n 1 | sed -n 's/.*"thread_name":"\([^"\\]*\)".*/\1/p') ;;
+    esac
+    export HOOK_CWD HOOK_NAME
+    {
+        ps -A -o pid,ppid,tty,args 2>/dev/null
+        echo //:
+        LC_ALL=${LC_ALL:-C.UTF-8} tmux -u list-panes -a -F '#{pid}//:#{pane_id}//:#{pane_tty}//:#{pane_current_path}//:#{pane_title}' 2>/dev/null
+    } | awk -v pid="$PPID" '
+        $0 == "//:" { panes = 1; next }
+        !panes { up[$1] = $2; tty[$1] = $3; if ($0 ~ / app-server( |$)/) shared[$1] = 1; else if ($3 != "?" && $4 ~ /(^|\/)codex$/ && $0 !~ / --no-daemon/) codex[$3] = 1; next }
+        { n = split($0, f, "//:"); t = f[3]; sub(/^\/dev\//, "", t); at[t] = f[1] " " f[2]
+          if (codex[t] && f[4] == ENVIRON["HOOK_CWD"]) { near++; one = at[t]
+            if (ENVIRON["HOOK_NAME"] != "" && index(f[5], ENVIRON["HOOK_NAME"])) { named++; that = at[t] } } }
+        END {
+            # The shared process is a child of whichever Codex came first, so stop there.
+            for (i = 0; i < 6 && pid > 1 && !(pid in shared); i++) { if (tty[pid] in at) { print at[tty[pid]]; exit } pid = up[pid] }
+            # A Codex outside tmux could be the one in this folder.
+            for (t in codex) if (!(t in at)) outside = 1
+            if (near == 1 && !outside) print one; else if (named == 1) print that
+        }'
+}
+
+hook() {
+    agent=$1 event=$2
+    # Read everything, even when ignoring it, so the agent never gets a broken pipe.
+    case $agent$event in claudePostToolUse) cat > /dev/null; payload='{}' ;; *) payload=$(tr '\r\n' '  ') ;; esac
+    if [ "$agent" = codex ]; then
+        found=$(codex_pane "$payload")
+        [ -n "$found" ] || return 0
+        server=${found% *} target=${found#* }
+    else
+        [ -n "$TMUX_PANE" ] && [ -n "$TMUX" ] || return 0
+        server=${TMUX#*,}
+        server=${server%%,*} target=$TMUX_PANE
+    fi
+    pane="$server.${target#%}"
+    mkdir -p "$run/state" "$run/ask" "$run/answer" || return 0
+    find "$run" -type f -mtime +1 -exec rm -f {} + 2>/dev/null
+    tab=$(printf '\t')
+    row="$agent$tab$event$tab$pane$tab$(now)"
+    case $event in
+        PostToolUse) put "$run/state/$pane.tool" "T$tab$row" ;;
+        *) put "$run/state/$pane.main" "E$tab$row$tab$payload" ;;
+    esac
+    [ "$event" = PermissionRequest ] || return 0
+    phone || return 0
+    id="$pane.$$"
+    trap 'rm -f "$run/ask/$id" "$run/answer/$id"' EXIT
+    trap 'exit 0' HUP INT TERM
+    put "$run/ask/$id" "Q$tab$row$tab$id$tab$payload"
+    # Quarter seconds. Claude keeps its own prompt open meanwhile, so there is time to read a plan.
+    left=7200
+    # Codex hides its prompt while this waits. Don't keep someone at the terminal waiting long.
+    if [ "$agent" = codex ]; then
+        left=480
+        case $(tmux list-clients -t "$target" -F '#{?#{==:#{client_pid},#{@shelly}},phone,computer}' 2>/dev/null) in *computer*) left=80 ;; esac
+    fi
+    record=$(transcript "$payload")
+    size=$(wc -c < "$record" 2>/dev/null) || size=0
+    while [ $left -gt 0 ]; do
+        if [ -f "$run/answer/$id" ]; then
+            # First, because a declined agent may stop at once, and stopped() looks for what came later.
+            put "$run/state/$pane.main" "E$tab$agent${tab}Answered$tab$pane$tab$(now)$tab$payload"
+            cat "$run/answer/$id"
+            return 0
+        fi
+        # The agent went away, or the phone did. Leave the question to the terminal.
+        kill -0 "$PPID" 2>/dev/null || return 0
+        if [ $((left % 8)) -eq 0 ]; then
+            phone || return 0
+            # Answered in the terminal. The agent doesn't say so, but the call's result follows.
+            case $(cat "$run/state/$pane.main" 2>/dev/null) in *"${tab}PermissionRequest$tab"*) ;; *) return 0 ;; esac
+            if [ -f "$record" ] && settled "$record" "$payload" "$size"; then
+                put "$run/state/$pane.main" "E$tab$agent${tab}Answered$tab$pane$tab$(now)$tab$payload"
+                return 0
+            fi
+        fi
+        left=$((left - 1))
+        sleep 0.25 2>/dev/null || sleep 1
+    done
+}
+
+panes() {
+    command -v tmux > /dev/null || { echo X; return; }
+    # No tmux value contains //: before the title, which comes last.
+    LC_ALL=${LC_ALL:-C.UTF-8} tmux -u list-panes -a -F \
+        'P//:#{pid}//:#{pane_id}//:#{session_name}//:#{pane_tty}//:#{pane_dead}//:#{pane_current_command}//:#{host}//:#{@shelly_agent}//:#{alternate_on}//:#{pane_current_path}//:#{pane_title}' 2>/dev/null
+    # Lists programs, not output. Only the ones that Shelly asked for by name leave this machine.
+    # Hermes may start as "python -c" with a page of code. Send its name instead: from that code, or from the
+    # process name it gives itself. A gateway serves every terminal and isn't a session.
+    # A "B" line says that a shell is running a script there, so it isn't waiting for a command.
+    {
+        ps -A -o tty,args 2>/dev/null
+        echo //:
+        ps -A -o tty,comm 2>/dev/null
+    } | grep -v '^?' | awk -v wanted="$wanted" '
+        BEGIN { n = split(wanted, w, " "); for (i = 1; i <= n; i++) if (w[i] ~ /^\//) part[w[i]] = 1; else name[w[i]] = 1 }
+        function base(path) { sub(/^.*\//, "", path); return path }
+        $0 == "//:" { names = 1; next }
+        names { if ($2 == "hermes" && !gateway[$1]) print "A", $1, "hermes"; next }
+        $2 ~ /(^|\/)([Pp]ython[0-9.]*|hermes)$/ && /hermes/ && (/ gateway( |$)/ || /.gateway., *.(run|start)/) { gateway[$1] = 1; next }
+        $2 ~ /(^|\/)[Pp]ython[0-9.]*$/ && / -c / && /hermes_cli|hermes_bootstrap|hermes-agent/ { print "A", $1, "hermes"; next }
+        {
+            program = base($2); sub(/^-/, "", program)
+            if (program in name) { print "A", $0; next }
+            shell = program ~ /^(sh|bash|zsh|fish|dash|ash|ksh|tcsh|csh)$/
+            if (shell && NF > 2 && $3 !~ /^-/) print "B", $1
+            if (!shell && program !~ /^([Pp]ython[0-9.]*|node|nodejs|bun|deno)$/) next
+            for (i = 3; i <= NF && $i ~ /^-/; i++) if (shell) next
+            script = base($i); plain = script; sub(/\.[A-Za-z]+$/, "", plain)
+            found = (script in name) || (plain in name) || /hermes_cli/
+            for (p in part) if (index($i, p)) found = 1
+            if (found) print "A", $0
+        }' | cut -c1-240 | sort -u
+}
+
+# Agents run no hook when they are interrupted or fail, but their record shows it.
+stopped() {
+    for file in "$run"/state/*.main; do
+        [ -f "$file" ] || continue
+        row=$(cat "$file")
+        IFS="$tab" read -r kind agent event pane at rest <<ROW
+$row
+ROW
+        case $event in UserPromptSubmit|Answered|PermissionRequest) ;; *) continue ;; esac
+        record=$(transcript "$row")
+        [ -f "$record" ] || continue
+        # Some shells compare whole seconds. After an answer, the same second still counts as later.
+        case $event in
+            Answered) [ ! "$file" -nt "$record" ] || continue ;;
+            *) [ "$record" -nt "$file" ] || continue ;;
+        esac
+        case $(tail -n 8 "$record" | grep -e '"type":"user"' -e '"type":"assistant"' -e '"type":"event_msg"' | tail -n 1 | cut -c1-4000) in
+            *'[Request interrupted by user'*|*'"isApiErrorMessage":true'*|*'"type":"turn_aborted"'*|*'"type":"task_complete"'*)
+                put "$file" "E$tab$agent${tab}Stopped$tab$pane$tab$(now)$tab${row#*"$tab$at$tab"}" ;;
+        esac
+    done
+}
+
+watch() {
+    # Stop when the app goes away: writing the heartbeat then fails.
+    trap 'exit 0' HUP INT TERM PIPE
+    last= list= tick=0
+    tab=$(printf '\t')
+    while :; do
+        [ $((tick % 3)) -eq 0 ] && list=$(panes)
+        events=
+        if [ -d "$run" ]; then
+            put "$run/lease" "$(now)"
+            [ $((tick % 2)) -ne 0 ] || stopped
+            events=$(cat "$run"/state/*.main "$run"/state/*.tool "$run"/ask/* 2>/dev/null)
+        fi
+        next="$list
+$events"
+        if [ "$next" != "$last" ] || [ $tick -eq 0 ]; then
+            printf '%s\n.\n' "$next" 2>/dev/null || exit 0
+            last=$next
+        elif [ $((tick % 5)) -eq 0 ]; then
+            printf -- '-\n' 2>/dev/null || exit 0
+        fi
+        tick=$((tick + 1))
+        sleep 1
+    done
+}
+
+case $1 in
+    hook) hook "$2" "$3" ;;
+    watch) shift; wanted=$*; watch ;;
+    *) echo "usage: agent.sh hook AGENT EVENT | watch NAMES" >&2; exit 2 ;;
+esac
+exit 0

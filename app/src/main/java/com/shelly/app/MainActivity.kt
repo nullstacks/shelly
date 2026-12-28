@@ -78,6 +78,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun receive(i:android.content.Intent){
+        com.shelly.app.session.AgentAlerts.receive(i)
         if(i.action==android.content.Intent.ACTION_SEND){
             @Suppress("DEPRECATION")
             val uri=i.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)

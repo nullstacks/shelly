@@ -112,6 +112,7 @@ private const val WideBreakpointDp = 600
 private const val SidebarWidthDp = 840
 private const val SidebarHeightDp = 480
 private const val FilesRoute = "sftp"
+private const val AgentRoute = "agent/{host}/{key}"
 private const val HistoryRoute = "history?host={host}"
 
 internal enum class Tab(
@@ -166,6 +167,12 @@ fun AppNav(
     val previewing by remember(activeFiles) { activeFiles.preview.map { it != null }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(remember(activeFiles) { activeFiles.preview.value != null })
     val assistant: AssistantViewModel = viewModel(factory = vmFactory { AssistantViewModel(ServiceLocator.aiStore) })
+    val agents: com.shelly.app.ui.agents.AgentsViewModel = viewModel(factory = vmFactory {
+        com.shelly.app.ui.agents.AgentsViewModel(
+            appContext.assets.open("agents/agent.sh").bufferedReader().readText().replace("\r", ""),
+            { com.shelly.app.data.device.ssh.connect(it, ServiceLocator.hostTrust::confirm) },
+            { name -> appContext.assets.open("agents/$name").bufferedReader().readText().replace("\r", "") })
+    })
     val tabs by terminal.tabs.collectAsStateWithLifecycle()
     LaunchedEffect(tabs) { assistant.retainSessions(tabs) }
     fun openAssistant() {
@@ -195,7 +202,25 @@ fun AppNav(
         val available = shellHosts.map { it.id }.toSet()
         terminal.tabs.value.filter { it.hostId !in available }.forEach { terminal.close(it.id) }
     }
-    SessionNotices(tabs, shellHosts, settings)
+    LaunchedEffect(hosts) { agents.useHosts(hosts) }
+    LaunchedEffect(workspace.hidden) { if (!workspace.shows(Feature.Agents) && agents.alerts) agents.chooseAlerts(false) }
+    fun openAgent(host: String, key: String) {
+        // Going from one agent to another replaces it, so Back always leads to the list.
+        nav.navigate("agent/${Uri.encode(host)}/${Uri.encode(key)}") {
+            nav.currentDestination?.route?.takeIf { it == AgentRoute }?.let { popUpTo(it) { inclusive = true } }
+        }
+    }
+    com.shelly.app.ui.agents.AgentAlertsEffect(agents, settings) { host, key -> openAgent(host, key) }
+    val needsYou = agents.waiting
+    var newAgent by rememberSaveable { mutableStateOf(false) }
+    if (newAgent) com.shelly.app.ui.agents.NewAgent(agents, hosts, entry?.takeIf { route == AgentRoute }?.arguments?.getString("host"), { newAgent = false; agents.openWorkspace(null) },
+        if (!assistant.config.enabled || !assistant.config.agent || assistant.config.model.isBlank()) null else ({ host, folder ->
+            newAgent = false
+            assistant.monitorHost = host
+            assistant.libraryChat().apply { if (empty) agentOn = agent != null; if (draft.isBlank()) draft = "In $folder: " }
+            nav.navigate("assistant") { launchSingleTop = true }
+        })) { host, key -> newAgent = false; openAgent(host, key) }
+    SessionNotices(tabs, shellHosts, settings, agents.background)
     // Leaving from the start screen would finish the activity and drop every shell. Keep them running instead.
     BackHandler(enabled = route == Tab.Connections.route && tabs.isNotEmpty() && settings.backgroundSessions) {
         (context as? Activity)?.moveTaskToBack(true)
@@ -308,9 +333,9 @@ fun AppNav(
 
     val draftIntensity = remember { mutableStateOf<Int?>(null) }
     // Avoid drawing complex paths underneath opaque readers and the terminal WebView.
-    val solid = route == TerminalRoute || (route == FilesRoute && previewing)
+    val solid = route == TerminalRoute || route == AgentRoute || (route == FilesRoute && previewing)
     DockScaffold(
-        currentTab, tabs.size, wide, ::select, workspace,
+        currentTab, tabs.size, wide, ::select, workspace, waiting = needsYou,
         background = if (solid) AppBackground.Default else settings.background,
         intensity = draftIntensity.value ?: settings.backgroundIntensity,
         backgroundColor = settings.backgroundColor, patternSize = settings.patternSize,
@@ -356,14 +381,28 @@ fun AppNav(
                     nav.navigate("assistant")
                 }
             }) }
+            composable(AgentRoute) { detail ->
+                val host = detail.arguments?.getString("host").orEmpty()
+                val key = detail.arguments?.getString("key").orEmpty()
+                androidx.compose.runtime.key(host, key) {
+                    com.shelly.app.ui.agents.AgentWorkspace(agents, host, key, terminal, { nav.popBackStack() }, { openAgent(it.hostId, it.pane.key) }, { newAgent = true }, ::openHost)
+                }
+            }
             composable(Tab.Sessions.route) {
-                Sessions(terminal,shellHosts,tabs,rememberFileTabs(files, shellHosts),{id,folder,name->
+                var page by rememberSaveable { mutableStateOf(if (agents.watching.isEmpty()) 1 else 0) }
+                val showAgents = workspace.shows(Feature.Agents)
+                val segments: @Composable () -> Unit = { ShellySegments(listOf("Agents", "Shells"), page) { page = it } }
+                if (page == 0 && showAgents) com.shelly.app.ui.agents.AgentInbox(agents, hosts, segments, { openAgent(it.hostId, it.pane.key) }, { session ->
+                    agents.desk(session.hostId, session.pane.key).terminal = true
+                    openAgent(session.hostId, session.pane.key)
+                }, { newAgent = true }, { editHost() })
+                else Sessions(terminal,shellHosts,tabs,rememberFileTabs(files, shellHosts),{id,folder,name->
                     openFiles(id)
                     files.active.open(folder)
                     files.active.openPreview(com.shelly.app.ui.sftp.SftpLocation(id,folder),com.shelly.app.data.RemoteFile(name,false))
                 },::openHost,::openFiles,{editHost()},{nav.navigate("shortcut_editor")},
                     terminalScheme = settings.scheme, showTerminalPreviews = workspace.sessionPreviews,
-                    onPreviewProtection = onSessionPreview, showFileTab = ::showFileTab)
+                    onPreviewProtection = onSessionPreview, showFileTab = ::showFileTab, segments = segments.takeIf { showAgents })
             }
             composable("automation") {
                 if (workspace.visible(Tab.Library) && workspace.shows(Feature.Automation))
@@ -487,6 +526,7 @@ fun AppNav(
             composable(TerminalRoute) {
                 TerminalScreen(terminal, assistant, { nav.navigate("ai_settings") },
                     files = rememberFileTabs(files, shellHosts), resumeFiles = ::showFileTab, newFiles = ::openNewFiles,
+                    agents = if (workspace.shows(Feature.Agents)) agents.sessions else emptyList(), openAgent = { openAgent(it.hostId, it.pane.key) },
                     onBack = { nav.popBackStack() })
             }
             composable(HostEditRoute, listOf(
@@ -517,6 +557,8 @@ internal fun DockScaffold(
     intensity: Int = AppBackground.InitialIntensity,
     backgroundColor: BackgroundColor = BackgroundColor.Original,
     patternSize: PatternSize = PatternSize.Medium,
+    /** Agents that wait for an answer. They take the badge over. */
+    waiting: Int = 0,
     content: @Composable RowScope.() -> Unit,
 ) {
     val destinations = Tab.entries.filter(workspace::visible)
@@ -526,6 +568,7 @@ internal fun DockScaffold(
     val keyboardOpen by remember(ime, density) {
         androidx.compose.runtime.derivedStateOf { ime.getBottom(density) > 0 }
     }
+    CompositionLocalProvider(LocalWaiting provides waiting) {
     val showDock = tab != null && !wide && !keyboardOpen
     Box(Modifier.fillMaxSize()) {
         BackgroundArt(background, intensity, Modifier.matchParentSize(), color = backgroundColor, size = patternSize)
@@ -556,7 +599,10 @@ internal fun DockScaffold(
             }
         }
     }
+    }
 }
+
+private val LocalWaiting = androidx.compose.runtime.compositionLocalOf { 0 }
 
 /** Reads per-tab status here so its changes redraw one screen, not the whole navigation host. */
 @Composable
@@ -579,7 +625,7 @@ private fun rememberFileTabs(files: FileSessions, shellHosts: List<Host>): List<
 
 /** Keeps the background service and its permission request in step with open work. Draws nothing. */
 @Composable
-private fun SessionNotices(tabs: List<TerminalTab>, shellHosts: List<Host>, settings: AppSettings) {
+private fun SessionNotices(tabs: List<TerminalTab>, shellHosts: List<Host>, settings: AppSettings, agentHosts: List<String>) {
     val context = LocalContext.current
     val appContext = context.applicationContext
     val sessionLabels = remember(tabs, shellHosts) {
@@ -587,14 +633,14 @@ private fun SessionNotices(tabs: List<TerminalTab>, shellHosts: List<Host>, sett
         tabs.mapNotNull { byId[it.hostId]?.label }
     }
     val tunnelNames=Tunnels.jobs.keys.toList()
-    LaunchedEffect(sessionLabels, settings.backgroundSessions, Transfers.running,tunnelNames) {
-        SessionKeeper.update(appContext, (if (settings.backgroundSessions) sessionLabels else emptyList())+tunnelNames.map{"Tunnel · $it"}+if(Transfers.running) listOf("File transfer") else emptyList())
+    LaunchedEffect(sessionLabels, settings.backgroundSessions, Transfers.running,tunnelNames, agentHosts) {
+        SessionKeeper.update(appContext, (if (settings.backgroundSessions) sessionLabels else emptyList())+tunnelNames.map{"Tunnel · $it"}+agentHosts.map{"Agents · $it"}+if(Transfers.running) listOf("File transfer") else emptyList())
     }
     // Ask once per launch, when the first session opens, so the background notification can be shown.
     var askedForNotifications by rememberSaveable { mutableStateOf(false) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(tabs.isNotEmpty(), settings.backgroundSessions,tunnelNames,Transfers.running) {
-        if (((tabs.isNotEmpty() && settings.backgroundSessions)||tunnelNames.isNotEmpty()||Transfers.running) && !askedForNotifications &&
+    LaunchedEffect(tabs.isNotEmpty(), settings.backgroundSessions,tunnelNames,Transfers.running, agentHosts.isNotEmpty()) {
+        if ((agentHosts.isNotEmpty()||(tabs.isNotEmpty() && settings.backgroundSessions)||tunnelNames.isNotEmpty()||Transfers.running) && !askedForNotifications &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -674,7 +720,7 @@ private fun SidebarRow(tab: Tab, selected: Boolean, sessions: Int, select: (Tab)
             tint = if (selected) ShellColors.Accent else ShellColors.TextLo)
         Text(tab.label, Modifier.weight(1f), color = if (selected) ShellColors.Accent else ShellColors.TextHi,
             style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
-        if (tab == Tab.Sessions && sessions > 0) SessionBadge(sessions)
+        if (tab == Tab.Sessions && (sessions > 0 || LocalWaiting.current > 0)) SessionBadge(sessions)
     }
 }
 
@@ -690,7 +736,7 @@ private fun RailItem(tab: Tab, selected: Boolean, sessions: Int, select: (Tab) -
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
         BadgedBox(badge = {
-            if (tab == Tab.Sessions && sessions > 0) SessionBadge(sessions, Modifier.offset(x = (-12).dp, y = 4.dp))
+            if (tab == Tab.Sessions && (sessions > 0 || LocalWaiting.current > 0)) SessionBadge(sessions, Modifier.offset(x = (-12).dp, y = 4.dp))
         }) {
             Box(Modifier.size(56.dp, 32.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(painterResource(tab.artwork(selected)), null, Modifier.size(23.dp), tint = tint)
@@ -709,8 +755,12 @@ private fun tabFill(selected: Boolean) = animateColorAsState(
 
 @Composable
 private fun SessionBadge(sessions: Int, modifier: Modifier = Modifier) {
-    Badge(modifier.semantics { contentDescription = if (sessions == 1) "1 open session" else "$sessions open sessions" },
-        containerColor = ShellColors.Accent, contentColor = ShellColors.Ink) { Text(sessions.toString()) }
+    val waiting = LocalWaiting.current
+    val count = if (waiting > 0) waiting else sessions
+    Badge(modifier.semantics {
+        contentDescription = if (waiting == 1) "1 agent needs you" else if (waiting > 1) "$waiting agents need you"
+            else if (sessions == 1) "1 open session" else "$sessions open sessions"
+    }, containerColor = if (waiting > 0) ShellColors.Amber else ShellColors.Accent, contentColor = ShellColors.Ink) { Text(count.toString()) }
 }
 
 @Composable
@@ -726,7 +776,7 @@ private fun DockItem(tab: Tab, current: Tab, sessions: Int, modifier: Modifier, 
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         BadgedBox(badge = {
-            if (tab == Tab.Sessions && sessions > 0) SessionBadge(sessions, Modifier.offset(x = (-4).dp, y = 3.dp))
+            if (tab == Tab.Sessions && (sessions > 0 || LocalWaiting.current > 0)) SessionBadge(sessions, Modifier.offset(x = (-4).dp, y = 3.dp))
         }) {
             Box(Modifier.size(48.dp, 30.dp), contentAlignment = Alignment.Center) {
                 Icon(painterResource(tab.artwork(selected)), null, Modifier.size(23.dp), tint = tint)

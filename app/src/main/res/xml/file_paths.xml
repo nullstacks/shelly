@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Photos taken for an agent. Each is deleted after its upload. -->
+    <cache-path name="camera" path="camera/" />
+    <!-- The last image shared from a conversation. The next one replaces it. -->
+    <cache-path name="shared" path="shared/" />
+</paths>

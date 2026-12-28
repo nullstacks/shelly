@@ -16,9 +16,10 @@ The [Shelly license](LICENSE) does not apply to the material below. Each item ke
 | Space Grotesk | OFL-1.1 | [License](app/src/main/assets/licenses/SpaceGrotesk-OFL.txt) |
 | Lucide icons | ISC, with parts under MIT | [License](app/src/main/assets/licenses/Lucide.txt) |
 | Simple Icons | CC0-1.0 | [License](icons/brands/LICENSE.md), [disclaimer](icons/brands/DISCLAIMER.md) |
+| LobeHub Icons, for coding agents | MIT | [License](app/src/main/assets/licenses/LobeIcons.txt), [list](icons/brands/SOURCES.md) |
 
 Shelly runs Mosh and PRoot as separate programs. You may copy, modify and share those programs under their GPL licenses.
 
 Libraries downloaded by the build, such as AndroidX, Kotlin, OkHttp, JSch and Bouncy Castle, are listed in [app/build.gradle.kts](app/build.gradle.kts) and keep their own licenses. Alpine Linux is downloaded separately, only when you turn on Local Linux.
 
-Operating system names and logos belong to their owners. Their use here identifies the systems and does not imply endorsement.
+Names and logos of operating systems and coding agents belong to their owners. Their use here identifies them and does not imply endorsement.

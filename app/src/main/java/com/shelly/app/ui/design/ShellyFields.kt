@@ -58,3 +58,15 @@ internal fun ShellyField(
         supportingText = supportingText, isError = isError, keyboardOptions = keyboardOptions,
         singleLine = singleLine, shape = shape, colors = fieldColors())
 }
+
+/** The borderless field inside a type bar. The bar draws the surface around it. */
+@Composable
+internal fun ShellyDraftField(value: TextFieldValue, onValueChange: (TextFieldValue) -> Unit, placeholder: String,
+    modifier: Modifier = Modifier, maxLines: Int = 6) {
+    TextField(value, onValueChange, modifier, placeholder = { Text(placeholder, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+        maxLines = maxLines, textStyle = MaterialTheme.typography.bodyLarge,
+        keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+        colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent))
+}

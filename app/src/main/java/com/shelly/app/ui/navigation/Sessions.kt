@@ -67,14 +67,20 @@ internal fun Page(
 
 /** [Page] for screens whose length depends on saved data. Only visible rows are composed. */
 @Composable
-internal fun LazyPage(title: String, content: LazyListScope.() -> Unit) {
+internal fun LazyPage(title: String, action: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit) {
     val inset = LocalDockInset.current
     ConstrainedContent(Modifier.statusBarsPadding().imePadding()) {
         LazyColumn(
             Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = PageGutter),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "title") { WorkspaceTitle(title, mark = true, horizontalPadding = 0.dp) }
+            item(key = "title") {
+                if (action == null) WorkspaceTitle(title, mark = true, horizontalPadding = 0.dp)
+                else Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { WorkspaceTitle(title, mark = true, horizontalPadding = 0.dp) }
+                    Box(Modifier.padding(top = 12.dp)) { action() }
+                }
+            }
             content()
             item(key = "end") { Spacer(Modifier.navigationBarsPadding().height(inset + 16.dp)) }
         }
@@ -164,6 +170,7 @@ internal fun Sessions(
     showTerminalPreviews: Boolean = true,
     onPreviewProtection: (Boolean) -> Unit = {},
     showFileTab: (String) -> Unit = showFile,
+    segments: (@Composable () -> Unit)? = null,
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val foreground = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
@@ -196,6 +203,7 @@ internal fun Sessions(
         tabs.mapNotNull { tab -> byId[tab.hostId]?.let { tab to it } }
     }
     LazyPage("Sessions") {
+        if (segments != null) item(key = "segments") { segments() }
         if (com.shelly.app.ui.sftp.Transfers.items.isNotEmpty())
             item(key = "transfers") { com.shelly.app.ui.sftp.QueueView() }
         if (tabs.isEmpty() && saved.length() > 0) item(key = "restore") {

@@ -108,7 +108,7 @@ class SessionService : Service() {
         return NotificationCompat.Builder(this, ChannelId)
             .setSmallIcon(R.drawable.ic_classic_nav_sessions)
             .setContentTitle(title)
-            .setContentText(if (labels.size == 1) "Tap to return to the terminal." else labels.joinToString(", "))
+            .setContentText(if (labels.size == 1) (if (labels[0].startsWith("Agents ·")) "Tap to open Shelly." else "Tap to return to the terminal.") else labels.joinToString(", "))
             .setContentIntent(PendingIntent.getActivity(this, 0, open, immutable))
             .addAction(0, if (labels.size == 1) "Disconnect" else "Disconnect all", PendingIntent.getService(this, 1, disconnect, immutable))
             .setOngoing(true)

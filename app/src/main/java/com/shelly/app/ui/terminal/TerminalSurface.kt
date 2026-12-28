@@ -83,6 +83,9 @@ internal class TerminalBridge(
         private set
     var awayFromBottom by mutableStateOf(false)
         private set
+    /** A program such as tmux has taken over the whole terminal. */
+    var alternate by mutableStateOf(false)
+        private set
     var failed by mutableStateOf(false)
         private set
     fun fail() {
@@ -196,6 +199,9 @@ internal class TerminalBridge(
 
         @JavascriptInterface
         fun scrollPosition(away: Boolean) { main.post { if (view != null) awayFromBottom = away } }
+
+        @JavascriptInterface
+        fun alternate(on: Boolean) { main.post { if (view != null) alternate = on } }
 
         @JavascriptInterface
         fun directory(path:String) {

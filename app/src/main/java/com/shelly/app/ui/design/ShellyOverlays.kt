@@ -1,5 +1,6 @@
 package com.shelly.app.ui.design
 
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.shelly.app.ui.theme.*
+import kotlinx.coroutines.launch
 
 internal enum class Presentation { Alert, Form, Action, Destructive, Disconnect }
 
@@ -188,6 +190,8 @@ internal fun ShellySheet(
     contentColor: Color = ShellColors.TextHi,
     shape: Shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
     dragHandle: (@Composable () -> Unit)? = { SheetGrip() },
+    /** For a sheet with pages inside. Its content can then use BackHandler, which the system's own sheet handling would skip. */
+    pages: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Tall sheets stop below the status bar and camera instead of running underneath them.
@@ -198,7 +202,43 @@ internal fun ShellySheet(
         onDismissRequest, sheetState = sheetState, shape = shape, sheetMaxWidth = 580.dp,
         containerColor = containerColor, contentColor = contentColor,
         scrimColor = Color.Black.copy(.5f), tonalElevation = 0.dp, dragHandle = dragHandle,
-    ) { Column(Modifier.heightIn(max = limit), content = content) }
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !pages),
+    ) {
+        val body = @Composable { Column(Modifier.heightIn(max = limit), content = content) }
+        // The sheet is its own window, with its own back button handling.
+        val owner = androidx.compose.ui.platform.LocalView.current.findViewTreeOnBackPressedDispatcherOwner()
+        if (!pages || owner == null) body()
+        else CompositionLocalProvider(androidx.activity.compose.LocalOnBackPressedDispatcherOwner provides owner) {
+            val scope = rememberCoroutineScope()
+            BackHandler { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismissRequest() } }
+            body()
+        }
+    }
+}
+
+/** Icons in the status and navigation bars that suit a page with its own background. They follow the theme again afterwards. */
+@Composable
+internal fun SystemBars(light: Boolean) {
+    val window = androidx.activity.compose.LocalActivity.current?.window ?: return
+    val usual = !ShellColors.dark
+    DisposableEffect(window, light, usual) {
+        val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        fun use(value: Boolean) { bars.isAppearanceLightStatusBars = value; bars.isAppearanceLightNavigationBars = value }
+        use(light)
+        onDispose { use(usual) }
+    }
+}
+
+/** A full-screen dialog has its own window, so its status bar icons need the theme's color too. */
+@Composable
+internal fun DialogBars() {
+    val window = (LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: return
+    val light = !ShellColors.dark
+    SideEffect {
+        val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        bars.isAppearanceLightStatusBars = light
+        bars.isAppearanceLightNavigationBars = light
+    }
 }
 
 @Composable
@@ -215,4 +255,18 @@ internal fun SheetHeader(title: String, action: String, close: () -> Unit) {
         ShellyTextButton(close) { Text(action, fontWeight = FontWeight.SemiBold) }
     }
     HorizontalDivider(thickness = Dp.Hairline, color = ShellColors.Outline)
+}
+
+/** A panel that slides in from the start edge. [open] stays with the caller. */
+@Composable
+internal fun ShellyDrawer(open: Boolean, dismiss: () -> Unit, panel: @Composable ColumnScope.() -> Unit, content: @Composable () -> Unit) {
+    val state = rememberDrawerState(DrawerValue.Closed) { true }
+    LaunchedEffect(open) { if (open) state.open() else state.close() }
+    // Swiping closes it without a tap, so tell the caller.
+    LaunchedEffect(state.currentValue) { if (state.currentValue == DrawerValue.Closed && open) dismiss() }
+    BackHandler(open, dismiss)
+    ModalNavigationDrawer(drawerState = state, gesturesEnabled = open, scrimColor = Color.Black.copy(.5f), drawerContent = {
+        ModalDrawerSheet(Modifier.widthIn(max = 320.dp), drawerContainerColor = ShellColors.Surface, drawerContentColor = ShellColors.TextHi,
+            drawerShape = RoundedCornerShape(topEnd = 30.dp, bottomEnd = 30.dp), drawerTonalElevation = 0.dp, content = panel)
+    }, content = content)
 }

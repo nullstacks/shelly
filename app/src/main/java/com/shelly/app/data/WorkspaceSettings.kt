@@ -7,7 +7,7 @@ import org.json.JSONObject
 enum class Feature {
     Sessions, Monitor, Library, SessionCount, Automation, Tunnels, RecentConnections,
     HomeHosts, HomeFiles, HomeSnippets, HomeHistory, TerminalFiles, TerminalNewTab,
-    Tmux, Containers,
+    Tmux, Containers, Agents,
 }
 
 enum class ConnectionBarPosition { Top, Bottom }

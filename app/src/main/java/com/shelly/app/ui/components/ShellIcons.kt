@@ -41,12 +41,14 @@ internal object ShellIcons {
     val Box by lazy { vector("Box", "M12 2L22 7V17L12 22 2 17V7Z", "M2 7L12 12 22 7M12 12V22M7 4.5L17 9.5", "", false, false) }
     val Brackets by lazy { vector("Brackets", "", "M8 4H4V20H8M16 4H20V20H16M10 12H14", "", false, false) }
     val BugReport by lazy { vector("BugReport", "M6 7H18V15A6 6 0 0 1 6 15Z", "M9 7L7 3M15 7L17 3M2 8L6 11M22 8L18 11M2 15H6M22 15H18M12 12V20", "", false, false) }
+    val Camera by lazy { vector("Camera", "M8 6L9.2 4.2Q10 3 11.5 3H12.5Q14 3 14.8 4.2L16 6H18Q22 6 22 10V16Q22 20 18 20H6Q2 20 2 16V10Q2 6 6 6Z", "M12 9A4 4 0 1 1 12 17A4 4 0 1 1 12 9Z", "", false, false) }
     val Certificate by lazy { vector("Certificate", "M5 9a7 7 0 1 0 14 0a7 7 0 1 0 -14 0Z", "M8 15L7 22 12 19 17 22 16 15M9 9L11 11 15 7", "", false, false) }
     val Check by lazy { vector("Check", "", "M5 12L10 17 20 6", "", false, false) }
     val CheckCircle by lazy { vector("CheckCircle", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0Z", "M7 12L10.5 15.5 17 9", "", false, false) }
     val Close by lazy { vector("Close", "", "M6 6L18 18M18 6L6 18", "", false, false) }
     val CloudUpload by lazy { vector("CloudUpload", "M7 19A5 5 0 0 1 6 9A7 7 0 0 1 19 10A4.6 4.6 0 0 1 18 19", "M8 14L12 10 16 14M12 10V22", "", false, false) }
     val Code by lazy { vector("Code", "", "M7 6L2 12 7 18M17 6L22 12 17 18M14 4L10 20", "", false, false) }
+    val Compass by lazy { vector("Compass", "M12 2A10 10 0 1 1 12 22A10 10 0 1 1 12 2Z", "M16 8L13.8 13.8 8 16 10.2 10.2Z", "", false, false) }
     val Config by lazy { vector("Config", "M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0Z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM12 2V5M12 19V22M2 12H5M19 12H22", "", false, false) }
     val Container by lazy { vector("Container", "M6 4H18Q22 4 22 8V16Q22 20 18 20H6Q2 20 2 16V8Q2 4 6 4Z", "M7 8V16M12 8V16M17 8V16M4 20V22M20 20V22", "", false, false) }
     val ContentCopy by lazy { vector("ContentCopy", "M10 8H19Q21 8 21 10V19Q21 21 19 21H10Q8 21 8 19V10Q8 8 10 8Z", "M4 16Q3 16 3 14V5Q3 3 5 3H14Q16 3 16 4", "", false, false) }
@@ -66,8 +68,10 @@ internal object ShellIcons {
     val Error by lazy { vector("Error", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0Z", "M12 7V12", "M10.8 16a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0Z", false, false) }
     val ExpandLess by lazy { vector("ExpandLess", "", "M5 15L12 8 19 15", "", false, false) }
     val ExpandMore by lazy { vector("ExpandMore", "", "M5 9L12 16 19 9", "", false, false) }
+    val FileDiff by lazy { vector("FileDiff", "M8 2H14L20 8V18Q20 22 16 22H8Q4 22 4 18V6Q4 2 8 2Z", "M12 7.5V13.5M9 10.5H15M9 17.5H15", "", false, false) }
     val FileDownload by lazy { vector("FileDownload", "", "M3 15V18Q3 21 6 21H18Q21 21 21 18V15M6 10L12 16 18 10M12 15V3", "", false, false) }
     val FileOpen by lazy { vector("FileOpen", "M12 22H7Q4 22 4 19V5Q4 2 7 2H14L20 8V10H12Z", "M14 3V8H19M13 20L21 12M15 12H21V18", "", false, false) }
+    val FileTree by lazy { vector("FileTree", "M12 3H19Q21 3 21 5V7Q21 9 19 9H12Q10 9 10 7V5Q10 3 12 3ZM12 15H19Q21 15 21 17V19Q21 21 19 21H12Q10 21 10 19V17Q10 15 12 15Z", "M4 3V15Q4 18 7 18H10M4 6H10", "", false, false) }
     val FileUpload by lazy { vector("FileUpload", "", "M3 15V18Q3 21 6 21H18Q21 21 21 18V15M6 9L12 3 18 9M12 4V15", "", false, false) }
     val Fingerprint by lazy { vector("Fingerprint", "", "M4 8Q6 2 12 2Q19 2 21 9M3 16Q5 15 5 12Q5 6 12 6Q18 6 18 12Q18 16 21 17M6 20Q9 17 9 12A3 3 0 0 1 15 12Q15 18 18 20M12 13Q12 18 10 22", "", false, false) }
     val Folder by lazy { vector("Folder", "M2 7Q2 4 5 4H9L12 7H19Q22 7 22 10V17Q22 20 19 20H5Q2 20 2 17Z", "M2 10H22", "", false, false) }
@@ -77,6 +81,8 @@ internal object ShellIcons {
     val FormatSize by lazy { vector("FormatSize", "", "M2 10H10M6 10V19M11 5H22M16.5 5V19", "", false, false) }
     val Fullscreen by lazy { vector("Fullscreen", "", "M3 9V5Q3 3 5 3H9M15 3H19Q21 3 21 5V9M21 15V19Q21 21 19 21H15M9 21H5Q3 21 3 19V15", "", false, false) }
     val FullscreenExit by lazy { vector("FullscreenExit", "", "M3 9H9V3M15 3V9H21M21 15H15V21M9 21V15H3", "", false, false) }
+    val GitBranch by lazy { vector("GitBranch", "M6 3A2.5 2.5 0 1 1 6 8A2.5 2.5 0 1 1 6 3ZM6 16A2.5 2.5 0 1 1 6 21A2.5 2.5 0 1 1 6 16ZM18 4A2.5 2.5 0 1 1 18 9A2.5 2.5 0 1 1 18 4Z", "M6 8V16M18 9V10Q18 13 15 13H9Q6 13 6 16", "", false, false) }
+    val Return by lazy { vector("Return", "", "M19 5V10Q19 14 15 14H5M9.5 9.5L5 14L9.5 18.5", "", false, false) }
     val GppGood by lazy { vector("GppGood", "M12 2Q16 5 21 5V11Q21 18 12 22Q3 18 3 11V5Q8 5 12 2Z", "M8 12L11 15 16 9", "", false, false) }
     val History by lazy { vector("History", "M4 8A9 9 0 1 1 3 14", "M3 3V9H9M12 7V12L16 14", "", false, false) }
     val Home by lazy { vector("Home", "M3 11L12 3 21 11V21H15V14H9V21H3Z", "", "", false, false) }
@@ -96,6 +102,7 @@ internal object ShellIcons {
     val Logs by lazy { vector("Logs", "M6 4H18Q22 4 22 8V16Q22 20 18 20H6Q2 20 2 16V8Q2 4 6 4Z", "M9 9H18M9 15H15", "M5 9a1 1 0 1 0 2 0a1 1 0 1 0 -2 0ZM5 15a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z", false, false) }
     val Markdown by lazy { vector("Markdown", "M6 4H18Q22 4 22 8V16Q22 20 18 20H6Q2 20 2 16V8Q2 4 6 4Z", "M6 15V9L9 12 12 9V15M17 9V15M15 13L17 15 19 13", "", false, false) }
     val Memory by lazy { vector("Memory", "M7 5H17Q19 5 19 7V17Q19 19 17 19H7Q5 19 5 17V7Q5 5 7 5Z", "M9 9H15V15H9ZM9 2V5M15 2V5M9 19V22M15 19V22M2 9H5M2 15H5M19 9H22M19 15H22", "", false, false) }
+    val Mic by lazy { vector("Mic", "M12 2Q16 2 16 6V11Q16 15 12 15Q8 15 8 11V6Q8 2 12 2Z", "M4.5 11Q4.5 18.5 12 18.5Q19.5 18.5 19.5 11M12 18.5V22", "", false, false) }
     val MonitorHeart by lazy { vector("MonitorHeart", "M5 3H19Q22 3 22 6V14Q22 17 19 17H5Q2 17 2 14V6Q2 3 5 3Z", "M5 11H8L10 7 13 14 15 10H19M12 17V21M8 21H16", "", false, false) }
     val Moon by lazy { vector("Moon", "M20.8 14A9 9 0 0 1 10 3A9 9 0 1 0 20.8 14Z", "", "", false, false) }
     val MoreHoriz by lazy { vector("MoreHoriz", "", "", "M3.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0ZM10.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0ZM17.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0Z", false, false) }

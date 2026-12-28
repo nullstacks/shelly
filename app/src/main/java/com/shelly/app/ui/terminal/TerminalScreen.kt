@@ -103,6 +103,8 @@ internal fun TerminalScreen(
     files: List<WorkspaceDockItem> = emptyList(),
     resumeFiles: (String) -> Unit = {},
     newFiles: (String) -> Unit = {},
+    agents: List<com.shelly.app.ui.agents.AgentSession> = emptyList(),
+    openAgent: (com.shelly.app.ui.agents.AgentSession) -> Unit = {},
     onBack: () -> Unit,
 ) {
     val repo = ServiceLocator.repo
@@ -306,6 +308,12 @@ internal fun TerminalScreen(
                                 onCloseActive = { confirmClose = true },
                                 modifier = Modifier.weight(1f),
                             )
+                            agents.firstOrNull { activeTab?.mux != null && it.hostId == activeTab.hostId && it.pane.session == activeTab.mux }?.let { agent ->
+                                val waiting = agent.state == com.shelly.app.data.agents.AgentState.NeedsYou
+                                DockIcon(com.shelly.app.ui.agents.agentIcon(agent.kind),
+                                    if (waiting) "Open ${agent.kind.label}, it needs you" else "Open ${agent.kind.label}",
+                                    { openAgent(agent) }, tint = if (waiting) ShellColors.Amber else ShellColors.TextHi)
+                            }
                             if (activeTab != null && provider.enabled) {
                                 val waiting = !sheet.visible && assistant.needsApproval(activeTab)
                                 Box {

@@ -49,3 +49,27 @@ Unmodified source SVGs from [Simple Icons 13.21.0](https://github.com/simple-ico
 - [OpenAI](https://openai.com/brand)
 - [Anthropic](https://www.anthropic.com)
 - [Ollama](https://github.com/ollama/ollama/issues/2152#issuecomment-1905286922)
+
+Marks from [LobeHub Icons 1.107.0](https://github.com/lobehub/lobe-icons) (MIT), with their paths joined into one:
+
+- [Pi](https://pi.dev)
+- [OpenCode](https://opencode.ai)
+- [Nous Research](https://nousresearch.com), for Hermes
+- [Amp](https://ampcode.com)
+- [Antigravity](https://antigravity.google)
+- [Cline](https://cline.bot)
+- [CodeBuddy](https://www.codebuddy.ai)
+- [Command Code](https://commandcode.ai)
+- [Cursor](https://cursor.com)
+- [Gemini](https://geminicli.com)
+- [GitHub Copilot](https://github.com/features/copilot)
+- [Goose](https://block.github.io/goose)
+- [Grok](https://x.ai)
+- [Junie](https://www.jetbrains.com/junie)
+- [Kilo Code](https://kilo.ai)
+- [Kimi](https://www.kimi.com)
+- [Kiro](https://kiro.dev)
+- [Mistral](https://mistral.ai)
+- [OpenHands](https://openhands.dev)
+- [Qoder](https://qoder.com)
+- [Qwen](https://qwen.ai)

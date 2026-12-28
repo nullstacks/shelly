@@ -27,10 +27,11 @@ window.installTerminalTouchScroll = (terminal, container) => {
     if (lines === 0) return;
     pendingPixels -= lines * cellHeight;
     if (delegatesScroll()) {
-      if (gesture) {
+      // A program hears of each event, not of its size. One for each line keeps up with a quick swipe.
+      for (let i = 0; gesture && i < Math.min(Math.abs(lines), 40); i++) {
         screen.dispatchEvent(new WheelEvent('wheel', {
           bubbles: true, cancelable: true, deltaMode: WheelEvent.DOM_DELTA_PIXEL,
-          deltaY: lines * cellHeight, clientX: gesture.x, clientY: gesture.y,
+          deltaY: Math.sign(lines) * cellHeight, clientX: gesture.x, clientY: gesture.y,
         }));
       }
     } else {
@@ -272,7 +273,10 @@ window.installTerminalTouchScroll = (terminal, container) => {
 
   terminal.onScroll(syncPosition);
   terminal.onResize(syncPosition);
-  terminal.buffer.onBufferChange(syncPosition);
+  terminal.buffer.onBufferChange(buffer => {
+    syncPosition();
+    Shelly.alternate(buffer.type === 'alternate');
+  });
 
   window.shellyLatestOutput = () => {
     stopScrolling();

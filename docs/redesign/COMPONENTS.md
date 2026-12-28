@@ -23,6 +23,8 @@ Use `FileIcon(file, side)` for remote entries. Directory names, exact filenames,
 | Offer a short list of actions | `ShellyMenu`, `ShellyMenuItem`, `ChoiceMenu` | Keep enabled states, labels and callbacks in the feature. |
 | Ask for confirmation | `ShellyConfirmation` | Pass a close callback that only dismisses. Confirm closes first, then invokes the action. Use `Presentation.Disconnect` for shell prompts with a separate Cancel surface. |
 | Present custom content | `ShellyAlert`, `ShellySheet` | Keep validation, long-running work and errors in the feature. |
+| Show code changes | `ShellyDiffLine`, `ShellyDiffBox`, `ShellyDiffGap` | Pass parsed `CodeLine`s. Code always runs left to right. Use `leftToRight()` for blocks and `inOrder()` for a path or command in a row. |
+| Dictate text | `rememberDictation`, `rememberMicrophone`, `DictationBar` | Explain the online speech service when `mayUseNetwork` is true. Put the text in a draft and never send it. |
 | Show feedback | `ShellySnackbarHost`, `ShellyProgress`, `WorkspaceEmpty` | Supply progress, status or recovery actions. |
 
 ## Host selection
@@ -66,6 +68,20 @@ Inside a card, pass `quiet = true` to `ChoiceMenu` to drop its outline and fill.
 Use `ShellyAlert` or `ShellyConfirmation` for prompts. `Action`, `Destructive` and `Disconnect` appear as a panel on the bottom edge of phones, and `Alert` and `Form` as a centered card. Put plain Shelly buttons in the button slots: `LocalAlertRole` gives them the filled style. Do not color their labels, because destructive buttons already have a red fill. Focus the first field of a form when it opens.
 
 `ShellySheet` is opaque and stops below the status bar. Give long content its own scrolling area.
+
+A sheet with its own pages, such as project review, passes `pages = true` and handles Back itself.
+
+## Agent chat
+
+Every agent with `chat = true` uses the same rows. A reader for its log turns lines into `ChatItem`s, and `AgentChat` draws them, so a new agent needs a reader and an `AgentPlugin`, not a new screen.
+
+- `AgentImages.kt` loads an image when it scrolls into view. Web images wait for a tap. `ImagePreview` is the full-screen viewer.
+- `AgentTasks.kt` draws a whole checklist and names each state for screen readers. Only the latest one is open.
+- `Subagents.kt` has the button under the header and the sheet. Anything that floats over the chat needs a solid background.
+- `AgentRequests.kt` draws approvals, questions and plans. When Shelly can't answer safely, show **Terminal** instead of guessing keys.
+- `AgentWorkspace.kt` paints the terminal's own background from edge to edge in **Terminal**, and `SystemBars` keeps the status and navigation icons readable on it. An agent has ended only when its pane is dead or a shell is in front.
+- `AgentKinds.kt` lists every agent. One without chat needs only a name, a command and a logo. Agents the user adds are `AgentKind`s too, so never compare an agent with a fixed list.
+- `TerminalCover` in `TerminalPane.kt` stands in front of the terminal until the agent is there to see. It always leaves a way to the terminal, because only that can say what went wrong. Use the terminal's colors on it.
 
 ## Assistant and mascots
 

@@ -21,13 +21,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-// Exec channels skip the login profile, so add the usual package manager locations.
-private fun tmuxCommand(script: String) = "sh -c " + quote(
-    "PATH=\"\$PATH:/usr/local/bin:/opt/homebrew/bin:/opt/local/bin:/home/linuxbrew/.linuxbrew/bin:" +
-        "\$HOME/.local/bin\"; export PATH; " + script)
-
 // tmux replaces tabs with underscores for non-UTF-8 clients. Session names cannot contain colons.
-private val ListSessions = tmuxCommand("command -v tmux >/dev/null || exit 127; " +
+private val ListSessions = hostShell("command -v tmux >/dev/null || exit 127; " +
     "LC_ALL=C tmux list-sessions -F '#{session_windows}:#{session_attached}:#{session_name}'")
 
 private data class SessionInfo(val name: String, val windows: Int, val attached: Boolean)
@@ -176,7 +171,7 @@ private fun TmuxPanel(host: Host, execute: suspend (String) -> ResultText, open:
             scope.launch {
                 loading = true
                 try {
-                    check(execute(tmuxCommand("tmux kill-session -t " + quote("=" + target))).exit == 0)
+                    check(execute(hostShell("tmux kill-session -t " + quote("=" + target))).exit == 0)
                     sessions = sessions.filterNot { it.name == target }
                     refresh()
                 } catch (_: Exception) {
