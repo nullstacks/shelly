@@ -135,40 +135,75 @@ internal class AgentsViewModel(
             val before = known.put(session.id, session.state to session.ask?.id) ?: continue
             if (before.first == session.state && (session.ask == null || before.second == session.ask.id)) continue
             desks[session.id]?.changed(session)
+            // Herdr calls an agent idle instead of done when its pane is the one in front there, even if nobody looks.
+            if (!foreground && session.report == null && before.first == AgentState.Working && session.state == AgentState.Ready) { news.tryEmit(session.copy(state = AgentState.Done)); continue }
             if (!foreground && (session.state == AgentState.NeedsYou || session.state == AgentState.Done)) news.tryEmit(session)
         }
     }
 
     fun desk(hostId: String, key: String): AgentDesk = desks.getOrPut("$hostId/$key") { AgentDesk(hostId, key, link(hostId), viewModelScope) }
 
-    /** Starts [kind] in a new tmux session and returns its name. */
-    suspend fun launch(hostId: String, folder: String, kind: AgentKind): String {
+    /** Starts [kind] in a new session in [runtime] and returns what its [AgentPane.mux] will be. */
+    suspend fun launch(hostId: String, folder: String, kind: AgentKind, runtime: AgentRuntime = TmuxRuntime): String {
         watch(hostId)
         openWorkspace(hostId)
         val link = link(hostId)
-        val stem = (folder.trimEnd('/').substringAfterLast('/').ifEmpty { "home" } + "-" + if (kind.custom) kind.label.lowercase() else kind.id).replace(Regex("[^a-zA-Z0-9_-]"), "-").take(48)
         val command = link.startCommand(kind)
+        val made = when (runtime) {
+            TmuxRuntime -> launchInTmux(link, folder, kind, command)
+            HerdrRuntime -> launchInHerdr(link, folder, kind, command)
+        }
+        rememberFolder(hostId, folder)
+        return made
+    }
+
+    private suspend fun launchInTmux(link: AgentLink, folder: String, kind: AgentKind, command: String): String {
+        val stem = (folder.trimEnd('/').substringAfterLast('/').ifEmpty { "home" } + "-" + if (kind.custom) kind.label.lowercase() else kind.id).replace(Regex("[^a-zA-Z0-9_-]"), "-").take(48)
         val result = link.run("cd -- ${quote(folder)} || exit 90; n=${quote(stem)}; i=2; while tmux has-session -t \"=\$n\" 2>/dev/null; do n=${quote(stem)}-\$i; i=\$((i+1)); done; " +
             // The agent is typed into a normal shell, so its own profile applies and the shell remains when it exits.
             "tmux new-session -d -s \"\$n\" -c ${quote(folder)} && ${mark("\"=\$n:\"", kind)}tmux send-keys -t \"=\$n:\" ${quote("clear; $command")} Enter && printf %s \"\$n\"", 30)
         check(result.exit != 90) { "Couldn’t open $folder on this host." }
         check(result.exit == 0) { "Couldn’t start a tmux session. ${result.output.take(160)}".trim() }
-        rememberFolder(hostId, folder)
         return result.output.lines().last().trim()
     }
+
+    private suspend fun launchInHerdr(link: AgentLink, folder: String, kind: AgentKind, command: String): String {
+        val (session, running) = checkNotNull(herdrSession(link.run("herdr session list --json", 20).output)) { "Update Herdr on this host to start agents in it." }
+        val herdr = HerdrRuntime.herdr(session)
+        // Its server goes on after this connection, as it does when someone closes Herdr's window.
+        val start = if (running) "" else "nohup $herdr server >/dev/null 2>&1 </dev/null & i=0; until $herdr pane list >/dev/null 2>&1; do i=\$((i+1)); [ \$i -lt 40 ] || exit 93; sleep 0.25 2>/dev/null || sleep 1; done; "
+        val found = link.run("cd -- ${quote(folder)} || exit 90; $start$herdr pane list", 40)
+        check(found.exit != 90) { "Couldn’t open $folder on this host." }
+        check(found.exit == 0) { "Couldn’t start Herdr on this host. Run herdr there once, then try again." }
+        // The folder's own workspace, if there is one.
+        val panes = runCatching { JSONObject(found.output.lines().last { it.startsWith("{") }).getJSONObject("result").getJSONArray("panes") }.getOrNull() ?: JSONArray()
+        val path = folder.trimEnd('/').ifEmpty { "/" }
+        val workspace = (0 until panes.length()).mapNotNull { panes.optJSONObject(it) }.firstOrNull { it.optString("cwd") == path || it.optString("foreground_cwd") == path }?.optString("workspace_id")
+        val made = link.run("$herdr " + (if (workspace.isNullOrEmpty()) "workspace create --label ${quote(path.substringAfterLast('/').ifEmpty { "/" })}" else "tab create --workspace ${quote(workspace)} --label ${quote(kind.label)}") +
+            " --cwd ${quote(folder)} --no-focus", 20)
+        val pane = runCatching { JSONObject(made.output.lines().last { it.startsWith("{") }).getJSONObject("result").getJSONObject("root_pane") }.getOrNull()
+        checkNotNull(pane) { "Couldn’t open a pane in Herdr. ${made.output.take(160)}".trim() }
+        val result = link.run(HerdrRuntime.run(session, pane.getString("pane_id"), kind, command), 20)
+        check(result.exit == 0) { "Couldn’t start ${kind.label} in Herdr. ${result.output.take(160)}".trim() }
+        return herdrMux(session, pane.getString("terminal_id"))
+    }
+
+    /** Where someone last chose to run agents on a host that has both. */
+    fun runtime(hostId: String): AgentRuntime = if (readNote("agents.runtime.$hostId") == HerdrRuntime.name) HerdrRuntime else TmuxRuntime
+    fun chooseRuntime(hostId: String, runtime: AgentRuntime) = writeNote("agents.runtime.$hostId", runtime.name)
 
     fun recentFolders(hostId: String): List<String> = readNote("agents.folders.$hostId").lines().filter { it.startsWith("/") }
     private fun rememberFolder(hostId: String, folder: String) =
         writeNote("agents.folders.$hostId", (listOf(folder) + recentFolders(hostId)).distinct().take(8).joinToString("\n"))
 
     suspend fun end(session: AgentSession): String? {
-        val result = link(session.hostId).run("tmux kill-session -t ${quote("=" + session.pane.session)}", 20)
+        val result = link(session.hostId).run(session.pane.runtime.end(session.pane), 20)
         return if (result.exit == 0) null else "Couldn’t end the session."
     }
 
     suspend fun rename(session: AgentSession, name: String): String? {
-        require(muxName.matches(name))
-        val result = link(session.hostId).run("tmux rename-session -t ${quote("=" + session.pane.session)} ${quote(name)}", 20)
+        require(nameFits(session.pane, name))
+        val result = link(session.hostId).run(session.pane.runtime.rename(session.pane, name.trim()), 20)
         return if (result.exit == 0) null else "Couldn’t rename the session. Another one may use that name."
     }
 
@@ -199,9 +234,10 @@ internal fun readOwn(text: String): List<AgentKind> = runCatching {
         .filter { it.id.startsWith("own-") && AgentKind.problem(it.label, it.command) == null }
 }.getOrDefault(emptyList())
 
-/** Names the agent on its pane, because someone's own agent may run under any name. Older versions of tmux have no options for panes. */
-internal fun mark(target: String, kind: AgentKind): String = if (!kind.custom) "" else
-    "{ tmux set-option -p -t $target @shelly_agent ${kind.id} 2>/dev/null || tmux set-option -w -t $target @shelly_agent ${kind.id}; } && "
+internal fun mark(target: String, kind: AgentKind): String = TmuxRuntime.mark(target, kind)
+
+/** tmux's own commands treat some characters in a session's name in their own way. */
+internal fun nameFits(pane: AgentPane, name: String) = if (pane.runtime == TmuxRuntime) muxName.matches(name) else name.isNotBlank() && name.length <= 64 && !name.startsWith("-") && name.none(Char::isISOControl)
 
 private val emphasis = Regex("\\*\\*|`|^#+ ")
 private val leadingMark = Regex("^[^\\p{L}\\p{N}/~]*(Action Required \\| |π - |OC \\| )?")
@@ -223,7 +259,7 @@ internal fun describe(host: Host, pane: AgentPane, snapshot: HostSnapshot, onlin
         if (!kind.chat && it.contains(pane.project)) "" else it
     }
     val question = (ask?.payload ?: report?.payload?.takeIf { state == AgentState.NeedsYou })?.let(::askSummary)
-    val title = desk?.reader?.title ?: name.takeIf {
+    val title = pane.label.ifEmpty { null } ?: desk?.reader?.title ?: name.takeIf {
         it.isNotBlank() && !it.equals(kind.label, true) && !it.equals(kind.command, true) && !it.equals(kind.program.substringAfterLast('/'), true) && !it.equals(host.label, true) && !it.equals(pane.machine, true) && !it.equals(pane.machine.substringBefore('.'), true) &&
             !it.equals("localhost", true) && '@' !in it && !it.startsWith("/") && !it.startsWith("~")
     } ?: pane.project
@@ -246,7 +282,8 @@ internal fun askSummary(payload: JSONObject): String {
     }
 }
 
-internal class Upload(val name: String) {
+/** [typed] files belong to the terminal: their path is typed there once they are on the host. */
+internal class Upload(val name: String, val typed: Boolean = false) {
     var path by mutableStateOf<String?>(null)
     var failed by mutableStateOf(false)
 }
@@ -258,10 +295,14 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
     val quotes = mutableStateListOf<Quote>()
     val uploads = mutableStateListOf<Upload>()
     var terminal by mutableStateOf<Boolean?>(null)
+    /** Terminal is in front, so what is inserted is typed there instead of added to the draft. */
+    var direct = false
+    /** Waits until the terminal can take it. */
+    val typing = mutableStateListOf<String>()
     /** Whether this host reports to Shelly. Null until checked. */
     var chatInstalled by mutableStateOf<Boolean?>(null)
     var setupDismissed by mutableStateOf(false)
-    /** The shell the workspace opened to show the terminal. It closes with the workspace; tmux keeps running. */
+    /** The shell the workspace opened to show the terminal. It closes with the workspace; tmux or Herdr keeps running. */
     var tab: String? = null
     var sending by mutableStateOf(false)
         private set
@@ -328,6 +369,8 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
 
     /** Hides what tmux adds to the agent. What someone else would see stays as it is. */
     suspend fun clean(pane: AgentPane) {
+        // Herdr shows only the agent.
+        if (pane.runtime != TmuxRuntime) return
         client = link.run(TmuxView.clean(pane.pane, client), 15).output.lines().last().trim().takeIf { it.all(Char::isDigit) }.orEmpty()
     }
 
@@ -347,6 +390,7 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
         starting = true
         nothingToResume = false
         startJob?.cancel()
+        typing.clear()
         covered = true
         startJob = scope.launch {
             launch {
@@ -408,12 +452,12 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
         }
     }
 
-    val canSend get() = !sending && uploads.none { it.path == null } && (draft.text.isNotBlank() || quotes.isNotEmpty() || uploads.isNotEmpty())
+    val canSend get() = !sending && uploads.none { !it.typed && it.path == null } && (draft.text.isNotBlank() || quotes.isNotEmpty() || uploads.any { !it.typed })
 
     fun message(): String = buildList {
         quotes.forEach { add(it.label + "\n" + it.text) }
         if (draft.text.isNotBlank()) add(draft.text.trim())
-        uploads.mapNotNull { it.path }.forEach(::add)
+        uploads.filter { !it.typed }.mapNotNull { it.path }.forEach(::add)
     }.joinToString("\n\n")
 
     suspend fun send(pane: AgentPane): Boolean {
@@ -427,7 +471,7 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
             if (problem == null) {
                 sent = text
                 if (!text.startsWith("/")) pending += text
-                draft = TextFieldValue(); quotes.clear(); uploads.clear()
+                draft = TextFieldValue(); quotes.clear(); uploads.removeAll { !it.typed }
             }
             return problem == null
         } catch (failure: Exception) {
@@ -480,7 +524,15 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
         }
     }
 
+    /** Adds lines of code or output to the message. */
+    fun quote(quote: Quote) { if (direct) insert(quote.label + "\n" + quote.text + "\n") else quotes += quote }
+
     fun insert(text: String) {
+        if (direct) {
+            // What someone types next should not stick to it.
+            typing += if (text.isEmpty() || text.last().isWhitespace()) text else "$text "
+            return
+        }
         val at = draft.selection.min.coerceIn(0, draft.text.length)
         val before = draft.text.take(at)
         val gap = if (before.isEmpty() || before.last().isWhitespace()) "" else " "
@@ -490,12 +542,15 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
     }
 
     fun attach(name: String, finished: () -> Unit = {}, source: () -> InputStream) {
-        val upload = Upload(name)
+        val upload = Upload(name, direct)
         uploads += upload
         scope.launch {
             try {
                 val host = checkNotNull(device.host(hostId))
-                upload.path = device.uploadTemporary(TemporaryUploadPlan.create(hostId, host.endpoint, name), source, ServiceLocator.hostTrust::confirm)
+                val path = device.uploadTemporary(TemporaryUploadPlan.create(hostId, host.endpoint, name), source, ServiceLocator.hostTrust::confirm)
+                if (!upload.typed) upload.path = path
+                // Someone may have closed the note about it meanwhile.
+                else if (uploads.remove(upload)) typing += "$path "
             } catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
                 uploads -= upload

@@ -138,9 +138,9 @@ Turn on **Settings → Local Linux** to run a real Alpine Linux shell on the dev
 
 | Chat | Terminal | Changes |
 | --- | --- | --- |
-| <img src="workspace/agent-chat.png" width="240" alt="A coding agent asking to save an edit, with buttons to allow or decline"> | <img src="workspace/agent-terminal.png" width="240" alt="A coding agent filling the terminal, with a message bar and shortcut keys below"> | <img src="workspace/agent-changes.png" width="240" alt="The changes an agent made, shown as a diff"> |
+| <img src="workspace/agent-chat.png" width="240" alt="A coding agent asking to save an edit, with buttons to allow or decline"> | <img src="workspace/agent-terminal.png" width="240" alt="A coding agent filling the terminal, with one bar of keys below"> | <img src="workspace/agent-changes.png" width="240" alt="The changes an agent made, shown as a diff"> |
 
-Shelly can follow coding agents that run in tmux on a Linux or macOS host. Open **Sessions → Agents** and tap **+**. Choose a host, a folder and an agent. Agents you started yourself in tmux appear in the list too, once you have used **Find running agents** on that host.
+Shelly can follow coding agents that run in tmux or [Herdr](https://github.com/herdrdev/herdr) (the terminal version) on a Linux or macOS host. Open **Sessions → Agents** and tap **+**. Choose a host, a folder and an agent. Agents you started yourself in either one appear in the list too, once you have used **Find running agents** on that host.
 
 The session stays on the host, so you can carry on at your computer at any time.
 
@@ -149,18 +149,31 @@ The session stays on the host, so you can carry on at your computer at any time.
 Every coding agent that runs in a terminal works. The list shows the ones installed on the host.
 
 - **Claude Code, Codex, OpenCode and Pi** have a **Chat** view as well as **Terminal**. Both show the same session.
-- **Hermes, Gemini, Cursor, Copilot, Qwen, Kimi, Crush, Kilo, Amp, Goose, Aider and others** have the terminal view, with the same message bar, files, changes and web preview.
+- **Hermes, Gemini, Cursor, Copilot, Qwen, Kimi, Crush, Kilo, Amp, Goose, Aider and others** have the terminal view, with the same files, changes and web preview.
 - **Add another agent** adds any other one. Give it a name and the command you would type, such as `my-agent --fast`. It is saved on the phone and works on every host. Tap the pencil to change or remove it.
+
+### tmux or Herdr
+
+If a host has both, **New agent** asks which one to use under **Run in**, and remembers it for that host. Agents in Herdr show **Herdr** in the list and work like the ones in tmux, with a few differences:
+
+- Shelly starts Herdr in the background if it isn't running. A new agent opens in the folder's Herdr workspace, as a new tab.
+- Shelly shows only the agent, without Herdr's sidebar. While it is open on your phone, that pane has your phone's size on your computer too.
+- Herdr also tells Shelly when an agent without a chat view is working, done or needs you, so alerts work for those too.
+- If the list says **Update Herdr to use it here**, the host has an older version. Shelly was tested with Herdr 0.9.5.
 
 ### Terminal view
 
 Shelly starts each agent in its full-screen mode where it has one, and shows only the agent: no login text, no shell prompt and no tmux bar. It does this when it starts the agent, and never changes the agent's own settings. An agent that you started yourself keeps the mode it has until Shelly starts it again.
 
-- Swipe to scroll the conversation.
+- Tap the terminal or the keyboard button and type. What you type goes straight to the agent, so its own `/` commands and `@` files work.
+- One bar holds everything: the agent's logo, **More keys**, your shortcut keys, the microphone, the keyboard button and **Enter**. While Shelly can see that the agent works, **Enter** becomes **Stop**, and the keyboard's own Enter still sends what you typed.
+- The logo opens **Chat**. Without a chat, it opens photos, files and snippets. With one, those are in **More → Attach**.
+- Files are uploaded to a temporary folder on the host, and their path is typed for you. Dictated text, snippets and comments are typed too. None of them presses Enter.
+- Swipe to scroll the conversation. It follows your finger, and a quick swipe glides on for a moment. Agents that don't read the mouse stop when you lift your finger.
 - If an agent takes long to start, tap **Show terminal** to see what it says.
 - The tmux bar is hidden only while your phone is the only one looking at the session. It comes back when you leave or when a computer joins. It stays if the session has its own `status` or `mouse` setting, or if tmux is too old to undo the change.
 - Gemini CLI has no start option for full screen. To turn it on, type `/settings` in Gemini and choose the alternate screen buffer.
-- If a computer takes over the session, for example with `tmux attach -d`, tap **Open again**.
+- If a computer takes over the session, for example with `tmux attach -d` or `herdr terminal attach --takeover`, tap **Open again**.
 
 ### Chat and approvals
 
@@ -181,14 +194,14 @@ The chat shows images, checklists and the agent's subagents. Tap an image to zoo
 
 - **Allow once** and **Decline** answer the request. **Decline with a note** tells the agent what to do instead. Some agents also offer **Always allow** or **Allow for this session**, with the rule when there is one. Shelly leaves these out for risky commands.
 - You can still answer in the terminal. The card then closes by itself.
-- Codex hides its own prompt while it waits for your phone, so it waits two minutes at most, or 20 seconds when someone else has the session open. After that, answer in **Terminal**.
+- Codex hides its own prompt while it waits for your phone, so it waits two minutes at most, or 20 seconds when someone else has the session open. In Herdr it waits 40 seconds. After that, answer in **Terminal**.
 - If Shelly isn't connected, agents never wait for it.
 
 ### When an agent ends
 
-The tmux session stays open. **Use shell** gives you its shell in the same folder, and **Resume** continues the conversation. Agents that can't do that show **Start again**. If the session was closed too, **Start again** opens a new one in the same folder.
+The session stays open. **Use shell** gives you its shell in the same folder, and **Resume** continues the conversation. Agents that can't do that show **Start again**. If the session was closed too, **Start again** opens a new one in the same folder.
 
-### The type bar
+### The message box in Chat
 
 Type `/` for commands and `@` for project files. **+** adds photos, files, terminal output or a snippet. Files are uploaded to a temporary folder on the host. While an agent works, a message you send is queued, and with an empty draft the button becomes **Stop**.
 
@@ -196,7 +209,7 @@ The microphone types what you say into the draft. It never sends it. Shelly uses
 
 ### Files, changes and web preview
 
-The changes button opens the project. **Browse** is a file tree. **Changes** shows the diff, where you can stage, discard, commit and push. Tap a line, and a second one for a range, then **Comment** to quote it in your message. **History** lists commits. Shelly doesn't switch branches.
+The changes button opens the project. **Browse** is a file tree. **Changes** shows the diff, where you can stage, discard, commit and push. Tap a line, and a second one for a range, then **Comment** to quote it in your message, or in the terminal if that is open. **History** lists commits. Shelly doesn't switch branches.
 
 **More → Web preview** opens a development server that runs on the host, through the SSH connection.
 

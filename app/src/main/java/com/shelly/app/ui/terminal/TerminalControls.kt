@@ -210,12 +210,17 @@ internal fun TerminalKeyBar(
     /** With [joined], the expanded tray is shown here, above the connection bar, instead of inline. */
     joinedTray: MutableState<(@Composable () -> Unit)?>? = null,
     keyboardLocked: Boolean = false,
+    /** Stands before "More keys". */
+    leading: (@Composable () -> Unit)? = null,
+    /** Stands at the end, and places the keyboard button it is given. Other pinned keys then scroll with the rest, so they can't take its room. */
+    trailing: (@Composable (@Composable () -> Unit) -> Unit)? = null,
     onKey: (Shortcut) -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     fun keys(area: KeyArea) = layout.inArea(area).filter { key -> key.action?.let(shown) != false }
-    val quick = keys(KeyArea.Bar)
-    val pinned = keys(KeyArea.Pinned)
+    val fixed = keys(KeyArea.Pinned)
+    val pinned = if (trailing == null) fixed else fixed.filter { it.action == KeyAction.Keyboard }
+    val quick = fixed - pinned.toSet() + keys(KeyArea.Bar)
     val extra = keys(KeyArea.Menu)
     fun press(k: Shortcut) = k.action?.let(onAction) ?: onKey(k)
     fun describe(k: Shortcut) = k.action?.label(imeVisible, keyboardLocked)
@@ -276,6 +281,7 @@ internal fun TerminalKeyBar(
                 shape = if (joined) JoinedBottomShape else TerminalTrayShape,
                 modifier = if (joined) Modifier.offset(y = (-1).dp) else Modifier,
                 first = {
+                    leading?.invoke()
                     Box {
                         if (selected.isNotEmpty() && (quick + pinned).none(::armed)) {
                         ShellyIconButton({ expanded = !expanded }, Modifier.size(DockSlotWidth, TerminalControlHeight)) {
@@ -318,7 +324,10 @@ internal fun TerminalKeyBar(
                     }
                 },
                 last = {
-                    PinnedRow { for (k in pinned) key(k.id) { railKey(k, true) } }
+                    PinnedRow {
+                        val keys: @Composable () -> Unit = { for (k in pinned) key(k.id) { railKey(k, true) } }
+                        if (trailing == null) keys() else trailing(keys)
+                    }
                 },
             ) { k -> railKey(k, false) }
         }

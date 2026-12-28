@@ -223,7 +223,7 @@ internal fun Sessions(
                                 ?.let {
                                     vm.create(
                                         it.id,
-                                        s.optString("mux").takeIf(muxName::matches),
+                                        s.optString("mux").takeIf(::validMux),
                                         s.optString("title"),
                                         true,
                                     )
@@ -261,7 +261,7 @@ internal fun Sessions(
                 val state by t.status.collectAsState()
                 var rename by remember(t) { mutableStateOf(false) }
                 Panel(
-                    (h.label + " " + t.title).trim(), state.message + (t.mux?.let { " · tmux $it" } ?: ""),
+                    (h.label + " " + t.title).trim(), state.message + (t.mux?.let { " · " + com.shelly.app.data.muxLabel(it) } ?: ""),
                     system = h.displayOs,
                 ) {
                     val excerpt = if (showTerminalPreviews && foreground && state.connected) {

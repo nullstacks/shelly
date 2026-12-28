@@ -241,7 +241,7 @@ private fun DiffList(desk: AgentDesk, files: List<ChangedFile>, load: suspend (C
                 Text(if (now.from == now.to) "${quote.label.substringAfterLast('/')} · tap another line to select a range" else quote.label.substringAfterLast('/'), Modifier.padding(top = 8.dp),
                     color = ShellColors.TextLo, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    ShellyTextButton({ desk.quotes += quote; pick = null; banner("Added to your message"); afterComment?.invoke() }) { Text("Comment") }
+                    ShellyTextButton({ desk.quote(quote); pick = null; banner(if (desk.direct) "Typed into the terminal" else "Added to your message"); afterComment?.invoke() }) { Text("Comment") }
                     ShellyTextButton({ clipboard.setText(AnnotatedString(lines.slice(now.range).filter { it.kind != '…' }.joinToString("\n") { it.text })); pick = null; banner("Copied") }) { Text("Copy") }
                     ShellyTextButton({ open(now.path) }) { Text("Open file") }
                     ShellyTextButton({ pick = null }) { Text("Cancel") }

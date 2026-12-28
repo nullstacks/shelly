@@ -29,15 +29,18 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** What a host offers: its home folder and the agents it has. */
-internal class HostOffer(val home: String, val agents: Set<AgentKind>, val tmux: Boolean)
+/** What a host offers: its home folder and the agents it has. [herdrOld] is a Herdr that Shelly can't use until it is updated. */
+internal class HostOffer(val home: String, val agents: Set<AgentKind>, val tmux: Boolean, val herdr: Boolean = false, val herdrOld: Boolean = false) {
+    val runtimes: List<AgentRuntime> get() = listOfNotNull(TmuxRuntime.takeIf { tmux }, HerdrRuntime.takeIf { herdr })
+}
 
 internal suspend fun offer(link: AgentLink, kinds: List<AgentKind> = AgentKind.entries): HostOffer {
     val programs = listOf("tmux") + kinds.map { it.program }
     val lines = link.run("printf '\\n%s\\n' \"\$HOME\"; i=0; for c in ${programs.joinToString(" ") { if (it.startsWith("~/")) "\"\$HOME\"/" + quote(it.drop(2)) else quote(it) }}; do " +
-        "command -v \"\$c\" >/dev/null 2>&1 && echo \"has \$i\"; i=\$((i+1)); done; true", 25).output.lines()
+        "command -v \"\$c\" >/dev/null 2>&1 && echo \"has \$i\"; i=\$((i+1)); done; " +
+        "command -v herdr >/dev/null 2>&1 && { herdr session list --json 2>/dev/null | grep -q '\"sessions\":' && echo 'herdr new' || echo 'herdr old'; }; true", 25).output.lines()
     val found = lines.filter { it.startsWith("has ") }.mapNotNull { it.removePrefix("has ").trim().toIntOrNull() }.toSet()
-    return HostOffer(lines.firstOrNull { it.startsWith("/") }?.trim() ?: "/", kinds.filterIndexed { index, _ -> index + 1 in found }.toSet(), 0 in found)
+    return HostOffer(lines.firstOrNull { it.startsWith("/") }?.trim() ?: "/", kinds.filterIndexed { index, _ -> index + 1 in found }.toSet(), 0 in found, "herdr new" in lines, "herdr old" in lines)
 }
 
 /** [shellyAgent] opens Shelly's own assistant for a host and folder. Null when it is off. */
@@ -54,6 +57,7 @@ internal fun NewAgent(vm: AgentsViewModel, hosts: List<Host>, initialHost: Strin
     var editing by remember { mutableStateOf<AgentKind?>(null) }
     var offer by remember(hostId) { mutableStateOf<HostOffer?>(null) }
     var problem by remember(hostId) { mutableStateOf<String?>(null) }
+    var runtime by remember(hostId) { mutableStateOf(hostId?.let(vm::runtime) ?: TmuxRuntime) }
     var attempt by remember { mutableIntStateOf(0) }
     var starting by remember { mutableStateOf(false) }
     var browsing by remember { mutableStateOf(false) }
@@ -113,8 +117,12 @@ internal fun NewAgent(vm: AgentsViewModel, hosts: List<Host>, initialHost: Strin
                 now == null -> Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
                     ShellyProgress(Modifier.size(20.dp)); Text("Looking for agents…", color = ShellColors.TextLo)
                 }
-                !now.tmux -> TmuxMissing(Modifier.padding(top = 16.dp))
+                now.runtimes.isEmpty() -> TmuxMissing(now.herdrOld, Modifier.padding(top = 16.dp))
                 else -> {
+                    if (now.runtimes.size > 1) {
+                        SectionLabel("Run in")
+                        ShellySegments(now.runtimes.map { it.name }, now.runtimes.indexOf(runtime), !starting) { runtime = now.runtimes[it]; vm.chooseRuntime(host.id, runtime) }
+                    }
                     SectionLabel("Agent")
                     SurfaceCard(Modifier.selectableGroup()) {
                         val shown = AgentKind.entries.filter { it in now.agents } + AgentKind.entries.filter { it.chat && it !in now.agents } + vm.own
@@ -151,9 +159,9 @@ internal fun NewAgent(vm: AgentsViewModel, hosts: List<Host>, initialHost: Strin
             starting = true
             scope.launch {
                 try {
-                    val session = vm.launch(host!!.id, folder, chosen!!)
+                    val session = vm.launch(host!!.id, folder, chosen!!, runtime.takeIf { it in offer!!.runtimes } ?: offer!!.runtimes.first())
                     val key = withTimeoutOrNull(12_000) {
-                        vm.link(host.id).snapshot.first { all -> all?.panes?.any { it.session == session } == true }!!.panes.first { it.session == session }.key
+                        vm.link(host.id).snapshot.first { all -> all?.panes?.any { it.mux == session } == true }!!.panes.first { it.mux == session }.key
                     } ?: error("The session started but didn’t show up. Check the Agents list.")
                     vm.desk(host.id, key).started(chosen)
                     started(host.id, key)
@@ -161,7 +169,7 @@ internal fun NewAgent(vm: AgentsViewModel, hosts: List<Host>, initialHost: Strin
                 catch (failure: Exception) { problem = failure.message ?: "Couldn’t start the agent." }
                 finally { starting = false }
             }
-        }, Modifier.fillMaxWidth().padding(horizontal = PageGutter).padding(bottom = 16.dp), enabled = !starting && chosen != null && offer?.tmux == true && folder.startsWith("/")) {
+        }, Modifier.fillMaxWidth().padding(horizontal = PageGutter).padding(bottom = 16.dp), enabled = !starting && chosen != null && offer?.runtimes?.isNotEmpty() == true && folder.startsWith("/")) {
             if (starting) { ShellyProgress(Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
             Text(if (starting) "Starting…" else "Start " + (chosen?.label ?: "agent"), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

@@ -88,6 +88,70 @@ class AgentWorkspaceTest {
         assertNull(TranscriptReader.of(AgentKind.Hermes))
     }
 
+    private fun herdr(vararg panes: String, session: String = "default") = "H//:$session//:{\"id\":\"cli:pane:list\",\"result\":{\"panes\":[${panes.joinToString(",")}],\"type\":\"pane_list\"}}"
+    private fun herdrPane(id: String, more: String = "", status: String = "unknown", agent: String? = null) =
+        """{${agent?.let { "\"agent\":\"$it\"," }.orEmpty()}"agent_status":"$status","cwd":"/home/dev","foreground_cwd":"/home/dev/web app","pane_id":"$id","terminal_id":"term_${id.filter(Char::isLetterOrDigit)}",$more"workspace_id":"w1"}"""
+
+    @Test fun readsAgentsInHerdr() {
+        val own = AgentKind.own("own-1", "Mine", "mine")
+        val all = parseSnapshot(listOf("W", herdr(herdrPane("w1:p1", """"terminal_title_stripped":"Fix //: \"it\"",""", "blocked", "claude"), herdrPane("w1:p2"), herdrPane("w1:p3", """"tokens":{"shelly_agent":"own-1"},"""),
+            herdrPane("w1:p4", """"label":"My name",""", "sleeping", "devin"), herdrPane("w1:p5"), herdrPane("bad id")), herdr(herdrPane("w1:p1", agent = "codex", status = "done"), session = "work"), "H//:x//:{broken", "H//:y//:{}",
+            "I//:default//:w1:p2//:pts/7//:bash", "I//:default//:w1:p3//:pts/8//:python3", "I//:default//:w1:p5//:pts/9//:aider", "A pts/9 python3 /usr/bin/aider", "X"), listOf(own))
+        assertEquals(6, all.panes.size)
+        assertFalse("Herdr is enough", all.tmuxMissing)
+        fun pane(id: String, session: String = "default") = all.panes.first { it.pane == id && it.session == session }
+        assertEquals(AgentKind.Claude to "Fix //: \"it\"", pane("w1:p1").let { it.kind to it.title })
+        assertEquals(listOf(AgentState.NeedsYou, AgentState.Ended, AgentState.Open, AgentState.Open, AgentState.Open), (1..5).map { all.state(pane("w1:p$it")) })
+        assertEquals(listOf(null, own, "Devin", "aider"), listOf(pane("w1:p2").kind, pane("w1:p3").kind, pane("w1:p4").kind?.label, pane("w1:p5").kind?.id))
+        assertEquals(AgentState.Done, all.state(pane("w1:p1", "work")))
+        assertEquals("herdr-work.w1:p1" to "herdr:work:term_w1p1", pane("w1:p1", "work").let { it.key to it.mux })
+        assertEquals(HerdrRuntime, pane("w1:p2").runtime)
+        val host = Host("h", "Oracle", "1.2.3.4", 22, "me")
+        assertEquals("My name", describe(host, pane("w1:p4"), all, true, null).title)
+        assertEquals("/home/dev/web app", pane("w1:p2").folder)
+        assertTrue(parseSnapshot(listOf("Y", "X")).let { it.herdrOld && it.tmuxMissing })
+    }
+
+    @Test fun anAgentsOwnReportComesBeforeWhatHerdrSees() {
+        fun state(status: String, vararg rows: String) = parseSnapshot(listOf(herdr(herdrPane("w1:p1", status = status, agent = "claude"))) + rows).let { it.state(it.panes[0]) }
+        fun event(name: String) = "E\tclaude\t$name\therdr-default.w1:p1\t100\t{}"
+        assertEquals(AgentState.Ready, state("idle"))
+        assertEquals(AgentState.Working, state("working"))
+        assertEquals(AgentState.Done, state("idle", event("Stop")))
+        assertEquals(AgentState.NeedsYou, state("working", "Q\tclaude\tPermissionRequest\therdr-default.w1:p1\t120\therdr-default.w1:p1.9\t{\"tool_name\":\"Bash\"}"))
+    }
+
+    @Test fun herdrCommandsAreQuotedAndChecked() {
+        val pane = AgentPane("herdr-default", "w1:p1", "default", "", false, "/w", "", AgentKind.Claude, terminal = "term_1")
+        val text = HerdrRuntime.send(pane, "it's \$(rm x)", 0)
+        assertTrue("agent prompt 'w1:p1' ${com.shelly.app.data.quote("it's \$(rm x)")}" in text)
+        assertTrue("checks the terminal first", text.indexOf("term_1") < text.indexOf("agent prompt"))
+        assertTrue("a menu that Herdr doesn't know", text.indexOf("exit 92") < text.indexOf("agent prompt"))
+        assertTrue("' -x'" in HerdrRuntime.send(pane, "-x", 0))
+        assertEquals(listOf("esc", "shift+tab", "enter", "up"), listOf("Escape", "BTab", "Enter", "Up").map(HerdrRuntime::key))
+        assertEquals("herdr --session 'default' terminal attach 'term_1' --takeover", com.shelly.app.data.muxCommand(pane.mux))
+        assertTrue(com.shelly.app.data.muxCommand("work").startsWith("tmux "))
+        for (bad in listOf("herdr:a b:t", "herdr:a:t'x", "herdr:a", "a:b", "herdr:a:b:c")) { assertFalse(bad, com.shelly.app.data.validMux(bad)); assertTrue(runCatching { com.shelly.app.data.muxCommand(bad) }.isFailure) }
+        assertEquals(listOf("Herdr", "Herdr work", "tmux work"), listOf("herdr:default:t", "herdr:work:t", "work").map { com.shelly.app.data.muxLabel(it) })
+        assertTrue(nameFits(pane, "Sign-in, part 2") && !nameFits(pane, " ") && !nameFits(pane, "--clear"))
+        assertFalse(nameFits(pane.copy(terminal = ""), "a.b"))
+    }
+
+    @Test fun aStoppedMessageIsFoundInHerdr() {
+        val screen = listOf("> Write a story", "", "────", "❯ Write a story about", "  the sea.", "────", "  ? for shortcuts")
+        assertEquals(28, HerdrRuntime.leftOver(screen, "Write a story about the sea."  + " "))
+        assertEquals(0, HerdrRuntime.leftOver(screen, "Something else"))
+        assertEquals(0, HerdrRuntime.leftOver(screen, "ok"))
+    }
+
+    @Test fun picksTheHerdrSessionThatRuns() {
+        fun sessions(vararg all: Triple<String, Boolean, Boolean>) = """{"sessions":[${all.joinToString(",") { (name, default, running) -> """{"default":$default,"name":"$name","running":$running}""" }}]}"""
+        assertEquals("default" to false, herdrSession(sessions(Triple("default", true, false))))
+        assertEquals("work" to true, herdrSession(sessions(Triple("default", true, false), Triple("work", false, true))))
+        assertEquals("default" to true, herdrSession(sessions(Triple("work", false, true), Triple("default", true, true))))
+        assertNull(herdrSession("error: unknown command"))
+    }
+
     @Test fun theTmuxBarIsHiddenOnlyWhereItCanComeBack() {
         val text = TmuxView.clean("%5")
         assertTrue("client-detached[77]" in text && "client-attached[77]" in text)
@@ -127,6 +191,29 @@ class AgentWorkspaceTest {
         assertFalse(desk.left)
         see("bash"); see("python3")
         assertTrue(desk.left)
+    }
+
+    @Test fun whatIsInsertedInTheTerminalIsTypedThere() {
+        val desk = AgentDesk("h", "42.1", AgentLink("h", kotlinx.coroutines.MainScope(), "") { error("offline") }, kotlinx.coroutines.MainScope())
+        desk.insert("for the draft")
+        desk.direct = true
+        desk.insert("@src/a.kt ")
+        desk.insert("said aloud")
+        desk.quote(AgentDesk.Quote("a.kt:2", "x\ny"))
+        assertEquals("for the draft", desk.draft.text)
+        assertEquals(listOf("@src/a.kt ", "said aloud ", "a.kt:2\nx\ny\n"), desk.typing.toList())
+        assertTrue(desk.quotes.isEmpty())
+        // A file on its way to the terminal has nothing to do with a message in Chat.
+        desk.uploads += Upload("a.png", typed = true)
+        assertTrue(desk.canSend)
+        assertEquals("for the draft", desk.message())
+        desk.direct = false
+        desk.quote(AgentDesk.Quote("a.kt:2", "x"))
+        assertEquals(1, desk.quotes.size)
+    }
+
+    @Test fun typedTextCannotPressKeys() {
+        assertEquals("a\nb\nc[201~\td", com.shelly.app.ui.terminal.typable("a\r\nb\rc\u001b[201~\td\u0003"))
     }
 
     @Test fun theHostsNameIsNotATitle() {

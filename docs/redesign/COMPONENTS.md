@@ -81,6 +81,9 @@ Every agent with `chat = true` uses the same rows. A reader for its log turns li
 - `AgentRequests.kt` draws approvals, questions and plans. When Shelly can't answer safely, show **Terminal** instead of guessing keys.
 - `AgentWorkspace.kt` paints the terminal's own background from edge to edge in **Terminal**, and `SystemBars` keeps the status and navigation icons readable on it. An agent has ended only when its pane is dead or a shell is in front.
 - `AgentKinds.kt` lists every agent. One without chat needs only a name, a command and a logo. Agents the user adds are `AgentKind`s too, so never compare an agent with a fixed list.
+- `AgentBar.kt` has what Chat and Terminal share, such as attaching and dictation, and the ends of the terminal's one bar. The bar itself is `TerminalKeyBar` with `leading` and `trailing`. Text for the agent goes through `AgentDesk.insert`, which types it in Terminal and adds it to the draft in Chat.
+- `AgentRuntimes.kt` has everything that differs between tmux and Herdr. Screens ask `pane.runtime` and never run either one directly.
+- `terminal-scroll.js` learns how many lines a program moves for each wheel step and sends as many steps as the finger needs. Programs that don't read the mouse get arrow keys and no glide.
 - `TerminalCover` in `TerminalPane.kt` stands in front of the terminal until the agent is there to see. It always leaves a way to the terminal, because only that can say what went wrong. Use the terminal's colors on it.
 
 ## Assistant and mascots

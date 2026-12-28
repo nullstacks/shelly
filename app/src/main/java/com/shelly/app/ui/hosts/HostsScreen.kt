@@ -3,8 +3,6 @@ package com.shelly.app.ui.hosts
 import com.shelly.app.ui.design.*
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -32,7 +30,6 @@ import com.shelly.app.ui.theme.*
 
 private const val DefaultGroup = "Ungrouped"
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: (String?) -> Unit, onHistory: (String) -> Unit, onBack: () -> Unit) {
     val repo = ServiceLocator.repo
@@ -119,9 +116,9 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
                 }
                 sortedGroups.forEach { (group, hosts) ->
                     if (showGroupHeaders) {
-                        stickyHeader {
+                        item(contentType = "group") {
                             Row(
-                                Modifier.fillMaxWidth().background(ShellColors.Ink).padding(horizontal = PageGutter + CardInset, vertical = 10.dp),
+                                Modifier.fillMaxWidth().padding(horizontal = PageGutter + CardInset, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {

@@ -15,7 +15,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shelly.app.data.Host
 import com.shelly.app.data.agents.*
-import com.shelly.app.data.muxName
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.design.*
 import com.shelly.app.ui.navigation.LazyPage
@@ -42,7 +41,7 @@ internal fun AgentInbox(vm: AgentsViewModel, hosts: List<Host>, segments: @Compo
         } else if (watched.isEmpty()) item(key = "start") {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 WorkspaceStart(Pose.Sessions, "Coding agents on your hosts",
-                    "Start one here, or follow one that already runs in tmux.", "New agent", newAgent)
+                    "Start one here, or follow one that already runs in tmux or Herdr.", "New agent", newAgent)
                 ShellyTextButton({ finding = true }) { Text("Find running agents") }
             }
         }
@@ -59,7 +58,7 @@ internal fun AgentInbox(vm: AgentsViewModel, hosts: List<Host>, segments: @Compo
         }
         if (shown.isEmpty() && sessions.isNotEmpty()) item(key = "none") { WorkspaceEmpty(ShellIcons.SearchOff, "No matches", "Try a project, host or agent name.") }
         else if (watched.isNotEmpty() && sessions.isEmpty()) item(key = "quiet") {
-            WorkspaceEmpty(Pose.Sessions, "No agents running", "Agents started in tmux on these hosts appear here by themselves.")
+            WorkspaceEmpty(Pose.Sessions, "No agents running", "Agents started in tmux or Herdr on these hosts appear here by themselves.")
         }
         if (watched.isNotEmpty()) item(key = "watched") {
             ShellySection(title = "Hosts") {
@@ -89,7 +88,11 @@ private fun WatchedHost(vm: AgentsViewModel, host: Host, setup: () -> Unit) {
     val snapshot by link.snapshot.collectAsState()
     var menu by remember { mutableStateOf(false) }
     val detail = when (val now = state) {
-        LinkState.Online -> if (snapshot?.tmuxMissing == true) "tmux isn’t installed" else "Connected"
+        LinkState.Online -> when {
+            snapshot?.tmuxMissing == true -> if (snapshot?.herdrOld == true) "Herdr is too old" else "tmux isn’t installed"
+            snapshot?.herdrOld == true -> "Connected. Update Herdr to use it here"
+            else -> "Connected"
+        }
         LinkState.Connecting, LinkState.Idle -> "Connecting…"
         is LinkState.Offline -> now.message
     }
@@ -104,16 +107,16 @@ private fun WatchedHost(vm: AgentsViewModel, host: Host, setup: () -> Unit) {
                 }
             }
         }
-        if (snapshot?.tmuxMissing == true) TmuxMissing(Modifier.padding(horizontal = CardInset).padding(bottom = 12.dp))
+        if (snapshot?.tmuxMissing == true) TmuxMissing(snapshot?.herdrOld == true, Modifier.padding(horizontal = CardInset).padding(bottom = 12.dp))
     }
 }
 
 @Composable
-internal fun TmuxMissing(modifier: Modifier = Modifier) {
+internal fun TmuxMissing(herdrOld: Boolean, modifier: Modifier = Modifier) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val banner = LocalBanner.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Agents run in tmux, so they keep working after you disconnect. Install it with your package manager, for example:",
+        Text("Agents run in tmux or Herdr, so they keep working after you disconnect. ${if (herdrOld) "Update Herdr, or install tmux" else "Install tmux"} with your package manager, for example:",
             color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
         for (command in listOf("sudo apt install tmux", "brew install tmux")) Row(verticalAlignment = Alignment.CenterVertically) {
             Text(command, Modifier.weight(1f), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium.leftToRight())
@@ -141,7 +144,7 @@ private fun AgentCard(vm: AgentsViewModel, session: AgentSession, open: () -> Un
                     if (session.activity.isNotBlank() && session.activity != session.title) Text(session.activity, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         color = if (session.state == AgentState.NeedsYou) ShellColors.TextHi else ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (session.title == session.pane.project) session.host else "${session.pane.project} · ${session.host}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        Text(listOfNotNull(session.pane.project.takeIf { it != session.title }, session.host, session.pane.runtime.name.takeIf { session.pane.runtime == HerdrRuntime }).joinToString(" · "), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
                         StateMark(session.state)
                     }
@@ -173,15 +176,16 @@ internal fun SessionMenu(vm: AgentsViewModel, session: AgentSession, open: Boole
         ShellyMenuItem({ Text("End session", color = ShellColors.Danger) }, { close(); ending = true },
             leadingIcon = { ShellIcon(ShellIcons.Power, null, tint = ShellColors.Danger) }, enabled = session.online)
     }
+    val tmux = session.pane.runtime == TmuxRuntime
     if (renaming) {
-        var name by remember { mutableStateOf(session.pane.session) }
+        var name by remember { mutableStateOf(if (tmux) session.pane.session else session.title) }
         ShellyAlert({ renaming = false }, title = { Text("Rename session") },
             text = { ShellyField(name, { name = it.take(64) }, label = { Text("Session name") }, singleLine = true,
-                supportingText = { Text("Letters, numbers, - and _") }) },
-            confirmButton = { ShellyTextButton({ renaming = false; act({ vm.rename(session, name) }) }, enabled = muxName.matches(name)) { Text("Rename") } },
+                supportingText = if (tmux) ({ Text("Letters, numbers, - and _") }) else null) },
+            confirmButton = { ShellyTextButton({ renaming = false; act({ vm.rename(session, name) }) }, enabled = nameFits(session.pane, name)) { Text("Rename") } },
             dismissButton = { ShellyTextButton({ renaming = false }) { Text("Cancel") } }, presentation = Presentation.Form)
     }
-    if (ending) ShellyConfirmation("End ${session.pane.session}?",
-        "This closes the tmux session on ${session.host}, and stops ${session.kind.label} and anything else running in it.",
+    if (ending) ShellyConfirmation("End ${if (tmux) session.pane.session else session.kind.label + " in " + session.pane.project}?",
+        "This closes ${session.pane.runtime.closes} on ${session.host}, and stops ${session.kind.label} and anything else running in it.",
         { ending = false }, "End session", Presentation.Destructive) { act({ vm.end(session) }, ended) }
 }

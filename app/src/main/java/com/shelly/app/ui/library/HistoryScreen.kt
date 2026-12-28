@@ -4,7 +4,6 @@ import com.shelly.app.ui.design.*
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -39,7 +38,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () -> Unit, onBack: () -> Unit) {
     val history by repo.history.collectAsStateWithLifecycle()
@@ -180,10 +179,10 @@ fun HistoryScreen(repo: ShellRepository, initialHostId: String?, onSettings: () 
                 }
             }
             days.forEach { records ->
-                stickyHeader(key = "day-${records.first().at}") {
+                item(key = "day-${records.first().at}", contentType = "day") {
                     Text(
                         historyDay(records.first().at),
-                        Modifier.fillMaxWidth().background(ShellColors.Ink).padding(start = CardInset, top = 10.dp, bottom = 4.dp),
+                        Modifier.fillMaxWidth().padding(start = CardInset, top = 10.dp, bottom = 4.dp),
                         color = ShellColors.TextLo, style = MaterialTheme.typography.titleSmall,
                     )
                 }

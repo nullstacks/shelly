@@ -9,7 +9,21 @@ body {
 
 #terminal {
   position: fixed;
-  inset: 8px 12px 4px;
+  inset: 8px 0 4px 6px;
+}
+
+/* The scrollbar lies in the right margin. See fitScreen. */
+#terminal .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  left: auto !important;
+  right: 1px;
+  width: 3px !important;
+  border-radius: 2px;
+}
+
+@media (pointer: coarse) {
+  #terminal .xterm-scrollable-element > .scrollbar.vertical {
+    pointer-events: none;
+  }
 }
 
 #terminal, #terminal .xterm {

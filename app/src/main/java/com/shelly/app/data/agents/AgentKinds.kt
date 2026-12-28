@@ -1,9 +1,10 @@
 package com.shelly.app.data.agents
 
+import com.shelly.app.data.herdrMux
 import org.json.JSONObject
 
 /**
- * A coding agent Shelly recognizes in tmux. [chat] agents have a transcript reader and hooks. The others show their terminal.
+ * A coding agent Shelly recognizes in tmux or Herdr. [chat] agents have a transcript reader and hooks. The others show their terminal.
  * [names] are other names of its program, and [packages] parts of the path of a script that starts it.
  * [fullscreen] agents can use the terminal's alternate screen. [resume] goes on with the last conversation.
  */
@@ -58,6 +59,13 @@ internal data class AgentKind(
         /** Whether [command] runs programs written in a scripting language, as many agents are. */
         fun runs(command: String) = interpreters.matches(command.lowercase())
 
+        /** What Herdr calls the agents that it knows, where that differs. */
+        private val herdr = mapOf("cursor" to "cursor-agent", "qodercli" to "qoder")
+
+        /** An agent by Herdr's name for it. Herdr knows some that Shelly doesn't. */
+        fun fromHerdr(id: String): AgentKind? = if (!Regex("[a-z][a-z0-9_-]{0,31}").matches(id)) null else
+            of(herdr[id] ?: id) ?: AgentKind(id, id.replaceFirstChar { it.uppercaseChar() }, id)
+
         fun of(id: String, own: List<AgentKind> = emptyList()) = (entries + own).firstOrNull { it.id == id }
 
         /** What the helper looks for: names of programs, and parts of paths, which start with a slash. */
@@ -97,13 +105,20 @@ internal data class AgentKind(
 internal data class AgentPane(
     val server: String, val pane: String, val session: String, val tty: String, val dead: Boolean,
     val folder: String, val title: String, val kind: AgentKind?,
-    /** The program in front, by tmux's reckoning, and the host's own name. */
+    /** The program in front, by tmux's or Herdr's reckoning, and the host's own name. */
     val command: String = "", val machine: String = "",
     /** The program has switched to the terminal's alternate screen. */
     val fullscreen: Boolean = false,
+    /** Herdr's own name for the terminal in this pane, and what it says the agent does. Empty in tmux. */
+    val terminal: String = "", val status: String = "",
+    /** The name someone gave the pane in Herdr. */
+    val label: String = "",
 ) {
     /** Matches the name the helper gives this pane's files. */
     val key get() = server + "." + pane.removePrefix("%")
+    val runtime: AgentRuntime get() = if (terminal.isEmpty()) TmuxRuntime else HerdrRuntime
+    /** What a terminal tab keeps to show this pane. */
+    val mux get() = if (terminal.isEmpty()) session else herdrMux(session, terminal)
     val project get() = folder.trimEnd('/').substringAfterLast('/').ifEmpty { "/" }
 }
 
@@ -121,7 +136,10 @@ internal data class HostSnapshot(
     /** When each pane last started or finished a tool, in epoch seconds. */
     val tools: Map<String, Long> = emptyMap(),
     val asks: List<AgentAsk> = emptyList(),
+    /** The host has neither tmux nor Herdr. */
     val tmuxMissing: Boolean = false,
+    /** The host's Herdr is too old to tell what runs in it. */
+    val herdrOld: Boolean = false,
 )
 
 internal enum class AgentState(val label: String) {
@@ -136,9 +154,16 @@ internal fun parseSnapshot(lines: List<String>, own: List<AgentKind> = emptyList
     val reports = mutableMapOf<String, AgentReport>()
     val tools = mutableMapOf<String, Long>()
     val asks = mutableListOf<AgentAsk>()
+    val herdr = mutableListOf<Pair<String, String>>()
+    /** The terminal and the program in front of panes in which Herdr knows no agent. */
+    val fronts = mutableMapOf<String, Pair<String, String>>()
     var missing = false
+    var old = false
     for (line in lines) when {
         line == "X" -> missing = true
+        line == "Y" -> old = true
+        line.startsWith("H//:") -> line.split("//:", limit = 3).takeIf { it.size == 3 }?.let { herdr += it[1] to it[2] }
+        line.startsWith("I//:") -> line.split("//:", limit = 5).takeIf { it.size == 5 }?.let { fronts[it[1] + "." + it[2]] = it[3].removePrefix("/dev/") to it[4].removePrefix("-") }
         line.startsWith("P//:") -> line.split("//:", limit = 12).takeIf { it.size == 12 }?.let(rows::add)
         line.startsWith("B ") -> scripts += line.drop(2).trim().removePrefix("/dev/")
         line.startsWith("A ") -> {
@@ -164,8 +189,12 @@ internal fun parseSnapshot(lines: List<String>, own: List<AgentKind> = emptyList
         // Shelly marks the panes it starts someone's own agent in, because its process may have any name.
         val marked = row[8].takeIf { it.isNotEmpty() && (command !in Shells || tty in scripts) }?.let { AgentKind.of(it, own) }
         AgentPane(row[1], row[2], row[3], row[4], row[5] == "1", row[10], row[11], agents[tty] ?: marked, command, row[7], row[9] == "1")
-    }
-    return HostSnapshot(panes, reports, tools, asks.sortedBy { it.at }, missing)
+    } + herdr.flatMap { (session, text) -> herdrPanes(session, text) { pane, mark ->
+        val (tty, command) = fronts["$session.$pane"] ?: ("" to "")
+        val marked = mark.takeIf { it.isNotEmpty() && command.isNotEmpty() && (command !in Shells || tty in scripts) }?.let { AgentKind.of(it, own) }
+        Triple(tty, command, agents[tty] ?: marked)
+    } }
+    return HostSnapshot(panes, reports, tools, asks.sortedBy { it.at }, missing && herdr.isEmpty() && "W" !in lines, old)
 }
 
 internal val Shells = setOf("sh", "bash", "zsh", "fish", "dash", "ash", "ksh", "tcsh", "csh", "nu", "elvish", "pwsh")
@@ -186,9 +215,15 @@ internal fun HostSnapshot.asks(pane: AgentPane) = if (pane.kind?.chat == false) 
 
 internal fun HostSnapshot.state(pane: AgentPane): AgentState {
     if (pane.kind == null || pane.dead) return AgentState.Ended
-    if (!pane.kind.chat) return AgentState.Open
     if (asks(pane).isNotEmpty()) return AgentState.NeedsYou
-    val report = reports[pane.key]?.takeIf { it.agent == pane.kind.id } ?: return AgentState.Open
+    // What the agent itself reports is more exact. Without that, Herdr can tell from the screen.
+    val report = reports[pane.key]?.takeIf { pane.kind.chat && it.agent == pane.kind.id } ?: return when (pane.status) {
+        "blocked" -> AgentState.NeedsYou
+        "working" -> AgentState.Working
+        "done" -> AgentState.Done
+        "idle" -> AgentState.Ready
+        else -> AgentState.Open
+    }
     return when (report.event) {
         // The question may have been answered in the terminal. A later tool says so.
         "PermissionRequest" -> if ((tools[pane.key] ?: 0) > report.at) AgentState.Working else AgentState.NeedsYou

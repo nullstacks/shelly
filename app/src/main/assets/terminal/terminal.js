@@ -7,7 +7,16 @@
   const fit = new FitAddon.FitAddon();
   terminal.loadAddon(fit);
   terminal.open(container);
-  installTerminalTouchScroll(terminal, container);
+  let held = null;
+  installTerminalTouchScroll(terminal, container, work => {
+    held = '';
+    try { work(); } finally {
+      const data = held;
+      held = null;
+      // Each of these only has characters that are also single bytes.
+      if (data) Shelly.binary(data);
+    }
+  });
 
   let modifier = '';
   function takeModifier() {
@@ -128,8 +137,8 @@
   }
   container.addEventListener('beforeinput', handleAndroidEdit, true);
   container.addEventListener('input', handleAndroidEdit, true);
-  terminal.onData(handleInput);
-  terminal.onBinary(data => Shelly.binary(data));
+  terminal.onData(data => { if (held === null) handleInput(data); else held += data; });
+  terminal.onBinary(data => { if (held === null) Shelly.binary(data); else held += data; });
   // Fit locally on each frame. Only report settled cell geometry to the remote PTY.
   let resizeTimer;
   terminal.onResize(() => {
@@ -143,11 +152,26 @@
   let minFontSize = 8, maxFontSize = 32;
   let pinch = null;
   const fitFontSize = size => Math.min(maxFontSize, Math.max(minFontSize, Math.round(size)));
+  // Use the full width, with the same margin on both sides. The addon keeps 14 px free on the right for a scrollbar;
+  // here a thin one lies in the margin instead. What is left of a column goes to both sides.
+  const margin = 6;
+  function fitScreen() {
+    const size = fit.proposeDimensions();
+    const cell = terminal._core._renderService.dimensions.css.cell.width;
+    if (!size || !cell || isNaN(size.rows)) return;
+    const width = document.documentElement.clientWidth;
+    const cols = Math.max(2, Math.floor((width - 2 * margin) / cell));
+    container.style.left = Math.max(0, (width - cols * cell) / 2) + 'px';
+    if (cols !== terminal.cols || size.rows !== terminal.rows) {
+      terminal._core._renderService.clear();
+      terminal.resize(cols, size.rows);
+    }
+  }
   function scheduleFit() {
     if (configuring || pendingFit) return;
     pendingFit = requestAnimationFrame(() => {
       pendingFit = 0;
-      if (!configuring) fit.fit();
+      if (!configuring) fitScreen();
     });
   }
   new ResizeObserver(scheduleFit).observe(container);
@@ -219,7 +243,7 @@
       lastPreviewAt = -250;
     }
     configuring = false;
-    fit.fit();
+    fitScreen();
     scheduleSessionPreview();
     Shelly.resize(terminal.cols, terminal.rows, container.clientWidth, container.clientHeight);
     Shelly.configured();
@@ -276,6 +300,10 @@
       pasting = false;
     }
   };
+
+  // Only a program that takes a paste as one piece may get line breaks.
+  window.shellyType = (text, block) => window.shellyPaste(
+    block && terminal.modes.bracketedPasteMode ? text : text.replace(/\s*\n\s*/g, ' '));
 
   const cursorKeys = new Map([['↑', 'A'], ['↓', 'B'], ['→', 'C'], ['←', 'D'], ['Home', 'H'], ['End', 'F']]);
   const pageKeys = new Map([['PgUp', '5'], ['PgDn', '6']]);
@@ -367,7 +395,7 @@
     const size = fitFontSize(pinch.startSize * span(e.touches) / pinch.distance);
     if (size !== terminal.options.fontSize) {
       terminal.options.fontSize = size;
-      fit.fit();
+      fitScreen();
     }
   }, {passive: false, capture: true});
   const finishPinch = e => {

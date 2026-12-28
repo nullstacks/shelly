@@ -1,7 +1,7 @@
 #!/bin/sh
 # Shelly agent helper, version 1.
 #
-# Lets the Shelly app show what coding agents in tmux are doing, and answer their questions.
+# Lets the Shelly app show what coding agents in tmux and Herdr are doing, and answer their questions.
 #   agent.sh hook AGENT EVENT   called by the agent, with the event as JSON on standard input
 #   agent.sh watch NAMES        run by Shelly over SSH while the app is connected
 #
@@ -46,6 +46,48 @@ settled() { # record, payload, size
     tail -c +$(($3 + 1)) "$1" | grep -qF "\"tool_use_id\":\"${line%%'"'*}\""
 }
 
+# The Herdr sessions that run now, by name. Asking never starts one.
+herdr_sessions() {
+    list=$(herdr session list --json 2>/dev/null) || return 1
+    case $list in *'"sessions":'*) ;; *) return 1 ;; esac
+    printf '%s\n' "$list" | tr '{' '\n' | grep '"running":true' | sed -n 's/.*"name":"\([A-Za-z0-9._-]*\)".*/\1/p'
+}
+
+# One line of JSON for each pane, on standard input the answer to "pane list". Quotes inside of text are escaped,
+# so these characters only occur between panes.
+each_pane() { awk '{ gsub(/},[{]"/, "}\n{\""); print }'; }
+
+value() { # name, JSON
+    case $2 in *"\"$1\":"*) ;; *) return ;; esac
+    rest=${2#*"\"$1\":"}
+    case $rest in '"'*) rest=${rest#'"'}; printf %s "${rest%%'"'*}" ;; *) printf %s "${rest%%[!0-9]*}" ;; esac
+}
+
+# Prints "SERVER PANE" for the terminal this runs in. Herdr clears the tmux variables, so when both are there, tmux is inside.
+place() {
+    if [ -n "$TMUX_PANE" ] && [ -n "$TMUX" ]; then
+        server=${TMUX#*,}
+        echo "${server%%,*} $TMUX_PANE"
+    elif [ -n "$HERDR_PANE_ID" ] && [ -n "$HERDR_SOCKET_PATH" ]; then
+        name=default
+        case $HERDR_SOCKET_PATH in */sessions/*/*) name=${HERDR_SOCKET_PATH%/*}; name=${name##*/} ;; esac
+        case $name$HERDR_PANE_ID in *[!A-Za-z0-9._:-]*) return ;; esac
+        echo "herdr-$name $HERDR_PANE_ID"
+    fi
+}
+
+# The same fields as tmux gives below, for each Codex in Herdr.
+herdr_codex() {
+    command -v herdr > /dev/null || return
+    for name in $(herdr_sessions); do
+        herdr --session "$name" pane list 2>/dev/null | each_pane | grep '"agent":"codex"' | while read -r row; do
+            pane=$(value pane_id "$row")
+            shell=$(value shell_pid "$(herdr --session "$name" pane process-info --pane "$pane" 2>/dev/null)")
+            [ -n "$shell" ] && printf 'herdr-%s//:%s//:%s//:%s//:%s\n' "$name" "$pane" "$(ps -o tty= -p "$shell" | tr -d ' ')" "$(value foreground_cwd "$row")" "$(value terminal_title "$row")"
+        done
+    done
+}
+
 # Prints "SERVER PANE" for a Codex event, or nothing when that isn't certain.
 # Codex may run hooks from a background process it shares between sessions. That one keeps the
 # TMUX_PANE it was first started with, so look at terminals instead: first the one this process
@@ -62,6 +104,7 @@ codex_pane() { # payload
         ps -A -o pid,ppid,tty,args 2>/dev/null
         echo //:
         LC_ALL=${LC_ALL:-C.UTF-8} tmux -u list-panes -a -F '#{pid}//:#{pane_id}//:#{pane_tty}//:#{pane_current_path}//:#{pane_title}' 2>/dev/null
+        herdr_codex
     } | awk -v pid="$PPID" '
         $0 == "//:" { panes = 1; next }
         !panes { up[$1] = $2; tty[$1] = $3; if ($0 ~ / app-server( |$)/) shared[$1] = 1; else if ($3 != "?" && $4 ~ /(^|\/)codex$/ && $0 !~ / --no-daemon/) codex[$3] = 1; next }
@@ -71,7 +114,7 @@ codex_pane() { # payload
         END {
             # The shared process is a child of whichever Codex came first, so stop there.
             for (i = 0; i < 6 && pid > 1 && !(pid in shared); i++) { if (tty[pid] in at) { print at[tty[pid]]; exit } pid = up[pid] }
-            # A Codex outside tmux could be the one in this folder.
+            # A Codex outside tmux and Herdr could be the one in this folder.
             for (t in codex) if (!(t in at)) outside = 1
             if (near == 1 && !outside) print one; else if (named == 1) print that
         }'
@@ -86,9 +129,9 @@ hook() {
         [ -n "$found" ] || return 0
         server=${found% *} target=${found#* }
     else
-        [ -n "$TMUX_PANE" ] && [ -n "$TMUX" ] || return 0
-        server=${TMUX#*,}
-        server=${server%%,*} target=$TMUX_PANE
+        found=$(place)
+        [ -n "$found" ] || return 0
+        server=${found% *} target=${found#* }
     fi
     pane="$server.${target#%}"
     mkdir -p "$run/state" "$run/ask" "$run/answer" || return 0
@@ -101,6 +144,7 @@ hook() {
     esac
     [ "$event" = PermissionRequest ] || return 0
     phone || return 0
+    # Herdr's names have a colon.
     id="$pane.$$"
     trap 'rm -f "$run/ask/$id" "$run/answer/$id"' EXIT
     trap 'exit 0' HUP INT TERM
@@ -110,7 +154,8 @@ hook() {
     # Codex hides its prompt while this waits. Don't keep someone at the terminal waiting long.
     if [ "$agent" = codex ]; then
         left=480
-        case $(tmux list-clients -t "$target" -F '#{?#{==:#{client_pid},#{@shelly}},phone,computer}' 2>/dev/null) in *computer*) left=80 ;; esac
+        # Herdr doesn't tell who is looking.
+        case $server in herdr-*) left=160 ;; *) case $(tmux list-clients -t "$target" -F '#{?#{==:#{client_pid},#{@shelly}},phone,computer}' 2>/dev/null) in *computer*) left=80 ;; esac ;; esac
     fi
     record=$(transcript "$payload")
     size=$(wc -c < "$record" 2>/dev/null) || size=0
@@ -137,8 +182,28 @@ hook() {
     done
 }
 
+# "H" is what Herdr says about a session's panes. It knows most agents and their state by itself. For the other panes,
+# "I" gives the terminal and the program in front.
+herdr_panes() {
+    command -v herdr > /dev/null || return
+    names=$(herdr_sessions) || { echo Y; return; }
+    echo W
+    for name in $names; do
+        rows=$(herdr --session "$name" pane list 2>/dev/null) || continue
+        printf 'H//:%s//:%s\n' "$name" "$(printf %s "$rows" | tr -d '\r\n')"
+        printf '%s\n' "$rows" | each_pane | grep '"pane_id":' | grep -v '"agent":"' | while read -r row; do
+            pane=$(value pane_id "$row")
+            info=$(herdr --session "$name" pane process-info --pane "$pane" 2>/dev/null) || continue
+            shell=$(value shell_pid "$info")
+            [ -n "$shell" ] || continue
+            printf 'I//:%s//:%s//:%s//:%s\n' "$name" "$pane" "$(ps -o tty= -p "$shell" | tr -d ' ')" "$(value name "$info")"
+        done
+    done
+}
+
 panes() {
-    command -v tmux > /dev/null || { echo X; return; }
+    herdr_panes
+    command -v tmux > /dev/null || echo X
     # No tmux value contains //: before the title, which comes last.
     LC_ALL=${LC_ALL:-C.UTF-8} tmux -u list-panes -a -F \
         'P//:#{pid}//:#{pane_id}//:#{session_name}//:#{pane_tty}//:#{pane_dead}//:#{pane_current_command}//:#{host}//:#{@shelly_agent}//:#{alternate_on}//:#{pane_current_path}//:#{pane_title}' 2>/dev/null

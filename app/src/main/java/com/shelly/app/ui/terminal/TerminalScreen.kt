@@ -308,7 +308,7 @@ internal fun TerminalScreen(
                                 onCloseActive = { confirmClose = true },
                                 modifier = Modifier.weight(1f),
                             )
-                            agents.firstOrNull { activeTab?.mux != null && it.hostId == activeTab.hostId && it.pane.session == activeTab.mux }?.let { agent ->
+                            agents.firstOrNull { activeTab?.mux != null && it.hostId == activeTab.hostId && it.pane.mux == activeTab.mux }?.let { agent ->
                                 val waiting = agent.state == com.shelly.app.data.agents.AgentState.NeedsYou
                                 DockIcon(com.shelly.app.ui.agents.agentIcon(agent.kind),
                                     if (waiting) "Open ${agent.kind.label}, it needs you" else "Open ${agent.kind.label}",

@@ -736,6 +736,52 @@ class WorkspaceTest {
         compose.onNodeWithContentDescription("AI Assistant").assertDoesNotExist()
     }
 
+    private fun agentBar(name: String, dark: Boolean, scale: Float = 1f) {
+        val layout = ShortcutLayout.defaults().let { it.place(it.items.first { key -> key.action == KeyAction.Paste }, KeyArea.Pinned) }
+        val done = mutableListOf<String>()
+        val kind = com.shelly.app.data.agents.AgentKind.Pi
+        var session by mutableStateOf(com.shelly.app.ui.agents.AgentSession(kind, "h", "Pi", com.shelly.app.data.agents.AgentPane("42", "%1", "main", "pts/1", false, "/srv/app", "", kind),
+            com.shelly.app.data.agents.AgentState.Ready, "app", "", 0, null, null, true))
+        var chat by mutableStateOf(false)
+        val choices = listOf(com.shelly.app.ui.agents.AttachChoice("File", com.shelly.app.ui.components.ShellIcons.AttachFile) { done += "File" })
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, scale)) {
+                ShellyTheme("Sky", if (dark) "Dark" else "Light") {
+                    Column(Modifier.fillMaxSize().background(com.shelly.app.ui.theme.ShellColors.Ink), verticalArrangement = Arrangement.Bottom) {
+                        TerminalKeyBar("", false, { done += it.name }, layout, {}, { true }, shown = { it == KeyAction.Keyboard || it == KeyAction.Paste },
+                            leading = { com.shelly.app.ui.agents.AgentBarStart(session, { done += "Chat"; Unit }.takeIf { chat }, choices) },
+                            trailing = { keys -> com.shelly.app.ui.agents.AgentBarEnd(session, { done += "Mic" }, keys, { done += "Stop" }) { done += "Enter" } }) { done += it.label }
+                    }
+                }
+            }
+        }
+        // Everything that must always be there fits, whatever is pinned.
+        for (label in listOf("Attach", "More keys", "Tab", "Dictate", "Show keyboard", "Press Enter")) {
+            compose.onNodeWithContentDescription(label).assertIsDisplayed()
+            val box = compose.onNodeWithContentDescription(label).getUnclippedBoundsInRoot()
+            assertTrue("$label $box", box.left >= 0.dp && box.right <= compose.onRoot().getUnclippedBoundsInRoot().right)
+        }
+        capture(name)
+        for (label in listOf("Dictate", "Show keyboard", "Press Enter", "Paste from clipboard", "Attach")) compose.onNodeWithContentDescription(label).performClick()
+        compose.onNodeWithText("File").performClick()
+        assertEquals(listOf("Mic", "Keyboard", "Enter", "Paste", "File"), done)
+        done.clear()
+        compose.runOnIdle { chat = true; session = session.copy(state = com.shelly.app.data.agents.AgentState.Working) }
+        compose.onNodeWithContentDescription("Press Enter").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Stop Pi").performClick()
+        compose.onNodeWithContentDescription("Show chat").performClick()
+        assertEquals(listOf("Stop", "Chat"), done)
+        capture("$name-working")
+        compose.runOnIdle { session = session.copy(online = false) }
+        for (label in listOf("Stop Pi", "Dictate")) compose.onNodeWithContentDescription(label).assertIsNotEnabled()
+    }
+
+    @Test @Config(qualifiers = "w320dp-h740dp-xhdpi") fun agentBarNarrowLargeText() = agentBar("agent-bar-narrow", true, 2f)
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun agentBarDark() = agentBar("agent-bar-dark", true)
+    @Test fun agentBarLight() = agentBar("agent-bar-light", false)
+    @Test @Config(qualifiers = "w1000dp-h700dp-xhdpi") fun agentBarTablet() = agentBar("agent-bar-tablet", true)
+
     @Test @Config(qualifiers = "w320dp-h740dp-xhdpi") fun pinnedBarsNarrow() = pinnedBars("pinned-narrow", true)
     @Test fun pinnedBarsLight() = pinnedBars("pinned-light", false)
     @Test fun pinnedBarsLargeText() = pinnedBars("pinned-large", true, 1.3f)

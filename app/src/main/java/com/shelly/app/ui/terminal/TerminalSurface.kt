@@ -72,6 +72,12 @@ internal fun TerminalSurface(bridge: TerminalBridge, settings: AppSettings, acti
     }
 }
 
+/** What the terminal or a tap sends on its own. Nobody typed it. */
+private val TerminalReport = Regex("^\u001b(\\[[\\d;?>]*[Rcn]|\\[[IOM<]|\\]|P)")
+
+/** Without control characters, which could end the paste or press a key. */
+internal fun typable(text: String) = text.replace("\r\n", "\n").replace('\r', '\n').filter { it == '\n' || it == '\t' || !it.isISOControl() }.take(60_000)
+
 internal class TerminalBridge(
     private val tab: TerminalTab,
     private val allowSessionPreview: () -> Boolean = { false },
@@ -100,6 +106,30 @@ internal class TerminalBridge(
     private var lastSize: TerminalSize? = null
     private var lastToken = 0
     private var writeAck: CompletableDeferred<Unit>? = null
+    /** Runs before the first key after a swipe, and calls back when typing may go on. tmux takes keys for itself while it is scrolled up. */
+    var beforeTyping: ((() -> Unit) -> Unit)? = null
+    /** Runs whenever a person types, or text is typed for them. What programs ask the terminal for doesn't count. */
+    var onTyping: (() -> Unit)? = null
+    private var swiped = false
+    private var waiting: java.io.ByteArrayOutputStream? = null
+
+    private fun typed(text: String) {
+        val bytes = text.toByteArray()
+        val report = TerminalReport.containsMatchIn(text)
+        if (!report) onTyping?.invoke()
+        waiting?.let { it.write(bytes); return }
+        val prepare = beforeTyping
+        if (!swiped || prepare == null || report) return tab.input(bytes)
+        swiped = false
+        val held = java.io.ByteArrayOutputStream().apply { write(bytes) }
+        waiting = held
+        prepare {
+            if (waiting === held) {
+                waiting = null
+                if (view != null) tab.input(held.toByteArray())
+            }
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun create(context: Context): WebView {
@@ -163,10 +193,10 @@ internal class TerminalBridge(
         }
 
         @JavascriptInterface
-        fun input(text: String) { main.post { if (active && view != null) tab.input(text.toByteArray()) } }
+        fun input(text: String) { main.post { if (active && view != null) typed(text) } }
 
         @JavascriptInterface
-        fun binary(text: String) { main.post { if (active && view != null) tab.input(ByteArray(text.length) { text[it].code.toByte() }) } }
+        fun binary(text: String) { main.post { if (active && view != null) { swiped = true; tab.input(ByteArray(text.length) { text[it].code.toByte() }) } } }
 
         @JavascriptInterface
         fun resize(columns: Int, rows: Int, width: Int, height: Int) {
@@ -325,6 +355,14 @@ internal class TerminalBridge(
         val terminal = view ?: return false
         if (!active || !configured.isCompleted) return false
         terminal.evaluateJavascript("shellyPaste(${JSONObject.quote(text)})", null)
+        return true
+    }
+
+    /** Types [text] without Enter. Unless it may go in as one [block], line breaks become spaces, because each could send or run what is there so far. */
+    fun type(text: String, block: Boolean): Boolean {
+        val terminal = view ?: return false
+        if (!active || !configured.isCompleted) return false
+        terminal.evaluateJavascript("shellyType(${JSONObject.quote(typable(text))}, $block)", null)
         return true
     }
 

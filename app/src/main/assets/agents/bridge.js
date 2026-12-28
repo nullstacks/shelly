@@ -39,12 +39,20 @@ function put(file, text) { // other readers never see half a file
   fs.renameSync(next, file)
 }
 
-/** Null outside tmux, where Shelly has nothing to show. */
+/** Names the terminal this runs in, as agent.sh does. Herdr clears the tmux variables, so when both are there, tmux is inside. */
+export function place(env = process.env) {
+  const server = (env.TMUX || "").split(",")[1]
+  if (/^\d+$/.test(server || "") && /^%\d+$/.test(env.TMUX_PANE || "")) return `${server}.${env.TMUX_PANE.slice(1)}`
+  const pane = env.HERDR_PANE_ID || ""
+  if (!env.HERDR_SOCKET_PATH || !/^[A-Za-z0-9._:-]+$/.test(pane)) return null
+  const name = /\/sessions\/([^/]+)\/[^/]+$/.exec(env.HERDR_SOCKET_PATH)?.[1] ?? "default"
+  return /^[A-Za-z0-9._-]+$/.test(name) ? `herdr-${name}.${pane}` : null
+}
+
+/** Null outside tmux and Herdr, where Shelly has nothing to show. */
 export function connect(agent) {
-  const server = (process.env.TMUX || "").split(",")[1]
-  const pane = process.env.TMUX_PANE
-  if (!/^\d+$/.test(server || "") || !/^%\d+$/.test(pane || "")) return null
-  const key = `${server}.${pane.slice(1)}`
+  const key = place()
+  if (!key) return null
   const open = new Set()
   let count = 0
   let swept = 0

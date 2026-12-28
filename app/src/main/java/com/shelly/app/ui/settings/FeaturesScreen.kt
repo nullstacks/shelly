@@ -130,7 +130,7 @@ private fun FeatureVisibility(edit: EditWorkspace) {
         Group("Session tools") {
             Visibility(edit, Feature.SessionCount, "Session count", "Show the number of open shells on the tab", ShellIcons.Layers)
             SettingDivider()
-            Visibility(edit, Feature.Agents, "Agents", "Follow Claude Code, Codex and others in tmux. Hiding this also turns off their alerts", ShellIcons.Assistant)
+            Visibility(edit, Feature.Agents, "Agents", "Follow Claude Code, Codex and others in tmux or Herdr. Hiding this also turns off their alerts", ShellIcons.Assistant)
             SettingDivider()
             Visibility(edit, Feature.Tmux, "tmux controls", "Create and manage remote sessions", ShellIcons.Prompt)
         }

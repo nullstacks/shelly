@@ -153,7 +153,20 @@ internal object TmuxView {
     }
 }
 
+private val herdrName = Regex("herdr:([A-Za-z0-9._-]{1,64}):([A-Za-z0-9_-]{1,64})")
+
+/** What a tab keeps to show a terminal in Herdr. The names of tmux sessions have no colon. */
+internal fun herdrMux(session: String, terminal: String) = "herdr:$session:$terminal"
+
+/** Whether [name] is something [muxCommand] can open. */
+internal fun validMux(name: String) = muxName.matches(name) || herdrName.matches(name)
+
+/** For people to read. */
+internal fun muxLabel(name: String) = herdrName.matchEntire(name)?.let { match -> "Herdr" + match.groupValues[1].takeIf { it != "default" }?.let { " $it" }.orEmpty() } ?: "tmux $name"
+
 internal fun muxCommand(name: String): String {
+    // Shows this one terminal, without the rest of Herdr. Only one place can type into it, so take over.
+    herdrName.matchEntire(name)?.destructured?.let { (session, terminal) -> return "herdr --session ${quote(session)} terminal attach ${quote(terminal)} --takeover" }
     require(muxName.matches(name))
     // Marks this client, so an agent's hook can tell the phone from someone at the computer.
     return "tmux new-session -A -s " + quote(name) + " \\; set -qF @shelly '#{client_pid}'"

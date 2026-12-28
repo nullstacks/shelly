@@ -192,15 +192,8 @@ internal class AgentLink(
      */
     /** [last] is the message sent before this one. Stopped early, an agent puts it back in its input box, where the new one would join it. */
     suspend fun send(pane: AgentPane, text: String, last: String = ""): String? {
-        val target = quote(pane.pane)
-        val erase = if (last.isEmpty()) "" else {
-            val view = run("tmux display-message -p -t $target '#{cursor_x} #{cursor_y}'; tmux capture-pane -p -t $target", 15).output.lines()
-            leftOver(view, last).takeIf { it > 0 }?.let { "tmux send-keys -N $it -t $target BSpace; sleep 0.2; " }.orEmpty()
-        }
-        // With a menu open, the text would be lost and Enter would choose something unseen.
-        val menu = "tmux capture-pane -p -t $target | grep -v '^ *$' | tail -n 4 | grep -qiE 'to (confirm|select|choose|decline)|esc to cancel|(enter|esc) (confirm|skip|cancel)' && exit 92; "
-        val result = run(guard(pane) + menu + erase + "tmux set-buffer -b shelly-send -- ${quote(text)} && tmux paste-buffer -p -r -d -b shelly-send -t $target && sleep 0.3 && tmux send-keys -t $target Enter")
-        return problem(result)
+        val left = if (last.isEmpty()) 0 else pane.runtime.leftOver(run(pane.runtime.look(pane), 15).output.lines(), last)
+        return problem(run(pane.runtime.send(pane, text, left)))
     }
 
     /** What to type to start [kind] in its full screen, or to go on with its last conversation. Changes no settings. */
@@ -226,35 +219,23 @@ internal class AgentLink(
      * Waits until a program other than the shell is in front in [pane], and in the full screen, with something on it, if [kind] has one.
      * Gives an agent that starts with a question outside it a moment. False when nothing came.
      */
-    suspend fun awaitAgent(pane: AgentPane, kind: AgentKind): Boolean = run(
-        "i=0; n=0; while [ \$i -lt 80 ]; do i=\$((i+1)); case \"\$(tmux display-message -p -t ${quote(pane.pane)} '#{pane_current_command} #{alternate_on}')\" in " +
-            "*' 1') tmux capture-pane -p -t ${quote(pane.pane)} | grep -q '[^ ]' && exit 0;; '') exit 1;; ${Shells.joinToString("|") { "'$it '*" }}) n=0;; *) n=\$((n+1)); [ \$n -lt ${if (kind.fullscreen) 12 else 2} ] || exit 0;; esac; sleep 0.25 2>/dev/null || sleep 1; done; exit 1", 95).exit == 0
+    suspend fun awaitAgent(pane: AgentPane, kind: AgentKind): Boolean = run(pane.runtime.await(pane, kind), 95).exit == 0
 
     /** Leaves the scrolled view that tmux opens on a swipe. Keys would go to it instead of the agent. */
-    suspend fun leaveScroll(pane: AgentPane) { run(unscroll(pane), 15) }
-    private fun unscroll(pane: AgentPane) = "[ \"\$(tmux display-message -p -t ${quote(pane.pane)} '#{pane_in_mode}')\" != 1 ] || tmux send-keys -t ${quote(pane.pane)} -X cancel; "
+    suspend fun leaveScroll(pane: AgentPane) { pane.runtime.unscroll(pane).takeIf { it.isNotEmpty() }?.let { run(it, 15) } }
+
+    /** Makes [pane] the one that attaching shows. */
+    suspend fun bringUp(pane: AgentPane) { pane.runtime.bringUp(pane).takeIf { it.isNotEmpty() }?.let { run(it, 15) } }
 
     /** Interrupts the agent, with the keys each one uses for that. */
-    suspend fun stop(pane: AgentPane): String? {
-        val target = quote(pane.pane)
-        return problem(run(guard(pane) + when (pane.kind) {
-            AgentKind.OpenCode -> "tmux send-keys -t $target Escape; sleep 0.3; tmux send-keys -t $target Escape"
-            else -> "tmux send-keys -t $target Escape"
-        }))
-    }
+    suspend fun stop(pane: AgentPane): String? = problem(run(pane.runtime.stop(pane)))
 
     /** [key] is a tmux key name, such as Escape or BTab. */
-    suspend fun press(pane: AgentPane, key: String): String? = problem(run(guard(pane) + "tmux send-keys -t ${quote(pane.pane)} ${quote(key)}"))
+    suspend fun press(pane: AgentPane, key: String): String? = problem(run(pane.runtime.press(pane, key)))
 
-    private fun guard(pane: AgentPane) =
-        "case \"\$(tmux display-message -p -t ${quote(pane.pane)} '#{pid} #{pane_current_command}')\" in " +
-            // A shell in front may be running a script that is, or starts, the agent. Waiting for a command, it has no script.
-            "'${pane.server} '*) ;; *) exit 91;; esac; case \"\$(tmux display-message -p -t ${quote(pane.pane)} '#{pane_current_command}')\" in ${Shells.joinToString("|")}) " +
-            "ps -t \"\$(tmux display-message -p -t ${quote(pane.pane)} '#{pane_tty}' | sed 's|^/dev/||')\" -o stat= -o args= | " +
-            "awk '\$1 ~ /[+]/ && (\$2 !~ /^-?([^ ]*\\/)?(${Shells.joinToString("|")})\$/ || (NF > 2 && \$3 !~ /^-/)) { found = 1 } END { exit !found }' || exit 91;; esac; " + unscroll(pane) +
-            // A keyboard on a small phone can leave the window a line or two high. With nobody watching, give it room again.
-            "case \"\$(tmux display-message -p -t ${quote(pane.pane)} '#{session_attached} #{window_height}')\" in '0 '?|'0 1'?) " +
-            "tmux resize-window -t ${quote(pane.pane)} -x 80 -y 40; tmux set-option -wu -t ${quote(pane.pane)} window-size; sleep 0.3;; esac; "
+    /** Runs [command] in the shell the agent left behind. The host checks that it is a shell. */
+    suspend fun resume(pane: AgentPane, kind: AgentKind, command: String): String? =
+        if (run(pane.runtime.resume(pane, kind, command), 20).exit == 0) null else "Something else is running in this session. Open the terminal to check."
 
     private fun problem(result: ResultText) = when (result.exit) {
         0 -> null
@@ -265,7 +246,7 @@ internal class AgentLink(
 
     /** What the pane shows now, with [history] earlier lines. */
     suspend fun screen(pane: AgentPane, history: Int = 0): String =
-        run("tmux capture-pane -p -J -t ${quote(pane.pane)}" + (if (history > 0) " -S -$history" else ""), 15).output.trimEnd()
+        run(pane.runtime.screen(pane, history), 15).output.trimEnd()
 
     /** Opens a port on this phone that leads to [port] on the host. It closes with the connection. */
     suspend fun forward(port: Int): Int {
@@ -279,7 +260,8 @@ internal class AgentLink(
     }
 
     suspend fun answer(ask: AgentAsk, decision: String): String? {
-        require(Regex("[0-9.]+").matches(ask.id))
+        // It becomes the name of a file.
+        require(Regex("[A-Za-z0-9][A-Za-z0-9._:-]*").matches(ask.id))
         // Only while the hook still waits. ln fails if another phone answered first.
         val result = run("cd \"\$HOME/.shelly/run\" && umask 077 && [ -f ask/${ask.id} ] && printf %s ${quote(decision)} > answer/${ask.id}.new.\$\$ && " +
             "ln answer/${ask.id}.new.\$\$ answer/${ask.id}; r=\$?; rm -f answer/${ask.id}.new.\$\$; exit \$r")

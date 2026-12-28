@@ -227,7 +227,7 @@ class TerminalViewModel(
                 val terminal = if(repo is DeviceShellRepository) repo.shell(id, confirm, initial, mux, folder, tab.connectedEndpoint) else repo.openTerminal(id,confirm)
                 tab.transport = terminal
                 try {
-                    if (!initial) tab.publishOutput(("\r\n[Sessions] "+(if(mux==null) "Fresh shell" else "Connecting to tmux $mux")+"\r\n").toByteArray())
+                    if (!initial) tab.publishOutput(("\r\n[Sessions] "+(if(mux==null) "Fresh shell" else "Connecting to "+com.shelly.app.data.muxLabel(mux))+"\r\n").toByteArray())
                     val now = SystemClock.elapsedRealtime()
                     tab.status(TerminalStatus(connected = true, connecting = false,
                         message = "Connected in " + (now - start).let { if (it < 1000) "$it ms" else String.format(java.util.Locale.US, "%.1f s", it / 1000.0) }, connectedAt = now))

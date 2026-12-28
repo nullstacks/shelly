@@ -31,8 +31,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shelly.app.data.agents.*
-import com.shelly.app.data.muxName
-import com.shelly.app.data.quote
+import com.shelly.app.data.validMux
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.design.*
@@ -71,7 +70,7 @@ internal fun AgentWorkspace(vm: AgentsViewModel, hostId: String, key: String, te
                     WorkspaceEmpty(ShellIcons.Dns, "Can’t reach ${vm.host(hostId)?.label ?: "this host"}", now.message)
                     ShellyButton(link::retry) { Text("Try again") }
                 }
-                LinkState.Online -> WorkspaceEmpty(ShellIcons.Terminal, "This session has ended", "Its tmux pane is no longer on ${vm.host(hostId)?.label ?: "the host"}.")
+                LinkState.Online -> WorkspaceEmpty(ShellIcons.Terminal, "This session has ended", "It is no longer on ${vm.host(hostId)?.label ?: "the host"}.")
                 else -> { ShellyProgress(Modifier.size(32.dp)); Text("Connecting to ${vm.host(hostId)?.label ?: "the host"}…", Modifier.padding(16.dp), color = ShellColors.TextLo) }
             }
             Spacer(Modifier.weight(1.4f))
@@ -82,7 +81,7 @@ internal fun AgentWorkspace(vm: AgentsViewModel, hostId: String, key: String, te
             var review by rememberSaveable { mutableStateOf<Int?>(null) }
             val main: @Composable (Modifier) -> Unit = { modifier ->
                 WorkspacePage(vm, vm.desk(hostId, key), session, live == null && state == LinkState.Online, terminal, state, modifier, if (wide) maxHeight * .7f else maxHeight * .62f,
-                    back, if (wide) null else ({ drawer = true }), { review = it }) { fresh -> open(session.copy(pane = session.pane.copy(server = fresh.substringBeforeLast('.'), pane = "%" + fresh.substringAfterLast('.')))) }
+                    back, if (wide) null else ({ drawer = true }), { review = it }) { fresh -> open(session.copy(pane = fresh)) }
             }
             val pane: @Composable (Modifier, Boolean) -> Unit = { modifier, sheet ->
                 ProjectReview(vm.desk(hostId, key), session, review ?: 1, { review = it }, { review = null }, modifier, sheet)
@@ -111,7 +110,7 @@ internal fun AgentWorkspace(vm: AgentsViewModel, hostId: String, key: String, te
 
 @Composable
 private fun WorkspacePage(vm: AgentsViewModel, desk: AgentDesk, session: AgentSession, gone: Boolean, terminal: TerminalViewModel, link: LinkState, modifier: Modifier, cardHeight: Dp,
-    back: () -> Unit, openSidebar: (() -> Unit)?, review: (Int) -> Unit, openSession: (String) -> Unit) {
+    back: () -> Unit, openSidebar: (() -> Unit)?, review: (Int) -> Unit, openSession: (AgentPane) -> Unit) {
     val repo = ServiceLocator.repo
     val settings by repo.settings.collectAsStateWithLifecycle()
     val snippets by repo.snippets.collectAsStateWithLifecycle()
@@ -129,6 +128,9 @@ private fun WorkspacePage(vm: AgentsViewModel, desk: AgentDesk, session: AgentSe
     session.report?.transcript?.let { path -> SideEffect { transcript = path } }
     val chatReady = session.kind.chat && transcript != null
     val inTerminal = if (chatReady) desk.terminal ?: false else true
+
+    SideEffect { desk.direct = inTerminal }
+    val attach = rememberAttach(desk, session, snippets, inTerminal)
 
     if (pane.kind != null) SideEffect { desk.lastKind = pane.kind }
     LaunchedEffect(desk, transcript) { transcript?.let { desk.follow(session.kind, it) } }
@@ -148,14 +150,14 @@ private fun WorkspacePage(vm: AgentsViewModel, desk: AgentDesk, session: AgentSe
             try { vm.installer(session.hostId).installed(session.kind) } catch (failure: CancellationException) { throw failure } catch (_: Exception) { null }
     }
 
-    val tab = tabs.firstOrNull { it.hostId == session.hostId && it.mux == pane.session }
+    val tab = tabs.firstOrNull { it.hostId == session.hostId && it.mux == pane.mux }
     LaunchedEffect(inTerminal, tab == null, online) {
-        if (!inTerminal || tab != null || !online || !muxName.matches(pane.session)) return@LaunchedEffect
+        if (!inTerminal || tab != null || !online || !validMux(pane.mux)) return@LaunchedEffect
         // Attaching shows the session's current window, so make it this pane's.
         // A swipe may have left the pane scrolled up, where keys don't reach the agent.
-        try { desk.link.leaveScroll(pane); desk.link.run("tmux select-window -t ${quote(pane.pane)}; tmux select-pane -t ${quote(pane.pane)}", 15) } catch (failure: CancellationException) { throw failure } catch (_: Exception) { }
+        try { desk.link.leaveScroll(pane); desk.link.bringUp(pane) } catch (failure: CancellationException) { throw failure } catch (_: Exception) { }
         val previous = terminal.active.value
-        terminal.create(session.hostId, pane.session, pane.session)
+        terminal.create(session.hostId, pane.mux, if (pane.terminal.isEmpty()) pane.session else pane.project)
         desk.tab = terminal.active.value
         previous?.let(terminal::open)
     }
@@ -174,9 +176,6 @@ private fun WorkspacePage(vm: AgentsViewModel, desk: AgentDesk, session: AgentSe
         val density = LocalDensity.current
         val top = with(density) { headerHeight.toDp() }
         Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding()) {
-            val composer: @Composable () -> Unit = {
-                AgentComposer(desk, session, snippets, inTerminal, chatReady, { desk.terminal = !inTerminal }, { desk.terminal = true })
-            }
             AnimatedContent(inTerminal, Modifier.weight(1f), transitionSpec = { fadeIn(ShellyMotion.tabIn) togetherWith fadeOut(ShellyMotion.tabOut) }, label = "View") { asTerminal ->
                 if (!asTerminal) return@AnimatedContent Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     CompositionLocalProvider(LocalPictures provides PictureSource(desk.pictures, transcript.orEmpty(), pane.folder), LocalSubagent provides { agent = it; agents = true }) {
@@ -186,14 +185,22 @@ private fun WorkspacePage(vm: AgentsViewModel, desk: AgentDesk, session: AgentSe
                 // After it ended, what it left on the screen is worth seeing. Once its session is closed, there is only the login.
                 val cover = TerminalCover(session.kind, if (gone) "" else if (desk.covered) "Starting ${session.kind.label}…" else "Connecting…", desk.covered)
                 Column(Modifier.fillMaxSize().padding(top = top)) {
-                    if (tab != null) TerminalPane(terminal, tab, settings, snippets, Modifier.weight(1f), desk::insert, desk.usingShell && session.state == AgentState.Ended,
+                    val ended = session.state == AgentState.Ended
+                    val speech = if (ended) null else rememberSpeech(desk::insert)
+                    val extras = if (ended) null else TerminalExtras(
+                        { AgentBarStart(session, { desk.terminal = false }.takeIf { chatReady }, attach) },
+                        { keyboard, enter -> AgentBarEnd(session, speech?.start, keyboard, { desk.stop(pane) }, enter) },
+                        speech?.dictation?.takeIf { it.listening }?.let { { AgentBarListening(it) } }, speech?.busy == true)
+                    if (tab != null) TerminalPane(terminal, tab, settings, snippets, Modifier.weight(1f), desk.typing, !ended || desk.usingShell, !ended && !session.kind.custom, extras, desk.usingShell && session.state == AgentState.Ended,
                         cover,
                         attached = { try { desk.clean(pane) } catch (failure: CancellationException) { throw failure } catch (_: Exception) { } },
-                        keyboard = { try { desk.link.leaveScroll(pane) } catch (failure: CancellationException) { throw failure } catch (_: Exception) { } }) {
+                        keyboard = { try { desk.link.leaveScroll(pane) } catch (failure: CancellationException) { throw failure } catch (_: Exception) { } },
+                        // Chat can become ready at any moment. It must not take the terminal away from someone who types.
+                        typed = { if (desk.terminal == null) desk.terminal = true }) {
                         Notices(vm, desk, session, chatReady, { desk.terminal = false }, { setup = true })
-                        if (session.state != AgentState.Ended) composer()
+                        AgentBarNotes(desk)
                     } else Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center, Alignment.CenterHorizontally) {
-                        if (!muxName.matches(pane.session)) WorkspaceEmpty(ShellIcons.Terminal, "Can’t open this terminal", "Rename the tmux session using only letters, numbers, - and _.")
+                        if (!validMux(pane.mux)) WorkspaceEmpty(ShellIcons.Terminal, "Can’t open this terminal", "Rename the tmux session using only letters, numbers, - and _.")
                         else if (online) Cover(cover, terminalPalette(settings.scheme), true, uncover = null)
                     }
                 }
@@ -212,14 +219,14 @@ private fun WorkspacePage(vm: AgentsViewModel, desk: AgentDesk, session: AgentSe
                     inTerminal -> Unit
                     ask != null && online -> RequestCard(session, ask, cardHeight, { desk.stop(pane) }, { desk.terminal = true }) { desk.answer(ask, it) }
                     session.state == AgentState.NeedsYou && online -> TerminalAnswer(session) { desk.terminal = true }
-                    else -> composer()
+                    else -> AgentComposer(desk, session, attach) { desk.terminal = true }
                 }
             }
         }
         // Messages scroll under the header. They fade before they reach the clock.
         if (!inTerminal) Box(Modifier.fillMaxWidth().height(top).background(Brush.verticalGradient(.55f to ShellColors.Ink, 1f to ShellColors.Ink.copy(alpha = 0f))))
         Column(Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height }, horizontalAlignment = Alignment.CenterHorizontally) {
-            Header(vm, desk, session, back, openSidebar, review, { preview = true }, { setup = true }, { desk.terminal = !inTerminal }.takeIf { chatReady }, inTerminal, Modifier)
+            Header(vm, desk, session, back, openSidebar, review, { preview = true }, { setup = true }, { desk.terminal = !inTerminal }.takeIf { chatReady }, inTerminal, attach, Modifier)
             val inner = remember(desk.items) { subagents(desk.items) }
             if (inner.isNotEmpty() && !inTerminal) AgentsPill(inner) { agent = null; agents = true }
         }
@@ -231,16 +238,9 @@ private fun WorkspacePage(vm: AgentsViewModel, desk: AgentDesk, session: AgentSe
     if (preview) WebPreview(desk.link, session.pane.folder, session.host) { preview = false }
 }
 
-/** Runs [command] in the shell the agent left behind. The host checks that it is a shell. */
-private suspend fun resume(link: AgentLink, pane: AgentPane, kind: AgentKind, command: String): String? {
-    val target = quote(pane.pane)
-    val result = link.run("case \"\$(tmux display-message -p -t $target '#{pane_current_command}')\" in ${Shells.joinToString("|")}) ${mark(target, kind)}tmux send-keys -t $target ${quote("clear; $command")} Enter;; *) exit 91;; esac", 20)
-    return if (result.exit == 0) null else "Something else is running in this session. Open the terminal to check."
-}
-
 /** The agent isn't there any more: what is left of its session, and how to go on. [gone] means the session was closed too. */
 @Composable
-private fun Ended(vm: AgentsViewModel, desk: AgentDesk, session: AgentSession, gone: Boolean, resumable: Boolean, open: (String) -> Unit, useShell: () -> Unit) {
+private fun Ended(vm: AgentsViewModel, desk: AgentDesk, session: AgentSession, gone: Boolean, resumable: Boolean, open: (AgentPane) -> Unit, useShell: () -> Unit) {
     val scope = rememberCoroutineScope()
     var starting by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -254,7 +254,7 @@ private fun Ended(vm: AgentsViewModel, desk: AgentDesk, session: AgentSession, g
         starting = false
     }
     fun carryOn() {
-        start { resume(desk.link, pane, session.kind, desk.link.startCommand(session.kind, resumable)).also { if (it == null) { desk.started(session.kind, resumable && session.kind.resume != null); desk.terminal = true } } }
+        start { desk.link.resume(pane, session.kind, desk.link.startCommand(session.kind, resumable)).also { if (it == null) { desk.started(session.kind, resumable && session.kind.resume != null); desk.terminal = true } } }
     }
     LaunchedEffect(desk.resumeNow) {
         if (!desk.resumeNow) return@LaunchedEffect
@@ -282,12 +282,12 @@ private fun Ended(vm: AgentsViewModel, desk: AgentDesk, session: AgentSession, g
                     val online = if (gone) vm.link(session.hostId).state.collectAsState().value == LinkState.Online else session.online
                     if (gone || pane.dead) ShellyButton({
                         start {
-                            val made = vm.launch(session.hostId, pane.folder, session.kind)
-                            val key = kotlinx.coroutines.withTimeoutOrNull(12_000) {
-                                vm.link(session.hostId).snapshot.first { all -> all?.panes?.any { it.session == made } == true }!!.panes.first { it.session == made }.key
+                            val made = vm.launch(session.hostId, pane.folder, session.kind, pane.runtime)
+                            val fresh = kotlinx.coroutines.withTimeoutOrNull(12_000) {
+                                vm.link(session.hostId).snapshot.first { all -> all?.panes?.any { it.mux == made } == true }!!.panes.first { it.mux == made }
                             } ?: return@start "It started but didn’t show up. Check the Agents list."
-                            vm.desk(session.hostId, key).started(session.kind)
-                            open(key)
+                            vm.desk(session.hostId, fresh.key).started(session.kind)
+                            open(fresh)
                             null
                         }
                     }, Modifier.weight(1f).fillMaxHeight(), enabled = online && !starting) { Text(if (starting) "Starting…" else "Start again") }
@@ -323,8 +323,9 @@ private fun Notices(vm: AgentsViewModel, desk: AgentDesk, session: AgentSession,
 
 @Composable
 private fun Header(vm: AgentsViewModel, desk: AgentDesk, session: AgentSession, back: () -> Unit, openSidebar: (() -> Unit)?, review: (Int) -> Unit,
-    preview: () -> Unit, setup: () -> Unit, switchView: (() -> Unit)?, inTerminal: Boolean, modifier: Modifier) {
+    preview: () -> Unit, setup: () -> Unit, switchView: (() -> Unit)?, inTerminal: Boolean, attach: List<AttachChoice>, modifier: Modifier) {
     var menu by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
     val git = desk.git
     val changes = git?.files?.map { it.path }?.distinct()?.size ?: 0
     Box(modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
@@ -351,9 +352,13 @@ private fun Header(vm: AgentsViewModel, desk: AgentDesk, session: AgentSession, 
                 }
                 Box {
                     ShellyIconButton({ menu = true }) { ShellIcon(ShellIcons.MoreHoriz, "More") }
+                    AttachMenu(adding, { adding = false }, attach)
                     SessionMenu(vm, session, menu, { menu = false }, null, back) { close ->
                         if (switchView != null) ShellyMenuItem({ Text(if (inTerminal) "Show chat" else "Show terminal") }, { close(); switchView() },
                             leadingIcon = { ShellIcon(if (inTerminal) agentIcon(session.kind) else ShellIcons.Prompt, null, Modifier.size(20.dp)) })
+                        // Without a chat, the logo in the bar has this.
+                        if (switchView != null && inTerminal && session.state != AgentState.Ended) ShellyMenuItem({ Text("Attach") }, { close(); adding = true },
+                            leadingIcon = { ShellIcon(ShellIcons.AttachFile, null) }, enabled = session.online)
                         if (session.state == AgentState.Ended && desk.usingShell) ShellyMenuItem({ Text(if (session.kind.resume != null) "Resume ${session.kind.label}" else "Start ${session.kind.label} again", maxLines = 1, overflow = TextOverflow.Ellipsis) }, { close(); desk.usingShell = false; desk.resumeNow = true },
                             leadingIcon = { ShellIcon(agentIcon(session.kind), null, Modifier.size(20.dp)) })
                         ShellyMenuItem({ Text("Files") }, { close(); review(0) }, leadingIcon = { ShellIcon(ShellIcons.FileTree, null) })
@@ -361,8 +366,8 @@ private fun Header(vm: AgentsViewModel, desk: AgentDesk, session: AgentSession, 
                         ShellyMenuItem({ Text("Web preview") }, { close(); preview() }, leadingIcon = { ShellIcon(ShellIcons.Compass, null) }, enabled = session.online)
                         if (session.kind.chat) ShellyMenuItem({ Text("Resume a past session") }, {
                             close()
-                            desk.draft = SlashCommand.past(session.kind).let { androidx.compose.ui.text.input.TextFieldValue(it, androidx.compose.ui.text.TextRange(it.length)) }
-                        }, leadingIcon = { ShellIcon(ShellIcons.Restart, null) }, enabled = session.online && desk.draft.text.isBlank())
+                            if (inTerminal) desk.insert(SlashCommand.past(session.kind)) else desk.draft = SlashCommand.past(session.kind).let { androidx.compose.ui.text.input.TextFieldValue(it, androidx.compose.ui.text.TextRange(it.length)) }
+                        }, leadingIcon = { ShellIcon(ShellIcons.Restart, null) }, enabled = session.online && (inTerminal || desk.draft.text.isBlank()))
                         if (session.kind.chat) ShellyMenuItem({ Text("Chat and approvals") }, { close(); setup() }, leadingIcon = { ShellIcon(ShellIcons.Tune, null) })
                     }
                 }
@@ -377,7 +382,7 @@ private fun Sidebar(vm: AgentsViewModel, sessions: List<AgentSession>, current: 
     var search by remember { mutableStateOf("") }
     val tabs by terminal.tabs.collectAsStateWithLifecycle()
     val shown = sessions.filter { search.isBlank() || listOf(it.title, it.pane.project, it.host).any { text -> text.contains(search.trim(), true) } }
-    val shells = tabs.filter { tab -> tab.mux == null || sessions.none { it.hostId == tab.hostId && it.pane.session == tab.mux } }
+    val shells = tabs.filter { tab -> tab.mux == null || sessions.none { it.hostId == tab.hostId && it.pane.mux == tab.mux } }
     Column(Modifier.fillMaxSize().background(ShellColors.Surface).then(if (fixed) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)) {
         ShellySearchBar(search, { search = it }, "Search sessions", Modifier.padding(12.dp), compact = true)
         LazyColumn(Modifier.weight(1f)) {

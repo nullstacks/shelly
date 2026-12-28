@@ -26,6 +26,7 @@ import com.shelly.app.data.agents.AgentKind
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import com.shelly.app.ui.design.*
 import com.shelly.app.ui.terminal.*
@@ -33,13 +34,16 @@ import com.shelly.app.ui.terminal.*
 /** Stands in front of the terminal until there is something of the agent's to see. [waiting] says that it is still starting. */
 internal class TerminalCover(val kind: AgentKind, val text: String, val waiting: Boolean)
 
+/** What an agent adds to the terminal's keys. [end] gets the keyboard button and what presses Enter. [instead] takes the place of all of it. While [busy], something else has the focus. */
+internal class TerminalExtras(val start: @Composable () -> Unit, val end: @Composable (@Composable () -> Unit, () -> Unit) -> Unit, val instead: (@Composable () -> Unit)?, val busy: Boolean = false)
+
 /**
- * One shell and its keys, for use inside another page. [bar] sits between the two. [typing] opens the keyboard.
- * [attached] runs when tmux has taken over the terminal. The [cover] stays until it is done. [keyboard] runs when the keyboard opens.
+ * One shell and its keys, for use inside another page. [bar] sits between the two. [queue] is typed as soon as [ready], in one piece with [block]. [typing] opens the keyboard.
+ * [attached] runs when tmux has taken over the terminal. The [cover] stays until it is done. [keyboard] runs when the keyboard opens, [typed] when something is typed.
  */
 @Composable
 internal fun TerminalPane(vm: TerminalViewModel, tab: TerminalTab, settings: AppSettings, snippets: List<Snippet>,
-    modifier: Modifier = Modifier, insert: (String) -> Unit, typing: Boolean = false, cover: TerminalCover? = null, attached: suspend () -> Unit = {}, keyboard: suspend () -> Unit = {}, bar: @Composable () -> Unit) {
+    modifier: Modifier = Modifier, queue: MutableList<String>, ready: Boolean, block: Boolean, extras: TerminalExtras?, typing: Boolean = false, cover: TerminalCover? = null, attached: suspend () -> Unit = {}, keyboard: suspend () -> Unit = {}, typed: () -> Unit = {}, bar: @Composable () -> Unit) {
     var generation by remember(tab) { mutableIntStateOf(0) }
     val bridge = remember(tab, generation) { TerminalBridge(tab) }
     val status by tab.status.collectAsState()
@@ -53,6 +57,13 @@ internal fun TerminalPane(vm: TerminalViewModel, tab: TerminalTab, settings: App
     val background = terminalPalette(settings.scheme).background
     // Someone chose to type here.
     LaunchedEffect(bridge, typing) { if (typing) bridge.keyboard() }
+    // Afterwards an open keyboard belongs to the terminal again. Without this, what is typed goes nowhere.
+    val busy = extras?.busy == true
+    var wasBusy by remember(bridge) { mutableStateOf(false) }
+    LaunchedEffect(bridge, busy) {
+        if (wasBusy && !busy && imeVisible) bridge.keyboard()
+        wasBusy = busy
+    }
     var settled by remember(bridge) { mutableStateOf(false) }
     // tmux let go of this phone, for example because a computer attached with -d. A closed session is reported soon after, so wait for that.
     var detached by remember(bridge) { mutableStateOf(false) }
@@ -71,10 +82,20 @@ internal fun TerminalPane(vm: TerminalViewModel, tab: TerminalTab, settings: App
         val text = runCatching { context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text?.toString() }.getOrNull()
         when {
             text.isNullOrEmpty() -> banner("No text on the clipboard.")
-            // Several lines could run as they arrive. The type bar sends them as one message.
-            text.any { it.isISOControl() && it != '\t' } -> { insert(text.take(60_000)); banner("Added to your message, so you can check it first.") }
-            else -> bridge.paste(text)
+            else -> bridge.type(text, block)
         }
+    }
+    val leave by rememberUpdatedState(keyboard)
+    val typedNow by rememberUpdatedState(typed)
+    val scope = rememberCoroutineScope()
+    DisposableEffect(bridge) {
+        bridge.beforeTyping = { go -> scope.launch { try { withTimeoutOrNull(3_000) { leave() } } finally { go() } } }
+        bridge.onTyping = { typedNow() }
+        onDispose { bridge.beforeTyping = null; bridge.onTyping = null }
+    }
+    val takes = ready && !covered && status.connected
+    LaunchedEffect(bridge, takes, block) {
+        if (takes) snapshotFlow { queue.firstOrNull() }.collect { text -> if (text != null && bridge.type(text, block)) queue.removeAt(0) }
     }
     Column(modifier.background(background)) {
         // The cover says the same while it is there.
@@ -99,17 +120,19 @@ internal fun TerminalPane(vm: TerminalViewModel, tab: TerminalTab, settings: App
             }
         }
         bar()
+        extras?.instead?.let { it(); return@Column }
         TerminalKeyBar(bridge.modifier, imeVisible, { action ->
             tick()
             if (action == KeyAction.Paste) paste() else if (imeVisible) bridge.hideKeyboard() else bridge.keyboard()
-        }, shortcuts, {}, { it.action != null || status.connected }, shown = { it == KeyAction.Keyboard || it == KeyAction.Paste }, terminalBackground = background) { key ->
+        }, shortcuts, {}, { it.action != null || status.connected }, shown = { it == KeyAction.Keyboard || it == KeyAction.Paste }, terminalBackground = background,
+            leading = extras?.start, trailing = extras?.let { { keys -> it.end(keys) { tick(); bridge.key("\r") } } }) { key ->
             if (!status.connected) return@TerminalKeyBar
             tick()
             when (key.kind) {
                 KeyKind.BuiltIn, KeyKind.Special -> bridge.key(key.value)
                 KeyKind.Combo -> bridge.chord(key.value)
                 KeyKind.Insert -> bridge.paste(key.value)
-                KeyKind.Snippet -> snippets.find { it.id == key.value }?.let { insert(it.command) }
+                KeyKind.Snippet -> snippets.find { it.id == key.value }?.let { bridge.type(it.command, block) }
                 KeyKind.Action -> Unit
             }
         }

@@ -41,7 +41,7 @@ A native Android SSH client with a tabbed terminal, SFTP files, server monitorin
 | **Automation** | Run reviewed commands and runbooks across the hosts you choose. |
 | **Access** | Passwords, SSH keys, certificates, MFA, jump hosts, proxies, and local, remote or SOCKS tunnels. |
 | **Local Linux** | An optional Alpine Linux shell on your phone. No server or root needed. |
-| **Coding agents** | Run any coding agent in tmux, full screen and with nothing else in view. Review changes, commit, browse the project and preview its web server. With Claude Code, Codex, OpenCode and Pi you can also chat, approve or decline, and see images, checklists and subagents. |
+| **Coding agents** | Run any coding agent in tmux or Herdr, full screen and with nothing else in view. Review changes, commit, browse the project and preview its web server. With Claude Code, Codex, OpenCode and Pi you can also chat, approve or decline, and see images, checklists and subagents. |
 | **AI Assistant** | Optional, and off by default. Uses your own provider to answer questions about output. Turn on Agent mode and it can also run commands and edit files on one server, asking before it changes anything unless you choose otherwise. |
 
 It also works on tablets, with light, dim and dark themes and your choice of accent and background.
