@@ -1,3 +1,15 @@
+# Shelly 0.30.0 · Coding agents
+
+- Add **Agents** in Sessions. Start or open a coding agent that runs in tmux on your server, and carry on from your phone or your computer. Hide it in **Settings → Features & navigation**.
+- Agents open in their full-screen mode where they have one, with no login text, shell prompt or tmux bar around them.
+- Works with Claude Code, Codex, OpenCode, Pi, Hermes, Gemini, Cursor, Copilot, Qwen, Kimi, Crush, Kilo and more. **Add another agent** runs any other command.
+- Claude Code, Codex, OpenCode and Pi also have a **Chat** view, with images, checklists and subagents. Turn on **Chat and approvals** for each one to use it.
+- Allow or decline what an agent asks from your phone. Answering in the terminal works too.
+- Add a message bar with dictation, photos, files and snippets, plus `/` commands and `@` files in chat. Dictated text never sends itself.
+- See what changed in the project. Stage, discard, commit and push, or comment on a line and send it to the agent.
+- Browse the project, and open its development server in **Web preview** through the SSH connection.
+- Add **Agent alerts** for when an agent needs you or finishes. They arrive while Shelly stays connected in the background.
+
 # Shelly 0.29.0 · An agent for your servers
 
 - Add **Agent mode** to the AI assistant. Give it a task on one server and it looks around, runs commands, edits files and checks the result. Choose **Read only**, **Ask** or **Auto**. It starts at **Ask**, so changes wait for your approval. Off by default, in **Settings → AI Assistant**.

@@ -28,8 +28,8 @@ android {
         applicationId = "com.shelly.app"
         minSdk = if (providers.gradleProperty("shellyModern").orNull == "true") 31 else 26
         targetSdk = 36
-        versionCode = 58
-        versionName = "0.29.0"
+        versionCode = 61
+        versionName = "0.30.0"
         manifestPlaceholders["shellyLabel"] = "Shelly"
     }
     signingConfigs {
