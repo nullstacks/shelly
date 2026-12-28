@@ -1,3 +1,14 @@
+# Shelly 0.31.0 · Herdr and faster scrolling
+
+- Scrolling inside agents now follows your finger. Before, it moved about a third as far. A quick swipe keeps going, and a touch stops it. This also helps in vim, less and tmux.
+- The terminal uses the full width of the screen, with equal margins on both sides, so more text fits on each line.
+- In an agent's terminal, type straight to the agent. The message box is gone, and one bar holds your keys, the microphone, the keyboard button and Enter or Stop. Chat keeps its message box.
+- Typing right after you scroll up in tmux now reaches the agent.
+- Add support for **Herdr**. Its agents appear in **Sessions → Agents** next to the ones in tmux, with the same chat, approvals, changes, files and web preview.
+- Start agents in Herdr too. If a host has both, choose under **Run in**. Shelly remembers it for each host.
+- See when agents without a chat view are working, done or need you, and get alerts for them, when they run in Herdr.
+- Fix the dark strip behind day names in Command history and group names in Hosts when a background pattern is on.
+
 # Shelly 0.30.0 · Coding agents
 
 - Add **Agents** in Sessions. Start or open a coding agent that runs in tmux on your server, and carry on from your phone or your computer. Hide it in **Settings → Features & navigation**.
