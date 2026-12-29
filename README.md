@@ -22,7 +22,7 @@ A native Android SSH client with a tabbed terminal, SFTP files, server monitorin
 <img src="docs/images/files.webp" width="23%" alt="Remote files in a grid">&nbsp;
 <img src="docs/images/agents.webp" width="23%" alt="A coding agent asking to save an edit">
 
-<img src="docs/images/monitor.webp" width="23%" alt="Monitor with memory, disk and CPU history">&nbsp;
+<img src="docs/images/monitor.webp" width="23%" alt="Monitor with CPU, memory, disk and network">&nbsp;
 <img src="docs/images/assistant.webp" width="23%" alt="AI Assistant summing up a server’s health">&nbsp;
 <img src="docs/images/automation.webp" width="23%" alt="Automation with a command library and runbook">&nbsp;
 <img src="docs/images/tunnels.webp" width="23%" alt="SSH tunnels with a saved local tunnel">
@@ -37,7 +37,7 @@ A native Android SSH client with a tabbed terminal, SFTP files, server monitorin
 | --- | --- |
 | **Terminal** | Several shells in tabs, background sessions, tmux, Mosh, a customizable shortcut bar with pinned keys, output search, 18 color schemes and four offline fonts. |
 | **Files** | Browse, preview and edit over SFTP. Upload, download, copy, move or change permissions on many files at once. |
-| **Monitor** | Live CPU, memory and disk, plus processes, services, journal, Docker and Podman on Linux servers. |
+| **Monitor** | Live CPU, memory, disk and network, plus processes, services, journal, Docker and Podman on Linux servers. |
 | **Automation** | Run reviewed commands and runbooks across the hosts you choose. |
 | **Access** | Passwords, SSH keys, Tailscale, certificates, MFA, jump hosts, proxies, and local, remote or SOCKS tunnels. |
 | **Local Linux** | An optional Alpine Linux shell on your phone. No server or root needed. |

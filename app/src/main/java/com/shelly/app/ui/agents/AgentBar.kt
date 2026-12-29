@@ -120,10 +120,10 @@ internal fun rememberSpeech(deliver: (String) -> Unit): Speech? {
 }
 
 @Composable
-internal fun Listening(dictation: Dictation) {
+internal fun Listening(dictation: Dictation, slim: Boolean = false) {
     val haptic = LocalHapticFeedback.current
     val tactile = LocalTactile.current
-    DictationBar(dictation.heard, dictation.level, dictation::cancel) {
+    DictationBar(dictation.heard, dictation.level, dictation::cancel, slim) {
         if (tactile) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         dictation.done()
     }
@@ -174,11 +174,13 @@ internal fun AgentBarEnd(session: AgentSession, dictate: (() -> Unit)?, keyboard
     val online = session.online && session.state != AgentState.Ended
     if (dictate != null) DockIcon(ShellIcons.Mic, "Dictate", dictate, tint = ShellColors.Accent, enabled = online)
     keyboard()
-    if (session.state == AgentState.Working) ShellyFilledIconButton(stop, enabled = online) { ShellIcon(ShellIcons.Stop, "Stop ${session.kind.label}", Modifier.size(20.dp)) }
-    else ShellyFilledIconButton(enter, enabled = online) { ShellIcon(ShellIcons.Return, "Press Enter", Modifier.size(20.dp)) }
+    // As large as the other buttons, so it doesn't make the bar taller.
+    val fit = Modifier.padding(horizontal = 2.dp).size(34.dp)
+    if (session.state == AgentState.Working) ShellyFilledIconButton(stop, fit, enabled = online) { ShellIcon(ShellIcons.Stop, "Stop ${session.kind.label}", Modifier.size(18.dp)) }
+    else ShellyFilledIconButton(enter, fit, enabled = online) { ShellIcon(ShellIcons.Return, "Press Enter", Modifier.size(18.dp)) }
 }
 
 /** The bar while listening. */
 @Composable
 internal fun AgentBarListening(dictation: Dictation) = Surface(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp), color = ShellColors.Surface,
-    shape = RoundedCornerShape(26.dp), border = BorderStroke(1.dp, CardBorder)) { Listening(dictation) }
+    shape = com.shelly.app.ui.terminal.TerminalBarShape, border = BorderStroke(1.dp, CardBorder)) { Listening(dictation, slim = true) }

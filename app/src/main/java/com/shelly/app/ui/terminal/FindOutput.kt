@@ -25,6 +25,9 @@ import com.shelly.app.ui.components.ShellIcons
 import com.shelly.app.ui.theme.*
 import kotlinx.coroutines.delay
 
+/** Search and selection buttons fill the bar without making it taller. */
+internal val BarButton = Modifier.size(44.dp, TerminalControlHeight)
+
 internal data class SearchHits(val index: Int, val total: Int)
 
 @Composable
@@ -50,13 +53,13 @@ internal fun FindOutput(
     }
     val available = query.isNotEmpty()
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(start = 3.dp, end = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicTextField(
             query,
             { change(it.take(512)) },
-            Modifier.weight(1f).focusRequester(focus).semantics {
+            Modifier.weight(1f).padding(vertical = 3.dp).focusRequester(focus).semantics {
                 contentDescription = "Find output"
             },
             singleLine = true,
@@ -68,7 +71,7 @@ internal fun FindOutput(
             decorationBox = { inner ->
                 Row(
                     Modifier.fillMaxWidth()
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 34.dp)
                         .background(ShellColors.Raised, CircleShape)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -112,20 +115,20 @@ internal fun FindOutput(
                 }
             },
         )
-        ShellyIconButton({ search(-1) }, enabled = available) {
+        ShellyIconButton({ search(-1) }, BarButton, enabled = available) {
             ShellIcon(
                 ShellIcons.ExpandLess,
                 "Previous match",
                 tint = if (available) ShellColors.Accent else ShellColors.Offline,
             )
         }
-        ShellyIconButton({ search(1) }, enabled = available) {
+        ShellyIconButton({ search(1) }, BarButton, enabled = available) {
             ShellIcon(
                 ShellIcons.ExpandMore,
                 "Next match",
                 tint = if (available) ShellColors.Accent else ShellColors.Offline,
             )
         }
-        ShellyIconButton(close) { ShellIcon(ShellIcons.Close, "Close search") }
+        ShellyIconButton(close, BarButton) { ShellIcon(ShellIcons.Close, "Close search") }
     }
 }

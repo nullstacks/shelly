@@ -1,3 +1,10 @@
+# Shelly 0.33.0 · New Monitor and slimmer terminal bars
+
+- **Monitor → Health** has a new layout with CPU, memory, disk and network tiles, and a chart of the last 5 minutes. Switch the chart between **Resources** and **Network**.
+- See the hostname, system, uptime, load, processes and services at a glance, and how busy each CPU core is. Tap **View all** for every reading.
+- The terminal’s top bar and shortcut keys take less height, so more of your output fits. The Files tabs and the key bar in agent terminals are slimmer too.
+- Shortcut keys and tabs fade out as they scroll behind the fixed buttons.
+
 # Shelly 0.32.1 · Compact Home cards
 
 - Home keeps the Files button and options menu beside each host, even with long addresses. Long names and addresses shorten with an ellipsis.

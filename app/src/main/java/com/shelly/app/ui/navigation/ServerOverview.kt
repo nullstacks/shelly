@@ -1,230 +1,338 @@
 package com.shelly.app.ui.navigation
 
-import androidx.compose.animation.core.animateFloatAsState
+import com.shelly.app.ui.design.*
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.shelly.app.data.Host
-import com.shelly.app.data.readableSize
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
-/** Compiled once; monitor output is split on every refresh. */
-internal val Whitespace = Regex("\\s+")
+private const val TileBars = 30
+private const val NeedsTwo = "Needs two readings"
 
-internal data class Usage(val name: String, val percent: Int, val detail: String)
-
-internal fun resources(text: String): List<Usage> {
-    val rows = text.lineSequence().map { it.trim().split(Whitespace) }.toList()
-    val memory = rows.firstOrNull { it.firstOrNull() == "Mem:" }
-    val root = rows.firstOrNull { it.lastOrNull() == "/" && it.size >= 6 }
-    return buildList {
-        val used = memory?.getOrNull(2)?.toLongOrNull()
-        val total = memory?.getOrNull(1)?.toLongOrNull()
-        if (used != null && total != null && total > 0 && used in 0..total) {
-            val detail =
-                if (total >= 10240)
-                    java.lang.String.format(
-                        java.util.Locale.ROOT,
-                        "%.1f / %.1f GiB",
-                        used / 1024.0,
-                        total / 1024.0,
-                    )
-                else "$used / $total MiB"
-            add(Usage("Memory", (100.0 * used / total).toInt(), detail))
-        }
-        val percent = root?.get(4)?.removeSuffix("%")?.toIntOrNull()
-        if (root != null && percent != null && percent in 0..100) {
-            add(Usage("Root disk", percent, "${root[2]} / ${root[1]}"))
+@Composable
+internal fun HealthTiles(health: HealthReading, history: List<HealthSample>) {
+    val last = history.lastOrNull()
+    val recent = remember(history) { history.takeLast(TileBars) }
+    val network = last?.network
+    val rate = network?.let { sizeParts(it.received + it.sent, precise = true) }
+    fun usage(value: Capacity?) = value?.let { "${shortSize(it.used)} of ${shortSize(it.total)}" } ?: "Not reported"
+    val tiles = listOf<@Composable (Modifier) -> Unit>(
+        { Tile(ShellIcons.Memory, "CPU usage", last?.cpu?.short(), "%",
+            if (last?.cpu == null) NeedsTwo
+            else health.logicalCores?.let { if (it == 1) "1 logical core" else "$it logical cores" }.orEmpty(),
+            recent.map { it.cpu }, it) },
+        { Tile(ShellIcons.Ram, "Memory", health.memory?.percent?.short(), "%", usage(health.memory), recent.map { it.memory }, it) },
+        { Tile(ShellIcons.Storage, "Disk usage", health.disk?.percent?.short(), "%", usage(health.disk), recent.map { it.disk }, it) },
+        { Tile(ShellIcons.Traffic, "Network", rate?.first, rate?.second.orEmpty() + "/s",
+            network?.let { "↓${shortSize(it.received).replace(" ", "")}/s ↑${shortSize(it.sent).replace(" ", "")}/s" } ?: NeedsTwo,
+            recent.map { sample -> sample.network?.let { (it.received + it.sent).toFloat() } }, it) },
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth < 280.dp * LocalDensity.current.fontScale) 1 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(ListGap)) {
+            for (row in tiles.chunked(columns))
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListGap)) {
+                    for (tile in row) tile(Modifier.weight(1f).fillMaxHeight())
+                }
         }
     }
 }
 
 @Composable
-internal fun Overview(output: String, samples: List<Float>) {
-    val metrics = remember(output) { resources(output) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SurfaceCard {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ShellIcon(ShellIcons.Memory, null, Modifier.size(20.dp), ShellColors.Accent)
-                    Text("CPU", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    if (samples.isNotEmpty())
-                        Text(
-                            "${samples.last().toInt()}%",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = ShellColors.Accent,
-                        )
-                }
-                if (samples.isEmpty()) {
-                    Text(
-                        "CPU usage needs two readings.",
-                        color = ShellColors.TextLo,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                } else {
-                    HistoryChart(samples, ShellColors.Accent)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        val readings = samples.takeLast(60)
-                        Text(
-                            "Avg ${readings.average().toInt()}%",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = ShellColors.TextLo,
-                        )
-                        Text(
-                            "Peak ${readings.max().toInt()}%",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = ShellColors.TextLo,
-                        )
-                        Text(
-                            if (readings.size == 1) "1 sample" else "${readings.size} samples",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = ShellColors.TextLo,
-                        )
-                    }
-                }
-            }
-        }
-        if (metrics.isNotEmpty())
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (maxWidth < 308.dp * LocalDensity.current.fontScale) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        metrics.forEach { ResourceGauge(it) }
-                    }
-                } else
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        metrics.forEach { ResourceGauge(it, Modifier.weight(1f)) }
-                    }
-            }
-    }
-}
-
-@Composable
-private fun ResourceGauge(metric: Usage, modifier: Modifier = Modifier) {
-    val memory = metric.name == "Memory"
-    val tint =
-        when {
-            metric.percent >= 90 -> ShellColors.Amber
-            memory -> ShellColors.Lilac
-            else -> ShellColors.Online
-        }
-    val track = ShellColors.Raised
-    val progress by animateFloatAsState(metric.percent / 100f, label = metric.name)
-    SurfaceCard(modifier) {
-        Column(
-            Modifier.fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.fillMaxSize().padding(3.dp)) {
-                        val stroke = Stroke(5.dp.toPx(), cap = StrokeCap.Round)
-                        drawArc(track, -90f, 360f, false, style = stroke)
-                        drawArc(tint, -90f, 360f * progress, false, style = stroke)
-                    }
-                    ShellIcon(
-                        if (memory) ShellIcons.Ram else ShellIcons.Storage,
-                        null,
-                        Modifier.size(18.dp),
-                        tint,
-                    )
-                }
-                Column {
-                    Text(
-                        metric.name,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ShellColors.TextLo,
-                    )
-                    Text("${metric.percent}%", style = MaterialTheme.typography.headlineSmall)
-                }
+private fun Tile(
+    icon: ImageVector, label: String, value: String?, unit: String, detail: String, bars: List<Float?>, modifier: Modifier,
+) {
+    val quiet = ShellColors.TextLo
+    SurfaceCard(modifier.semantics(mergeDescendants = true) {}) {
+        Column(Modifier.fillMaxSize().padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ListGap)) {
+                ShellIcon(ShellIcons.compact(icon), null, Modifier.size(18.dp), quiet)
+                Text(label, style = MaterialTheme.typography.labelLarge, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
-                metric.detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = ShellColors.TextLo,
+                buildAnnotatedString {
+                    append(value ?: "—")
+                    if (value != null) withStyle(SpanStyle(color = quiet, fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                        fontWeight = FontWeight.Normal)) { append(" $unit") }
+                },
+                Modifier.padding(top = 6.dp), style = MaterialTheme.typography.headlineMedium, maxLines = 1,
             )
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = quiet)
+            Spacer(Modifier.weight(1f).heightIn(min = ItemGap))
+            MiniBars(bars)
         }
     }
 }
 
+/** The shape of recent readings, scaled to their own peak. The value above carries the number. */
 @Composable
-internal fun TrafficChart(samples: List<NetworkRate>) {
-    val current = samples.lastOrNull() ?: return
-    val peak = samples.maxOf { maxOf(it.received, it.sent) }.coerceAtLeast(1L)
-    SurfaceCard {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column {
-                Text("Network", style = MaterialTheme.typography.titleMedium)
-                Text("All interfaces except loopback", style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
-            }
-            TrafficLine("Received", current.received, samples.map { it.received * 100f / peak }, ShellColors.Sky)
-            TrafficLine("Sent", current.sent, samples.map { it.sent * 100f / peak }, ShellColors.Lilac)
+private fun MiniBars(values: List<Float?>) {
+    val older = ShellColors.TextLo.copy(alpha = .35f)
+    val newest = ShellColors.ChartCpu
+    Canvas(Modifier.fillMaxWidth().height(34.dp)) {
+        val peak = values.maxOfOrNull { it ?: 0f }?.takeIf { it > 0f } ?: 1f
+        val step = size.width / TileBars
+        val width = step * .6f
+        val floor = 2.5.dp.toPx()
+        for (i in 0 until TileBars) {
+            val value = values.getOrNull(values.size - TileBars + i)
+            val height = ((value ?: 0f) / peak * size.height).coerceIn(floor, size.height)
+            drawRoundRect(if (i == TileBars - 1 && value != null) newest else older,
+                Offset(i * step + (step - width), size.height - height), Size(width, height), CornerRadius(width / 2))
         }
     }
 }
 
-@Composable
-private fun TrafficLine(label: String, rate: Long, samples: List<Float>, color: androidx.compose.ui.graphics.Color) {
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = ShellColors.TextLo)
-            Text("${rate.readableSize()}/s", style = MaterialTheme.typography.titleSmall, color = color)
-        }
-        HistoryChart(samples, color, compact = true)
-    }
-}
+private class Series(val name: String, val color: Color, val points: List<ChartPoint>)
+
+private const val ChartMinutes = 5
+private const val ChartWindow = ChartMinutes * 60_000L
+private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
 
 @Composable
-private fun HistoryChart(samples: List<Float>, color: androidx.compose.ui.graphics.Color, compact: Boolean = false) {
-    val grid = ShellColors.Outline
-    Canvas(Modifier.fillMaxWidth().height(if (compact) 56.dp else 96.dp).padding(vertical = 4.dp)) {
-        for (i in 0..2) {
-            val y = size.height * i / 2
-            drawLine(grid.copy(alpha = .6f), Offset(0f, y), Offset(size.width, y))
-        }
-        val readings = samples.takeLast(60)
-        val dx = (size.width - 8.dp.toPx()) / (readings.size - 1).coerceAtLeast(1)
-        val end = size.width - 4.dp.toPx()
-        val start = end - dx * (readings.size - 1)
-        val line = Path()
-        var lastY = 0f
-        readings.forEachIndexed { i, n ->
-            val x = start + i * dx
-            lastY = size.height * (1 - n.coerceIn(0f, 100f) / 100)
-            if (i == 0) line.moveTo(x, lastY) else line.lineTo(x, lastY)
-        }
-        val area =
-            Path().apply {
-                addPath(line)
-                lineTo(end, size.height)
-                lineTo(start, size.height)
-                close()
-            }
-        drawPath(area, Brush.verticalGradient(listOf(color.copy(.25f), color.copy(.02f))))
-        drawPath(
-            line,
-            color,
-            style = Stroke(2.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round),
+internal fun HistoryCard(history: List<HealthSample>, interval: Int) {
+    var network by rememberSaveable { mutableStateOf(false) }
+    val end = history.lastOrNull()?.time ?: 0L
+    val palette = ShellColors
+    val series = remember(history, network, palette) {
+        val shown = history.filter { it.time >= end - ChartWindow }
+        fun line(name: String, color: Color, value: (HealthSample) -> Float?) =
+            Series(name, color, shown.mapNotNull { sample -> value(sample)?.let { ChartPoint(sample.time, it) } })
+        if (network) listOf(
+            line("Received", palette.ChartCpu) { it.network?.received?.toFloat() },
+            line("Sent", palette.ChartMemory) { it.network?.sent?.toFloat() },
+        ) else listOf(
+            line("CPU", palette.ChartCpu) { it.cpu },
+            line("Memory", palette.ChartMemory) { it.memory },
+            line("Disk", palette.ChartDisk) { it.disk },
         )
-        drawCircle(color.copy(alpha = .2f), 8.dp.toPx(), Offset(end, lastY))
-        drawCircle(color, 4.dp.toPx(), Offset(end, lastY))
+    }
+    fun label(value: Float) = if (network) shortSize(value.toLong()) + "/s" else value.short() + "%"
+    SurfaceCard {
+        Column(Modifier.padding(start = CardInset, end = CardInset, top = 4.dp, bottom = CardInset)) {
+            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                for ((title, isNetwork) in listOf("Resources" to false, "Network" to true)) {
+                    val active = network == isNetwork
+                    Box(Modifier.heightIn(min = 48.dp).selectable(active, role = Role.Tab) { network = isNetwork },
+                        contentAlignment = Alignment.Center) {
+                        Text(title, style = MaterialTheme.typography.titleMedium,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (active) palette.TextHi else palette.TextLo)
+                    }
+                }
+            }
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(Modifier.padding(top = 4.dp, bottom = ItemGap), horizontalArrangement = Arrangement.spacedBy(CardInset)) {
+                for (line in series) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(9.dp).background(line.color, RoundedCornerShape(3.dp)))
+                    Text(line.name, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            // Powers of two keep quarter steps readable in KB and MB.
+            val top = if (!network) 100f else {
+                val peak = series.maxOf { line -> line.points.maxOfOrNull { it.value } ?: 0f }
+                generateSequence(1024f) { it * 2 }.first { it >= peak }
+            }
+            HistoryChart(series, end - ChartWindow, ChartWindow, top, maxOf(15_000L, interval * 3_000L), ::label,
+                "${if (network) "Network" else "Resource"} history, last $ChartMinutes minutes")
+            HorizontalDivider(Modifier.padding(vertical = ItemGap), thickness = Dp.Hairline, color = palette.Outline)
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(ItemGap)) {
+                for (line in series) Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(line.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = line.color)
+                    Stat("Avg", line.points.takeIf { it.isNotEmpty() }?.let { points -> label(points.map { it.value }.average().toFloat()) })
+                    Stat("Peak", line.points.maxOfOrNull { it.value }?.let(::label))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Stat(name: String, value: String?) = Text(
+    buildAnnotatedString {
+        withStyle(SpanStyle(color = ShellColors.TextLo)) { append("$name ") }
+        append(value ?: "—")
+    }, style = MaterialTheme.typography.bodySmall)
+
+@Composable
+private fun HistoryChart(
+    series: List<Series>, start: Long, window: Long, top: Float, gap: Long, label: (Float) -> String, description: String,
+) {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelSmall.copy(color = ShellColors.TextLo, fontWeight = FontWeight.Normal)
+    val grid = ShellColors.Outline
+    val zone = ZoneId.systemDefault()
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val lines = remember(series, gap) { series.map { it.points.runs(gap) } }
+    Canvas(Modifier.fillMaxWidth().height(150.dp * scale).testTag("health-history").semantics { contentDescription = description }) {
+        val marks = (0..4).map { top * it / 4 to measurer.measure(label(top * it / 4), style) }
+        val textHeight = marks.first().second.size.height
+        val left = marks.maxOf { it.second.size.width } + 8.dp.toPx()
+        val right = size.width - 4.dp.toPx()
+        val upper = textHeight / 2f
+        val lower = size.height - textHeight - 8.dp.toPx()
+        fun y(value: Float) = lower - (lower - upper) * (value / top).coerceIn(0f, 1f)
+        fun x(time: Long) = left + (right - left) * ((time - start).toFloat() / window).coerceIn(0f, 1f)
+        val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+        for ((value, text) in marks) {
+            drawText(text, topLeft = Offset(0f, y(value) - textHeight / 2f))
+            drawLine(grid, Offset(left, y(value)), Offset(right, y(value)), 1f, pathEffect = dash)
+        }
+        if (start + window > 0) {
+            val times = listOf(0f, .5f, 1f).map {
+                it to measurer.measure(clock.format(Instant.ofEpochMilli(start + (window * it).toLong()).atZone(zone)), style)
+            }
+            val fits = times.sumOf { it.second.size.width } + 16.dp.toPx() < right - left
+            for ((at, text) in times) if (at != .5f || fits) {
+                val center = left + (right - left) * at - text.size.width * at
+                drawText(text, topLeft = Offset(center, size.height - textHeight))
+            }
+        }
+        lines.forEachIndexed { index, runs ->
+            val color = series[index].color
+            for (run in runs) {
+                if (run.size == 1) {
+                    drawCircle(color, 1.5.dp.toPx(), Offset(x(run[0].time), y(run[0].value)))
+                    continue
+                }
+                val path = Path()
+                run.forEachIndexed { i, point ->
+                    if (i == 0) path.moveTo(x(point.time), y(point.value)) else path.lineTo(x(point.time), y(point.value))
+                }
+                val area = Path().apply {
+                    addPath(path)
+                    lineTo(x(run.last().time), lower)
+                    lineTo(x(run.first().time), lower)
+                    close()
+                }
+                drawPath(area, Brush.verticalGradient(listOf(color.copy(.22f), color.copy(.02f)), upper, lower))
+                drawPath(path, color, style = Stroke(1.75.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round))
+            }
+            runs.lastOrNull()?.last()?.let { drawCircle(color, 3.5.dp.toPx(), Offset(x(it.time), y(it.value))) }
+        }
+    }
+}
+
+@Composable
+private fun CardTitle(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+
+private class Detail(val label: String, val value: String?, val icon: ImageVector? = null)
+
+private fun load(health: HealthReading) = health.load.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DetailRows(rows: List<Detail>) {
+    val shown = rows.filter { !it.value.isNullOrBlank() }
+    shown.forEachIndexed { index, row ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(vertical = 8.dp).semantics(mergeDescendants = true) {},
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
+            if (row.icon != null) ShellIcon(ShellIcons.compact(row.icon), null, Modifier.size(18.dp), ShellColors.TextLo)
+            // A long value moves below its label instead of breaking inside a word.
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(row.label, Modifier.padding(end = ItemGap), style = MaterialTheme.typography.bodyMedium, color = ShellColors.TextLo)
+                Text(row.value.orEmpty(), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        if (index < shown.lastIndex) GroupDivider(0.dp)
+    }
+}
+
+@Composable
+internal fun SystemDetails(health: HealthReading, viewAll: () -> Unit) {
+    SurfaceCard {
+        Column(Modifier.padding(start = CardInset, end = CardInset, top = 6.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CardTitle("System details", Modifier.weight(1f))
+                ShellyTextButton(viewAll, Modifier.offset(x = 10.dp)) { Text("View all") }
+            }
+            DetailRows(listOf(
+                Detail("Hostname", health.hostname, ShellIcons.Dns),
+                Detail("Operating system", health.system, ShellIcons.DesktopWindows),
+                Detail("Architecture", health.architecture, ShellIcons.Memory),
+                Detail("Uptime", health.uptime?.let(::uptimeText), ShellIcons.Restart),
+                Detail("Load average", load(health), ShellIcons.Activity),
+                Detail("Processes", health.processes?.toString(), ShellIcons.Grid),
+                Detail("Services", health.running?.let { "$it / ${it + (health.failed ?: 0)} up" }, ShellIcons.Tune),
+            ))
+        }
+    }
+}
+
+private const val CoreLimit = 8
+
+@Composable
+internal fun CoresCard(health: HealthReading, cores: List<Float>) {
+    var all by rememberSaveable { mutableStateOf(false) }
+    SurfaceCard {
+        Column(Modifier.padding(start = CardInset, end = CardInset, top = CardInset, bottom = 4.dp)) {
+            CardTitle("CPU cores")
+            DetailRows(listOf(
+                Detail("Logical cores", health.logicalCores?.toString()),
+                Detail("Physical cores", health.physicalCores?.toString()),
+                Detail("Load (1 / 5 / 15 min)", load(health)),
+            ))
+            val shown = if (all) cores else cores.take(CoreLimit)
+            shown.forEachIndexed { index, value ->
+                GroupDivider(0.dp)
+                Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).semantics(mergeDescendants = true) {},
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
+                    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    Text("Core ${index + 1}", Modifier.widthIn(min = 56.dp * scale), style = MaterialTheme.typography.bodyMedium)
+                    Meter(value, ShellColors.ChartCpu, 7.dp, Modifier.weight(1f))
+                    Text(value.short() + "%", Modifier.widthIn(min = 48.dp * scale), textAlign = TextAlign.End,
+                        style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            if (cores.size > CoreLimit) {
+                GroupDivider(0.dp)
+                ShellyTextButton({ all = !all }, Modifier.offset(x = (-10).dp)) {
+                    Text(if (all) "Show fewer" else "Show all ${cores.size} cores")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Meter(percent: Float, color: Color, height: Dp, modifier: Modifier = Modifier) {
+    Box(modifier.height(height).clip(CircleShape).background(ShellColors.Raised)) {
+        if (percent > 0f) Box(Modifier.fillMaxHeight().widthIn(min = height).fillMaxWidth((percent / 100f).coerceIn(0f, 1f))
+            .background(color, CircleShape))
     }
 }

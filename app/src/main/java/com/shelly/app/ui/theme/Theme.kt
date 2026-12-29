@@ -59,6 +59,10 @@ class ShellPalette(val dark: Boolean, accent: AppAccent, dynamic: ColorScheme? =
     val Online = if (dark) Color(0xFF30D158) else Color(0xFF1B7734)
     val Offline = if (dark) Color(0xFFA5AFC5) else Color(0xFF555E75)
     val Danger = if (dark) Color(0xFFFF453A) else Color(0xFFD70015)
+    /** Chart colors stay the same under every accent so each resource keeps its own. */
+    val ChartCpu = if (dark) Color(0xFF6BA5FF) else Color(0xFF1F63D0)
+    val ChartMemory = if (dark) Color(0xFFB79CFA) else Color(0xFF6D45C9)
+    val ChartDisk = if (dark) Color(0xFFE5AA55) else Color(0xFF9A5B00)
     val TextHi = if (dim) Color(0xFFF2F3F7) else if (dark) Color(0xFFFFFFFF) else Color(0xFF000000)
     val TextLo = if (dim) Color(0xFFAEB1BA) else if (dark) Color(0xFFAEAEB2) else Color(0xFF636366)
 }

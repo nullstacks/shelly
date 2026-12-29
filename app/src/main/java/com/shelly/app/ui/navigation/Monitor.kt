@@ -18,6 +18,12 @@ echo "· Uptime and load"; uptime
 echo "· Memory and swap"; free -m
 echo "· Filesystems"; df -hP | head -40
 echo "· Temperature (millidegrees C)"; cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null || echo unavailable
+echo "· Host"; uname -n; uname -sr; uname -m
+echo "· Clock"; cat /proc/uptime; cat /proc/loadavg
+echo "· Process count"; ls -d /proc/[0-9]* 2>/dev/null | wc -l
+echo "· Physical cores"; lscpu -p=CORE,SOCKET 2>/dev/null | grep -v '^#' | sort -u | wc -l
+echo "· Root disk (KiB)"; df -kP / | tail -n 1
+echo "· Services running and failed"; systemctl list-units --type=service --all --no-pager --no-legend 2>/dev/null | sed 's/^[^a-zA-Z0-9]*//' | awk '$3=="failed"{f++} $4=="running"{r++} END{if(NR) print r+0, f+0}'
 echo "· CPU counters"; grep '^cpu' /proc/stat
 echo "· Interfaces"; cat /proc/net/dev
 echo "· Block devices"; cat /proc/diskstats
@@ -54,12 +60,13 @@ internal fun cpuPercent(delta: Long, idle: Long) =
     if (delta > 0) ((delta - idle) * 100f / delta).coerceIn(0f, 100f) else 0f
 
 internal data class NetworkRate(val received: Long, val sent: Long)
-internal data class HealthDelta(val cpu: Float, val text: String, val network: NetworkRate? = null)
+internal data class HealthDelta(val cpu: Float, val text: String, val network: NetworkRate? = null, val cores: List<Float> = emptyList())
 
 internal fun healthDelta(old: String, raw: String, seconds: Long): HealthDelta {
     var network: NetworkRate? = null
     val prev = counters(old)
     var cpu = 0f
+    val cores = mutableListOf<Float>()
     val lines =
         counters(raw).mapNotNull { (key, pair) ->
             val last = prev[key] ?: return@mapNotNull null
@@ -71,11 +78,11 @@ internal fun healthDelta(old: String, raw: String, seconds: Long): HealthDelta {
             }
             if (key.startsWith("cpu")) {
                 val n = cpuPercent(a, b)
-                if (key == "cpu") cpu = n
+                if (key == "cpu") cpu = n else cores += n
                 "$key  ${n.toInt()}%"
             } else "$key  ↓ ${(a/seconds).readableSize()}/s   ↑ ${(b/seconds).readableSize()}/s"
         }
-    return HealthDelta(cpu, lines.joinToString("\n"), network)
+    return HealthDelta(cpu, lines.joinToString("\n"), network, cores)
 }
 
 internal fun monitorQuery(mode: String, target: String, filter: String): String =
@@ -143,8 +150,9 @@ private fun SelectedMonitor(
     var refreshing by remember(host, h.endpoint, mode, target) { mutableStateOf(false) }
     var failed by remember(host, h.endpoint, mode) { mutableStateOf(false) }
     var oneShot by remember(host, h.endpoint, mode, target) { mutableStateOf(false) }
-    val samples = remember(host, h.endpoint) { mutableStateListOf<Float>() }
-    val traffic = remember(host, h.endpoint) { mutableStateListOf<NetworkRate>() }
+    var health by remember(host, h.endpoint, mode) { mutableStateOf<HealthReading?>(null) }
+    var cores by remember(host, h.endpoint, mode) { mutableStateOf(emptyList<Float>()) }
+    val historyKey = "$host\n${h.endpoint}"
     // Manual, paused refreshes also need the preceding counters for a meaningful CPU delta.
     var previous by remember(host, h.endpoint, mode) { mutableStateOf("") }
     var time by remember(host, h.endpoint, mode) { mutableLongStateOf(0L) }
@@ -175,14 +183,21 @@ private fun SelectedMonitor(
                 }
                 ensureActive()
                 val now = android.os.SystemClock.elapsedRealtime()
-                val (cpu, delta, rate) =
+                val (cpu, delta, rate, perCore) =
                     if (mode == "Health")
                         healthDelta(previous, data.output, ((now - time) / 1000).coerceAtLeast(1))
                     else HealthDelta(0f, "")
                 val sampled = mode == "Health" && data.exit == 0 && delta.startsWith("cpu  ")
-                if (sampled) {
-                    samples.add(cpu)
-                    if (samples.size > 60) samples.removeAt(0)
+                if (mode == "Health") {
+                    val parsed = parseHealth(data.output)
+                    health = parsed
+                    cores = perCore
+                    if (data.exit == 0)
+                        healthHistory[historyKey] =
+                            healthHistory[historyKey].orEmpty().record(
+                                HealthSample(
+                                    System.currentTimeMillis(), cpu.takeIf { sampled },
+                                    parsed.memory?.percent, parsed.disk?.percent, rate))
                 }
                 output =
                     if (mode == "Health")
@@ -191,10 +206,6 @@ private fun SelectedMonitor(
                             delta.ifEmpty { "Sampling CPU, network and disk…" }
                     else data.output
                 if (mode == "Health" && data.exit == 0) {
-                    if (rate != null) {
-                        traffic.add(rate)
-                        if (traffic.size > 60) traffic.removeAt(0)
-                    } else traffic.clear()
                     previous = data.output
                     time = now
                 }
@@ -228,7 +239,8 @@ private fun SelectedMonitor(
         mode = mode,
         target = target,
         reading =
-            MonitorReading(output, samples, stamp, warning, paused, refreshing, interval, order, traffic),
+            MonitorReading(output, stamp, warning, paused, refreshing, interval, order,
+                health, cores, healthHistory[historyKey].orEmpty()),
         selectHost = select,
         changeMode = { section, item ->
             mode = section

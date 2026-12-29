@@ -1108,22 +1108,24 @@ class WorkspaceTest {
                 DockScaffold(Tab.MonitorTab, 1, false, {}) {
                     Box(Modifier.weight(1f)) {
                         com.shelly.app.ui.navigation.Page("Monitor") {
-                            com.shelly.app.ui.navigation.TrafficChart(traffic)
+                            com.shelly.app.ui.navigation.HistoryCard(traffic.mapIndexed { index, rate ->
+                                com.shelly.app.ui.navigation.HealthSample(1_700_000_000_000L + index * 5_000L, network = rate)
+                            }, 5)
                         }
                     }
                 }
             }
         }
-        compose.onNodeWithText("Received", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Sent").assertIsDisplayed()
-        compose.onNodeWithText("368 B/s").assertIsDisplayed()
+        compose.onNodeWithText("Network").performClick().assertIsSelected()
+        compose.onAllNodesWithText("Received").onFirst().assertIsDisplayed()
+        compose.onAllNodesWithText("Sent").onFirst().assertIsDisplayed()
+        compose.onNodeWithText("Peak 368 B/s", substring = true).assertExists()
         capture("network")
     }
 
     @Test fun monitorControlsAndWorkloads() {
         val host = Host("one", "Studio", "edge.example.org", username = "alex")
-        val raw = "Mem: 32768 21700 0 0 0 0\n/dev/vda 240G 96G 144G 40% /"
-        val samples = List(48) { (22 + 14 * kotlin.math.sin(it / 2.5) + it % 7 * 4).toFloat() }
+        val raw = healthRaw
         var requested = ""
         var reviewed = ""
         var refreshes = 0
@@ -1145,7 +1147,8 @@ class WorkspaceTest {
                     Box(Modifier.weight(1f)) {
                         com.shelly.app.ui.navigation.MonitorView(
                             listOf(host), host, mode, target,
-                            com.shelly.app.ui.navigation.MonitorReading(output, samples, "19:17:53", paused = paused, interval = seconds, order = order),
+                            com.shelly.app.ui.navigation.MonitorReading(output, "19:17:53", paused = paused, interval = seconds, order = order,
+                                health = com.shelly.app.ui.navigation.parseHealth(raw), cores = listOf(5.4f, 3.5f), history = healthSamples()),
                             {}, { section, name -> mode = section; target = name }, { paused = !paused },
                             { seconds = it }, { refreshes++ }, { order = it }, { reviewed = it }, false, "", false,
                         ) { requested = it }
@@ -1153,7 +1156,7 @@ class WorkspaceTest {
                 }
             }
         }
-        compose.onNodeWithText("40%").assertIsDisplayed()
+        compose.onNodeWithText("40.2 %").assertIsDisplayed()
         capture("monitor-health")
         compose.onNodeWithContentDescription("Pause").performClick()
         compose.onNodeWithContentDescription("Refresh").performClick()
@@ -1163,7 +1166,7 @@ class WorkspaceTest {
         compose.onNodeWithText("15s").performClick()
         compose.onNodeWithText("15s").assertIsDisplayed()
         compose.onNodeWithContentDescription("Resume").performClick()
-        compose.onNodeWithText("Processes").performClick()
+        compose.onNode(hasText("Processes") and isSelectable()).performClick()
         compose.onNodeWithText("node").assertIsDisplayed()
         capture("monitor-processes")
         compose.onNodeWithContentDescription("Sort processes").performClick()
@@ -1423,21 +1426,140 @@ class WorkspaceTest {
         compose.onNodeWithText("Review step 1").assertExists()
     }
 
-    @Test fun healthSummary() {
-        val sample = "Mem: 4096 1024 100 0 0 3072\n/dev/vda 50G 20G 30G 40% /"
-        val metrics=com.shelly.app.ui.navigation.resources(sample)
-        assertEquals(listOf(25,40),metrics.map{it.percent})
-        assertTrue(com.shelly.app.ui.navigation.resources("Mem: 0 -1").isEmpty())
+    private val healthRaw = """
+· Memory and swap
+               total        used        free      shared  buff/cache   available
+Mem:           11980        5680         800          40        5500        6246
+Swap:           2048         459        1589
+· Host
+free-arm-server
+Linux 6.8.0-1062-oracle
+aarch64
+· Clock
+2505420.12 4801234.50
+0.11 0.13 0.09 1/229 41231
+· Process count
+229
+· Physical cores
+2
+· Root disk (KiB)
+/dev/sda1 101397299 40789606 60591309 41% /
+· Services running and failed
+2 0
+· CPU counters
+cpu 20 0 30 50 0 0 0 0
+cpu0 10 0 15 25 0 0 0 0
+cpu1 10 0 15 25 0 0 0 0
+· Interfaces
+lo: 99 0 0 0 0 0 0 0 99
+eth0: 144632946688 0 0 0 0 0 0 0 59914793779
+""".trim()
+
+    private fun healthSamples() = List(60) {
+        com.shelly.app.ui.navigation.HealthSample(1_700_000_000_000L + it * 5_000L,
+            if (it == 20) 73f else (5 + 2 * kotlin.math.sin(it / 2.5) + it % 7 * .4).toFloat(), 47.4f, 40.2f,
+            com.shelly.app.ui.navigation.NetworkRate(1024L * (20 + it % 9 * 4), 1024L * (60 + it % 5 * 9)))
+    }
+
+    private fun healthPage(appearance: String, cores: List<Float> = listOf(5.4f, 3.5f)) {
+        val host = Host("one", "Oracle", "edge.example.org", username = "alex")
         compose.setContent {
-            ShellyTheme {
-                com.shelly.app.ui.navigation.Page("Monitor") {
-                    com.shelly.app.ui.components.HostSelector(listOf(),null){}
-                    com.shelly.app.ui.navigation.Overview(sample,List(60){i->(25+14*kotlin.math.sin(i.toDouble()/3)+i%8*4).toFloat()})
+            ShellyTheme("Sky", appearance) {
+                DockScaffold(Tab.MonitorTab, 0, false, {}) {
+                    Box(Modifier.weight(1f)) {
+                        com.shelly.app.ui.navigation.MonitorView(listOf(host), host, "Health", "",
+                            com.shelly.app.ui.navigation.MonitorReading(healthRaw, "19:17:53",
+                                health = com.shelly.app.ui.navigation.parseHealth(healthRaw), cores = cores, history = healthSamples()),
+                            {}, { _, _ -> }, {}, {}, {}, {}, {}, false, "", false, {})
+                    }
                 }
             }
         }
-        compose.onNodeWithText("40%").assertIsDisplayed()
-        capture("health-summary")
+    }
+
+    private fun healthScroll(text: String) = compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text))
+
+    private fun captureHealth(name: String) {
+        capture("$name-top")
+        healthScroll("System details")
+        capture("$name-history")
+        healthScroll("CPU cores")
+        capture("$name-system")
+        healthScroll("Review with AI")
+        capture("$name-cores")
+    }
+
+    @Test @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun healthDashboard() {
+        healthPage("Dark", List(12) { it * 8f })
+        compose.onNodeWithText("47.4 %").assertIsDisplayed()
+        healthScroll("System details")
+        compose.onNodeWithText("Peak 73%").assertExists()
+        for (removed in listOf("2m", "15m", "1h")) compose.onNodeWithText(removed).assertDoesNotExist()
+        healthScroll("CPU cores")
+        compose.onNodeWithText("28d 23h 57m").assertExists()
+        compose.onNodeWithText("Core 9").assertDoesNotExist()
+        compose.onNodeWithText("Capacity & traffic").assertDoesNotExist()
+        healthScroll("Review with AI") // Clear of the dock.
+        compose.onNodeWithText("Show all 12 cores").performClick()
+        compose.onNodeWithText("Core 12").performScrollTo().assertIsDisplayed()
+        healthScroll("System details")
+        compose.onNodeWithText("View all").performScrollTo().performClick()
+        compose.onNodeWithText("All readings").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun healthDark() { healthPage("Dark"); captureHealth("health-dark") }
+
+    @Test @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun healthLight() { healthPage("Light"); captureHealth("health-light") }
+
+    @Test @Config(qualifiers = "w320dp-h690dp-xhdpi")
+    fun healthNarrowDim() { healthPage("Dim"); captureHealth("health-narrow") }
+
+    @Test @Config(qualifiers = "w390dp-h844dp-xhdpi", fontScale = 1.3f)
+    fun healthLargeText() { healthPage("Dark"); captureHealth("health-large") }
+
+    @Test @Config(qualifiers = "w840dp-h1000dp-xhdpi")
+    fun healthTablet() { healthPage("Light"); captureHealth("health-tablet") }
+
+    @Test @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun terminalBarsAreSlim() {
+        compose.setContent {
+            ShellyTheme("Sky", "Dim") {
+                androidx.compose.foundation.layout.Column {
+                    Box(Modifier.testTag("slim-tabs")) {
+                        com.shelly.app.ui.terminal.FilesConnectionBar(
+                            listOf(com.shelly.app.ui.terminal.WorkspaceDockItem("a", "Oracle", com.shelly.app.ui.terminal.WorkspaceTabType.Terminal, connected = true)),
+                            "Terminal:a", {}, true, {}, {}, {})
+                    }
+                    Box(Modifier.testTag("slim-find")) {
+                        com.shelly.app.ui.terminal.FindOutput("disk", {}, { _, _, _ -> }) {}
+                    }
+                    val kind = com.shelly.app.data.agents.AgentKind.Claude
+                    val agent = com.shelly.app.ui.agents.AgentSession(kind, "h", "Oracle", com.shelly.app.data.agents.AgentPane("42", "%1", "main", "pts/1", false, "/srv/app", "", kind),
+                        com.shelly.app.data.agents.AgentState.Working, "Fix the login flow", "", 0, null, null, true)
+                    Box(Modifier.testTag("slim-agent-keys")) {
+                        TerminalKeyBar("", false, {}, ShortcutLayout.defaults(), {}, { true }, shown = { it == KeyAction.Keyboard },
+                            leading = { com.shelly.app.ui.agents.AgentBarStart(agent, {}, emptyList()) },
+                            trailing = { keys -> com.shelly.app.ui.agents.AgentBarEnd(agent, {}, keys, {}) {} }) {}
+                    }
+                    Box(Modifier.testTag("slim-keys")) {
+                        TerminalKeyBar("", false, {}, ShortcutLayout.defaults(), {}, { true }) {}
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("slim-agent-keys").assertHeightIsEqualTo(46.dp)
+        compose.onNodeWithTag("slim-tabs").assertHeightIsEqualTo(46.dp)
+        compose.onNodeWithTag("slim-find").assertHeightIsEqualTo(40.dp)
+        compose.onNodeWithTag("slim-keys").assertHeightIsEqualTo(46.dp)
+        capture("terminal-bars")
+        compose.onAllNodesWithTag("shortcut-rail").onLast().performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(-120f, 0f)); up() }
+        capture("terminal-bars-middle")
+        compose.onAllNodesWithTag("shortcut-rail").onLast().performScrollToIndex(
+            ShortcutLayout.defaults().inArea(KeyArea.Bar).lastIndex)
+        capture("terminal-bars-end")
     }
 
     @Test fun openTwoShellsAndReturn() {

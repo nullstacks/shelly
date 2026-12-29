@@ -82,8 +82,8 @@ internal object ShellIcons {
     val Fullscreen by lazy { vector("Fullscreen", "", "M3 9V5Q3 3 5 3H9M15 3H19Q21 3 21 5V9M21 15V19Q21 21 19 21H15M9 21H5Q3 21 3 19V15", "", false, false) }
     val FullscreenExit by lazy { vector("FullscreenExit", "", "M3 9H9V3M15 3V9H21M21 15H15V21M9 21V15H3", "", false, false) }
     val GitBranch by lazy { vector("GitBranch", "M6 3A2.5 2.5 0 1 1 6 8A2.5 2.5 0 1 1 6 3ZM6 16A2.5 2.5 0 1 1 6 21A2.5 2.5 0 1 1 6 16ZM18 4A2.5 2.5 0 1 1 18 9A2.5 2.5 0 1 1 18 4Z", "M6 8V16M18 9V10Q18 13 15 13H9Q6 13 6 16", "", false, false) }
-    val Return by lazy { vector("Return", "", "M19 5V10Q19 14 15 14H5M9.5 9.5L5 14L9.5 18.5", "", false, false) }
     val GppGood by lazy { vector("GppGood", "M12 2Q16 5 21 5V11Q21 18 12 22Q3 18 3 11V5Q8 5 12 2Z", "M8 12L11 15 16 9", "", false, false) }
+    val Grid by lazy { vector("Grid", "M5 3H8Q10 3 10 5V8Q10 10 8 10H5Q3 10 3 8V5Q3 3 5 3ZM16 3H19Q21 3 21 5V8Q21 10 19 10H16Q14 10 14 8V5Q14 3 16 3ZM5 14H8Q10 14 10 16V19Q10 21 8 21H5Q3 21 3 19V16Q3 14 5 14ZM16 14H19Q21 14 21 16V19Q21 21 19 21H16Q14 21 14 19V16Q14 14 16 14Z", "", "", false, false) }
     val History by lazy { vector("History", "M4 8A9 9 0 1 1 3 14", "M3 3V9H9M12 7V12L16 14", "", false, false) }
     val Home by lazy { vector("Home", "M3 11L12 3 21 11V21H15V14H9V21H3Z", "", "", false, false) }
     val Image by lazy { vector("Image", "M6 4H18Q22 4 22 8V16Q22 20 18 20H6Q2 20 2 16V8Q2 4 6 4Z", "M3 17L9 11 15 17 19 13 22 16", "M14.2 9a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0Z", false, false) }
@@ -125,6 +125,7 @@ internal object ShellIcons {
     val Refresh by lazy { vector("Refresh", "", "M3 10Q4 4 11 4Q17 4 20 9M21 4V10H15M21 14Q20 20 13 20Q7 20 4 15M3 20V14H9", "", false, false) }
     val Remove by lazy { vector("Remove", "", "M5 12H19", "", false, false) }
     val Restart by lazy { vector("Restart", "", "M5 7A9 9 0 1 1 3 14M4 2V8H10", "", false, false) }
+    val Return by lazy { vector("Return", "", "M19 5V10Q19 14 15 14H5M9.5 9.5L5 14L9.5 18.5", "", false, false) }
     val Route by lazy { vector("Route", "M2 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM16 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z", "M8 6H18A3 3 0 0 1 18 12H6A3 3 0 0 0 6 18H16", "", false, false) }
     val Schedule by lazy { vector("Schedule", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0Z", "M12 6V12L16 14", "", false, false) }
     val School by lazy { vector("School", "M1 9L12 4 23 9 12 14Z", "M6 12V17Q12 22 18 17V12M22 10V17", "", false, false) }
@@ -140,6 +141,7 @@ internal object ShellIcons {
     val TableChart by lazy { vector("TableChart", "M6 4H18Q22 4 22 8V16Q22 20 18 20H6Q2 20 2 16V8Q2 4 6 4Z", "M2 10H22M9 10V20M15 10V20", "", false, false) }
     val Terminal by lazy { vector("Terminal", "M6 4H18Q22 4 22 8V16Q22 20 18 20H6Q2 20 2 16V8Q2 4 6 4Z", "M7 9L10 12 7 15M13 15H17", "", false, false) }
     val Text by lazy { vector("Text", "", "M3 5H21M3 10H18M3 15H21M3 20H13", "", false, false) }
+    val Traffic by lazy { vector("Traffic", "", "M3 8L7.5 3.5 12 8M7.5 4.5V20M12 16L16.5 20.5 21 16M16.5 19.5V4", "", false, false) }
     val Tune by lazy { vector("Tune", "M5.5 7a2.5 2.5 0 1 0 5.0 0a2.5 2.5 0 1 0 -5.0 0ZM13.5 17a2.5 2.5 0 1 0 5.0 0a2.5 2.5 0 1 0 -5.0 0Z", "M2 7H5M11 7H22M2 17H13M19 17H22", "", false, false) }
     val Unpin by lazy { vector("Unpin", "", "M2 2L22 22M10 3H18M16 3L17 11 20 14M7 9L4 15H14M12 16V22", "", false, false) }
     val VerticalAlignBottom by lazy { vector("VerticalAlignBottom", "", "M4 21H20M6 11L12 17 18 11M12 16V3", "", false, false) }

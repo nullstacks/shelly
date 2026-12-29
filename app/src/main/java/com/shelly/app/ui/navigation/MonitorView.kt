@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -36,14 +37,15 @@ import com.shelly.app.ui.theme.*
 
 internal data class MonitorReading(
     val output: String,
-    val samples: List<Float> = emptyList(),
     val stamp: String = "",
     val warning: String = "",
     val paused: Boolean = false,
     val refreshing: Boolean = false,
     val interval: Int = 5,
     val order: String = "CPU",
-    val traffic: List<NetworkRate> = emptyList(),
+    val health: HealthReading? = null,
+    val cores: List<Float> = emptyList(),
+    val history: List<HealthSample> = emptyList(),
 )
 
 private val sections = listOf("Health", "Processes", "Services", "Journal", "Docker", "Podman")
@@ -93,6 +95,7 @@ internal fun MonitorView(
             "$mode:$occurrence:${row.id}"
         }
     }
+    var showRaw by remember(host?.id, mode) { mutableStateOf(false) }
     val list = rememberLazyListState()
     LaunchedEffect(host?.id, mode, target) { list.scrollToItem(0) }
     BackHandler(target.isNotBlank()) { changeMode(source, "") }
@@ -178,9 +181,12 @@ internal fun MonitorView(
                                 )
                         }
                     }
-                if (mode == "Health" && reading.output.isNotBlank()) {
-                    block { Overview(reading.output, reading.samples) }
-                    if (reading.traffic.isNotEmpty()) block { TrafficChart(reading.traffic) }
+                val health = reading.health?.takeIf { mode == "Health" && reading.output.isNotBlank() && !it.isEmpty }
+                if (health != null) {
+                    block { HealthTiles(health, reading.history) }
+                    block { HistoryCard(reading.history, reading.interval) }
+                    block { SystemDetails(health) { showRaw = true } }
+                    if (health.logicalCores != null) block { CoresCard(health, reading.cores) }
                 }
                 if (reading.output.isBlank() && reading.stamp.isEmpty() && reading.warning.isEmpty())
                     block {
@@ -238,13 +244,26 @@ internal fun MonitorView(
                             else "Try a different filter.",
                         )
                     }
-                if ((!isList || reading.warning.isNotEmpty()) && shown.isNotBlank())
+                if (health == null && (!isList || reading.warning.isNotEmpty()) && shown.isNotBlank())
                     block { Readings(mode, target, shown) }
                 if (mode == "Health" && review != null && reviewable)
                     block {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ReviewButton { review(shown) } }
                     }
             }
+        }
+    }
+    if (showRaw && mode == "Health") RawReadingsSheet(reading.output) { showRaw = false }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun RawReadingsSheet(text: String, close: () -> Unit) {
+    ShellySheet(close) {
+        Text("All readings", Modifier.padding(horizontal = PageGutter).padding(bottom = ItemGap).semantics { heading() },
+            style = MaterialTheme.typography.titleLarge)
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = PageGutter).padding(bottom = 24.dp)) {
+            RawReadings("Health", text)
         }
     }
 }
@@ -366,48 +385,49 @@ private fun Readings(mode: String, target: String, shown: String) {
                 if (expanded) "Hide details" else "Show readings",
             )
         }
-        if (expanded) {
-            val palette = ShellColors
-            val text =
-                remember(shown, mode, palette) {
-                    buildAnnotatedString {
-                        val lines = shown.take(32000).lines()
-                        lines.forEachIndexed { index, line ->
-                            val header = mode == "Health" && line.startsWith("· ")
-                            val tint =
-                                when {
-                                    header -> palette.Accent
-                                    line.contains("error", true) || line.contains("failed", true) ->
-                                        palette.Danger
-                                    line.contains("warn", true) -> palette.Amber
-                                    else -> palette.TextHi
-                                }
-                            if (index > 0) append(if (header) "\n\n" else "\n")
-                            withStyle(
-                                SpanStyle(
-                                    color = tint,
-                                    fontWeight =
-                                        if (header) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                            ) {
-                                append(line)
-                            }
+        if (expanded) RawReadings(mode, shown, Modifier.padding(horizontal = CardInset).padding(bottom = CardInset))
+    }
+}
+
+@Composable
+private fun RawReadings(mode: String, shown: String, modifier: Modifier = Modifier) {
+    val palette = ShellColors
+    val text =
+        remember(shown, mode, palette) {
+            buildAnnotatedString {
+                val lines = shown.take(32000).lines()
+                lines.forEachIndexed { index, line ->
+                    val header = mode == "Health" && line.startsWith("· ")
+                    val tint =
+                        when {
+                            header -> palette.Accent
+                            line.contains("error", true) || line.contains("failed", true) ->
+                                palette.Danger
+                            line.contains("warn", true) -> palette.Amber
+                            else -> palette.TextHi
                         }
-                        if (shown.length > 32000) append("\n… Output shortened")
+                    if (index > 0) append(if (header) "\n\n" else "\n")
+                    withStyle(
+                        SpanStyle(
+                            color = tint,
+                            fontWeight =
+                                if (header) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    ) {
+                        append(line)
                     }
                 }
-            SelectionContainer {
-                Text(
-                    text,
-                    Modifier.fillMaxWidth()
-                        .padding(horizontal = CardInset)
-                        .padding(bottom = CardInset)
-                        .background(palette.Ink, ControlShape)
-                        .padding(12.dp),
-                    fontFamily = Mono,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                if (shown.length > 32000) append("\n… Output shortened")
             }
         }
+    SelectionContainer {
+        Text(
+            text,
+            modifier.fillMaxWidth()
+                .background(palette.Ink, ControlShape)
+                .padding(12.dp),
+            fontFamily = Mono,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }

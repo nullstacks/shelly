@@ -155,12 +155,12 @@ internal fun rememberMicrophone(refused: () -> Unit, start: () -> Unit): () -> U
 
 /** Takes the type bar's place while listening. */
 @Composable
-internal fun DictationBar(heard: String, level: Float, cancel: () -> Unit, done: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
+internal fun DictationBar(heard: String, level: Float, cancel: () -> Unit, slim: Boolean = false, done: () -> Unit) {
+    Column(Modifier.fillMaxWidth().then(if (slim) Modifier.padding(horizontal = 1.dp) else Modifier.padding(horizontal = 6.dp, vertical = 4.dp))) {
         if (heard.isNotEmpty()) Text(heard.takeLast(400), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             style = MaterialTheme.typography.bodyLarge, maxLines = 6)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            ShellyIconButton(cancel) { ShellIcon(ShellIcons.Close, "Cancel dictation") }
+            ShellyIconButton(cancel, if (slim) Modifier.size(44.dp, 40.dp) else Modifier) { ShellIcon(ShellIcons.Close, "Cancel dictation") }
             Row(Modifier.height(28.dp).clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 for (share in listOf(.55f, .85f, 1f, .75f, .5f)) {
                     val height by animateFloatAsState(.2f + .8f * level * share, ShellyMotion.press, label = "Voice level")
@@ -169,7 +169,7 @@ internal fun DictationBar(heard: String, level: Float, cancel: () -> Unit, done:
             }
             Text("Listening…", Modifier.weight(1f).padding(start = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
-            ShellyFilledIconButton(done) { ShellIcon(ShellIcons.Check, "Finish dictation") }
+            ShellyFilledIconButton(done, if (slim) Modifier.padding(horizontal = 2.dp).size(34.dp) else Modifier) { ShellIcon(ShellIcons.Check, "Finish dictation", Modifier.size(if (slim) 18.dp else 24.dp)) }
         }
     }
 }

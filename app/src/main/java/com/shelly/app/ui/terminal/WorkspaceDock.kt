@@ -60,7 +60,7 @@ internal fun WorkspaceDockTabs(
     BoxWithConstraints(modifier.heightIn(min = TerminalControlHeight)) {
         val closeFits = maxWidth >= 154.dp
         val labelWidth = (maxWidth - if (closeFits) 66.dp else 36.dp).coerceIn(27.dp, 138.dp)
-        LazyRow(Modifier.fillMaxWidth().selectableGroup().testTag("connection-tabs"), state = list,
+        LazyRow(Modifier.fillMaxWidth().edgeFade(list).selectableGroup().testTag("connection-tabs"), state = list,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             contentPadding = PaddingValues(end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             items(entries, key = { it.key }) { item ->
@@ -72,7 +72,7 @@ internal fun WorkspaceDockTabs(
                         if (item.type == WorkspaceTabType.Files) contentDescription =
                             listOf("Files tab", item.title, item.subtitle).filter { it.isNotEmpty() }.joinToString(", ")
                     }
-                    .padding(vertical = 6.dp).heightIn(min = 35.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .padding(vertical = 3.dp).heightIn(min = 34.dp).clip(androidx.compose.foundation.shape.CircleShape)
                     .background(if (selected) ShellColors.AccentSurface else ShellColors.Raised)
                     .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -141,7 +141,7 @@ internal fun FilesConnectionBar(
     onNew: (WorkspaceTabType) -> Unit,
 ) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp)) {
-        GlassSurface(modifier = Modifier.fillMaxWidth(), shape = TerminalTrayShape) {
+        GlassSurface(modifier = Modifier.fillMaxWidth(), shape = TerminalBarShape) {
             Row(Modifier.heightIn(min = TerminalControlHeight).padding(horizontal = 1.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 DockIcon(ShellIcons.ExpandMore, "Back to workspace", onBack)

@@ -2,6 +2,10 @@
 
 [Open the six before-and-after comparisons](index.html). Each image opens the original PNG. The captures use an isolated Android 13 emulator at 420 dpi and a demo host. The debug app used a separate package from the installed release. The screenshots use demo data. The separate [remote checks](index.html#remote) used a user-provided Instabox host.
 
+## 0.33.0 follow-up
+
+Monitor Health and the terminal bars were checked with Compose captures in Light, Dark and Dim at 320, 390 and 840 dp, and at 130% text. The Health commands ran against a user-provided Instabox host and returned every section. `terminalBarsAreSlim` checks the bar heights. The bars now use 40 dp tap areas, below the recommended 48 dp, to keep the spacing even. The full Android run had 327 tests with no failures and 9 skipped. A live agent session was not checked.
+
 ## 0.32.1 follow-up
 
 Home now keeps the file and menu controls beside the host. The [updated 320 dp capture](home-inline-actions.png) uses 150% text and a synthetic long username. The Compose test `narrowHomeKeepsLongHostActionsInline` checks the text and button bounds and verifies that Files opens independently. The earlier comparisons below describe 0.32.0.

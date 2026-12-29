@@ -116,9 +116,11 @@ Open **More keys (•••) → Customize shortcut keys** in the terminal. You 
 
 | Health | Processes | Services |
 | --- | --- | --- |
-| <img src="workspace/monitor-health.png" width="240" alt="CPU history, memory and disk gauges"> | <img src="workspace/monitor-processes.png" width="240" alt="Process usage and filters"> | <img src="workspace/monitor-services.png" width="240" alt="Service status, actions and logs"> |
+| <img src="workspace/monitor-health.png" width="240" alt="CPU, memory, disk and network tiles above the history chart"> | <img src="workspace/monitor-processes.png" width="240" alt="Process usage and filters"> | <img src="workspace/monitor-services.png" width="240" alt="Service status, actions and logs"> |
 
 Choose a saved host, then open **Health**, **Processes**, **Services**, **Journal**, **Docker** or **Podman**. The clock menu sets the refresh interval. While paused, tap refresh for a single reading. Use a service or container’s **Logs** button to inspect that target. Open the row menu to review an action before confirming it.
+
+**Health** shows current usage, a chart of the last 5 minutes, system details and each CPU core. Switch the chart between **Resources** and **Network**. Shelly records history only while Health is open and clears it when the app closes. Services counts running services against running and failed ones. Tap **View all** for every reading.
 
 In a terminal, choose **Find output** or search the selected text. The counter shows your position. The arrows cycle through exact matches, including matches across wrapped rows.
 

@@ -63,7 +63,11 @@ Use the tokens in `ui/theme/Theme.kt` so screens share one grid.
 
 When a 48dp icon button ends a card row, use 4dp of end padding so its glyph also sits 16dp from the edge. Text starts at 64dp in grouped rows and 68dp in cards, and dividers start with the text.
 
-`ShellyField` always fills its width. In a form, use `ShellyToggleField` for an on or off choice. Use `ShellyCheckRow` for checks with a label, so the whole row can be tapped. The terminal key bar, tray and tabs keep their own tighter spacing. `DockIcon` uses a 38 by 48dp slot around a 34dp shape in both terminal bars and the Files tab bar.
+`ShellyField` always fills its width. In a form, use `ShellyToggleField` for an on or off choice. Use `ShellyCheckRow` for checks with a label, so the whole row can be tapped. The terminal key bar, tray and tabs keep their own tighter spacing. `DockIcon` uses a 38 by 40dp slot around a 34dp shape in both terminal bars and the Files tab bar, which leaves 3dp on every side. The bars use `TerminalBarShape`. Search and selection buttons use `BarButton` so the bar keeps its height. Rows that scroll behind fixed buttons use `edgeFade`.
+
+## Monitor Health
+
+`parseHealth` turns the raw reading into a `HealthReading`. Anything the server does not report stays null and its row is left out. `healthHistory` keeps 15 minutes of samples per host and endpoint until the app closes. Charts leave a gap where Shelly was not reading. Use the `ChartCpu`, `ChartMemory` and `ChartDisk` colors, which do not follow the accent.
 
 ## Wide windows
 

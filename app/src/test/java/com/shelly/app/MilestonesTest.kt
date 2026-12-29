@@ -1,5 +1,7 @@
 package com.shelly.app
 
+import com.shelly.app.ui.navigation.record
+import com.shelly.app.ui.navigation.runs
 import com.shelly.app.data.*
 import com.shelly.app.ui.library.*
 import com.shelly.app.ui.terminal.*
@@ -74,6 +76,51 @@ class MilestonesTest {
         assertEquals(com.shelly.app.ui.navigation.NetworkRate(100, 200), rate)
         assertNull(com.shelly.app.ui.navigation.healthDelta(next, b, 5).network)
         assertTrue(com.shelly.app.ui.navigation.counters("no /proc").isEmpty())
+    }
+
+    @Test
+    fun healthReadingParts() {
+        val busybox = """
+· Memory and swap
+              total        used        free      shared  buff/cache
+Mem:           4096        1024         100           0        3072
+Swap:             0           0           0
+· Clock
+3700.5 1.0
+0.5 0.2 0.1 1/9 77
+· Physical cores
+0
+· Services running and failed
+· Root disk (KiB)
+overlay 1000 400 600 40% /
+· CPU counters
+cpu 2 0 3 5 0 0 0 0
+cpu0 2 0 3 5 0 0 0 0
+· Interfaces
+lo: 7 0 0 0 0 0 0 0 7
+""".trim()
+        val health = com.shelly.app.ui.navigation.parseHealth(busybox)
+        assertEquals(25f, health.memory!!.percent, 0.01f)
+        assertEquals(40f, health.disk!!.percent, 0.01f)
+        assertEquals("1h 1m", com.shelly.app.ui.navigation.uptimeText(health.uptime!!))
+        assertEquals(listOf("0.5", "0.2", "0.1"), health.load)
+        assertEquals(1, health.logicalCores)
+        for (missing in listOf(health.physicalCores, health.running, health.hostname))
+            assertNull(missing)
+        assertTrue(com.shelly.app.ui.navigation.parseHealth("uname: not found").isEmpty)
+        val next = busybox.replace("cpu 2 0 3 5", "cpu 2 0 8 10").replace("cpu0 2 0 3 5", "cpu0 2 0 8 10")
+        assertEquals(listOf(50f), com.shelly.app.ui.navigation.healthDelta(busybox, next, 5).cores)
+        assertTrue(com.shelly.app.ui.navigation.healthDelta(next, busybox, 5).cores.isEmpty())
+    }
+
+    @Test
+    fun healthHistoryTrimsAndSplits() = with(com.shelly.app.ui.navigation.HistoryLimit) {
+        val history = listOf(0L, 5_000L, this + 1_000L).fold(emptyList<com.shelly.app.ui.navigation.HealthSample>()) { list, time ->
+            with(com.shelly.app.ui.navigation.HealthSample(time)) { list.record(this) }
+        }
+        assertEquals(listOf(5_000L, this + 1_000L), history.map { it.time })
+        val points = List(100) { com.shelly.app.ui.navigation.ChartPoint(it * 1_000L, 5f) }
+        assertEquals(listOf(2, 1), listOf(points[0], points[1], points[90]).runs(15_000L).map { it.size })
     }
 
     @Test

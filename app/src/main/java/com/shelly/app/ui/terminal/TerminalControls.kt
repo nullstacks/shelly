@@ -45,7 +45,7 @@ import com.shelly.app.ui.theme.ControlShape
 import com.shelly.app.ui.theme.Mono
 import com.shelly.app.ui.theme.ShellColors
 
-internal val TerminalControlHeight = 48.dp
+internal val TerminalControlHeight = 40.dp
 private val ShortcutKeyMinHeight = 40.dp
 private val ShortcutRowGap = 2.dp
 @Composable
@@ -278,7 +278,7 @@ internal fun TerminalKeyBar(
             }
             ShortcutRail(
                 quick,
-                shape = if (joined) JoinedBottomShape else TerminalTrayShape,
+                shape = if (joined) JoinedBottomShape else TerminalBarShape,
                 modifier = if (joined) Modifier.offset(y = (-1).dp) else Modifier,
                 first = {
                     leading?.invoke()
@@ -438,7 +438,7 @@ private fun railWidth(k: Shortcut): Dp {
 @Composable
 private fun ShortcutRail(
     keys: List<Shortcut>,
-    shape: androidx.compose.ui.graphics.Shape = TerminalTrayShape,
+    shape: androidx.compose.ui.graphics.Shape = TerminalBarShape,
     modifier: Modifier = Modifier,
     first: @Composable () -> Unit,
     last: @Composable () -> Unit,
@@ -448,7 +448,8 @@ private fun ShortcutRail(
         Row(Modifier.fillMaxWidth().heightIn(min = TerminalControlHeight).padding(horizontal = 1.dp),
             verticalAlignment = Alignment.CenterVertically) {
             first()
-            LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp),
+            val scroll = rememberLazyListState()
+            LazyRow(Modifier.weight(1f).edgeFade(scroll).testTag("shortcut-rail"), state = scroll, horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 contentPadding = PaddingValues(horizontal = 1.dp)) {
                 items(keys, key = { it.id }) { content(it) }
@@ -562,7 +563,7 @@ internal fun KeyFace(k: Shortcut, modifier: Modifier = Modifier, selected: Boole
             else -> ShellColors.Raised
         }
     Row(
-        modifier.widthIn(min = 34.dp, max = 168.dp).heightIn(min = 32.dp)
+        modifier.widthIn(min = 34.dp, max = 168.dp).heightIn(min = 34.dp)
             .clip(TerminalKeyShape)
             .background(fill)
             .border(1.dp, tint.copy(alpha = .13f), TerminalKeyShape)

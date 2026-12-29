@@ -261,7 +261,7 @@ internal fun TerminalScreen(
                 }
                 GlassSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = if (joinBars) JoinedTopShape else TerminalTrayShape,
+                    shape = if (joinBars) JoinedTopShape else TerminalBarShape,
                 ) {
                     Row(Modifier.heightIn(min = TerminalControlHeight).padding(horizontal = 1.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -271,24 +271,24 @@ internal fun TerminalScreen(
                             }
                         } else if (activeBridge != null && activeBridge.hasSelection) {
                             BackHandler { activeBridge.clearSelection() }
-                            ShellyIconButton(activeBridge::clearSelection) { ShellIcon(ShellIcons.Close, "Clear selection") }
+                            ShellyIconButton(activeBridge::clearSelection, BarButton) { ShellIcon(ShellIcons.Close, "Clear selection") }
                             val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 ||
                                 androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
-                            if (compact) ShellyIconButton(activeBridge::copySelection) {
+                            if (compact) ShellyIconButton(activeBridge::copySelection, BarButton) {
                                 ShellIcon(ShellIcons.ContentCopy, "Copy", tint = ShellColors.Accent)
-                            } else ShellyTextButton(activeBridge::copySelection) {
+                            } else ShellyTextButton(activeBridge::copySelection, Modifier.height(TerminalControlHeight)) {
                                 ShellIcon(ShellIcons.compact(ShellIcons.ContentCopy), null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Copy")
                             }
                             Spacer(Modifier.weight(1f))
-                            ShellyIconButton({activeBridge.readOutput(true){query=it.lineSequence().first().take(512)}}){ShellIcon(ShellIcons.Search,"Find selection")}
-                            ShellyIconButton(activeBridge::selectVisible) { ShellIcon(ShellIcons.SelectAll, "Select visible text") }
-                            ShellyIconButton({ activeBridge.clearSelection(); readClipboard() }, enabled = connected) {
+                            ShellyIconButton({activeBridge.readOutput(true){query=it.lineSequence().first().take(512)}}, BarButton){ShellIcon(ShellIcons.Search,"Find selection")}
+                            ShellyIconButton(activeBridge::selectVisible, BarButton) { ShellIcon(ShellIcons.SelectAll, "Select visible text") }
+                            ShellyIconButton({ activeBridge.clearSelection(); readClipboard() }, BarButton, enabled = connected) {
                                 ShellIcon(ShellIcons.ContentPaste, "Paste from clipboard")
                             }
                             if (provider.enabled && provider.model.isNotBlank()) {
-                                ShellyIconButton(::askAssistant) {
+                                ShellyIconButton(::askAssistant, BarButton) {
                                     ShellIcon(ShellIcons.Assistant, "AI Assistant", tint = ShellColors.Accent)
                                 }
                             }
@@ -319,7 +319,7 @@ internal fun TerminalScreen(
                                 Box {
                                     DockIcon(ShellIcons.Assistant, if (waiting) "AI Assistant, agent needs approval" else "AI Assistant",
                                         ::askAssistant, tint = ShellColors.Accent)
-                                    if (waiting) Box(Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 4.dp).size(9.dp)
+                                    if (waiting) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 4.dp).size(9.dp)
                                         .background(ShellColors.Amber, androidx.compose.foundation.shape.CircleShape))
                                 }
                             }
