@@ -4,7 +4,7 @@ These are internal Jetpack Compose components. A screen passes the data its acti
 
 ## Responsive rows and controls
 
-Use `ShellyHostRow` for a host identity with an avatar and optional actions. Pass the complete endpoint including its port. The row measures the action group and puts it below the label when needed. Use `ShellyPair` for two weighted controls that should stack at large text sizes. See the [emulator comparisons](refinement/index.html).
+Use `ShellyHostRow` for a host identity with an avatar and optional actions. Pass the complete endpoint including its port. On Home, set `compact = true` to keep actions beside the single-line name and address. Other screens can let the row place actions below long details. Use `ShellyPair` for two weighted controls that should stack at large text sizes. See the [emulator comparisons](refinement/index.html).
 
 ## Host and file artwork
 

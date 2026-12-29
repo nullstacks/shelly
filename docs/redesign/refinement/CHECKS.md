@@ -2,6 +2,10 @@
 
 [Open the six before-and-after comparisons](index.html). Each image opens the original PNG. The captures use an isolated Android 13 emulator at 420 dpi and a demo host. The debug app used a separate package from the installed release. The screenshots use demo data. The separate [remote checks](index.html#remote) used a user-provided Instabox host.
 
+## 0.32.1 follow-up
+
+Home now keeps the file and menu controls beside the host. The [updated 320 dp capture](home-inline-actions.png) uses 150% text and a synthetic long username. The Compose test `narrowHomeKeepsLongHostActionsInline` checks the text and button bounds and verifies that Files opens independently. The earlier comparisons below describe 0.32.0.
+
 ## Verification record
 
 The debug build succeeded. The full Android run passed 311 of 313 tests with zero failures, including the transfer watchdog and Tailscale login fixtures. RemoteSmokeTest passed separately against Instabox. The OpenSSH LoopbackTest remained skipped because its Linux fixture was unavailable. The emulator received a live UDP message using the bundled Mosh executable with a desktop SSH bootstrap. The full in-app Mosh login and physical network transitions remain unverified. All 137 WorkspaceTest cases passed. The Node and Chromium terminal suite passed, including the new cursor preference checks. The table names relevant coverage and does not imply that every state was exercised on a device.

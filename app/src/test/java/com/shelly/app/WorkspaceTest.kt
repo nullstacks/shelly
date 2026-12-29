@@ -1638,8 +1638,8 @@ class WorkspaceTest {
     }
 
     @Test @Config(qualifiers = "w320dp-h740dp-xhdpi", fontScale = 1.5f)
-    fun narrowHostKeepsPortAndIndependentActions() {
-        val host = Host("1", "web-api-staging", "10.0.2.2", port = 2222, username = "demo")
+    fun narrowHomeKeepsLongHostActionsInline() {
+        val host = Host("1", "web-api-staging", "staging.example.org", port = 2222, username = "long-demo-username")
         var files = ""
         var opened = false
         compose.setContent {
@@ -1651,9 +1651,17 @@ class WorkspaceTest {
         val address = compose.onNodeWithText(host.endpoint, useUnmergedTree = true).performScrollTo()
         val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
         address.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(results) }
-        assertFalse(results.single().hasVisualOverflow)
+        assertEquals(1, results.single().lineCount)
+        assertTrue(results.single().isLineEllipsized(0))
         val filesButton = compose.onNodeWithContentDescription("Files on web-api-staging")
-        assertTrue(filesButton.getUnclippedBoundsInRoot().top >= address.getUnclippedBoundsInRoot().bottom)
+        val options = compose.onNodeWithContentDescription("Options for web-api-staging")
+        val text = address.getUnclippedBoundsInRoot()
+        for (action in listOf(filesButton, options)) {
+            val bounds = action.assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(bounds.left >= text.right)
+            assertTrue(bounds.top < text.bottom && bounds.bottom > text.top)
+        }
+        capture("home-inline-actions")
         filesButton.performClick()
         assertEquals(host.id, files)
         assertFalse(opened)

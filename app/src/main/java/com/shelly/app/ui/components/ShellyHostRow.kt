@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.shelly.app.ui.theme.*
@@ -20,9 +21,26 @@ internal fun ShellyHostRow(
     detail: String,
     modifier: Modifier = Modifier,
     avatar: @Composable () -> Unit,
+    compact: Boolean = false,
     metadata: @Composable ColumnScope.() -> Unit = {},
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    if (compact) {
+        // Home always reserves the trailing controls, regardless of address length.
+        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            avatar()
+            Spacer(Modifier.width(ItemGap))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (detail.isNotBlank()) Text(detail, color = ShellColors.TextLo,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                metadata()
+            }
+            actions?.invoke(this)
+        }
+        return
+    }
     Layout(modifier = modifier.fillMaxWidth(), content = {
         Box { avatar() }
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {

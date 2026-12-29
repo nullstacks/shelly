@@ -341,6 +341,7 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
             Modifier.fillMaxWidth().clip(CardShape).background(ShellColors.Surface)
                 .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "Host options")
                 .heightIn(min = 72.dp).padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            compact = true,
             avatar = { OsAvatar(host.displayOs, CardIcon, host.online) },
             metadata = {
                 if (host.lastConnectedAt > 0 && LocalWorkspace.current.shows(Feature.RecentConnections)) {
@@ -384,6 +385,7 @@ private fun SessionCard(host: Host, status: TerminalStatus, scheme: String, onOp
         border = BorderStroke(1.dp, if (status.connected) tint.copy(alpha = .35f) else CardBorder)) {
         ShellyHostRow(host.label, host.endpoint,
             Modifier.heightIn(min = 72.dp).padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            compact = true,
             avatar = {
                 Box {
                     OsAvatar(host.displayOs, CardIcon)
@@ -409,8 +411,9 @@ private fun LocalLinuxCard(host: Host, onOpen: () -> Unit, onFiles: () -> Unit) 
         border = BorderStroke(1.dp, CardBorder)) {
         ShellyHostRow(host.label, "",
             Modifier.heightIn(min = 72.dp).padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            compact = true,
             avatar = { OsAvatar(host.displayOs, CardIcon) },
-            metadata = { Text("Local shell · no server needed", color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall) },
+            metadata = { Text("Local shell · no server needed", color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         ) {
             TagChip("Local")
             ShellyIconButton(onFiles) { ShellIcon(ShellIcons.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }

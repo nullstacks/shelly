@@ -1,3 +1,9 @@
+# Shelly 0.32.1 · Compact Home cards
+
+- Home keeps the Files button and options menu beside each host, even with long addresses. Long names and addresses shorten with an ellipsis.
+- In **Sessions → Agents**, titles use regular weight and stay on one line.
+- Fixed the Privacy Policy page’s text contrast. Privacy and Terms of Use each have their own animated shoreline.
+
 # Shelly 0.32.0 · Tailscale and faster workspaces
 
 - Open **Settings → About Shelly** to check GitHub for updates, download the latest release or read the guide, changelog, privacy policy and terms. Meet Shelly’s new terminal mascot.
