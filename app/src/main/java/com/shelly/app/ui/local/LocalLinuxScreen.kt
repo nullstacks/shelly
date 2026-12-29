@@ -137,7 +137,7 @@ private fun Status(state: LocalLinuxState, enabled: Boolean, install: () -> Unit
                     ShellColors.Offline)
                 LocalLinuxState.Missing -> {
                     StatusLine("Not installed", "About a 4 MB download and 10 MB on disk.", ShellColors.TextLo)
-                    ShellyButton(install, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = CircleShape) {
+                    ShellyButton(install, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = CircleShape) {
                         ShellIcon(ShellIcons.compact(ShellIcons.FileDownload), null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Download and install")
@@ -165,7 +165,7 @@ private fun Status(state: LocalLinuxState, enabled: Boolean, install: () -> Unit
                             Spacer(Modifier.width(8.dp))
                             Text("Open terminal")
                         }
-                        ShellySecondaryButton(remove, Modifier.heightIn(min = 48.dp), shape = CircleShape) {
+                        ShellySecondaryButton(remove, Modifier.heightIn(min = 52.dp), shape = CircleShape) {
                             Text("Remove", color = ShellColors.Danger)
                         }
                     }
@@ -174,7 +174,7 @@ private fun Status(state: LocalLinuxState, enabled: Boolean, install: () -> Unit
                 }
                 is LocalLinuxState.Failed -> {
                     StatusLine("Install failed", state.message, ShellColors.Danger)
-                    ShellyButton(install, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = CircleShape) { Text("Try again") }
+                    ShellyButton(install, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = CircleShape) { Text("Try again") }
                 }
             }
         }

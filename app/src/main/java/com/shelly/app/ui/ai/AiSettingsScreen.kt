@@ -192,18 +192,18 @@ internal fun AiSettingsScreen(vm: AssistantViewModel, onBack: () -> Unit) {
                             ShellyTextButton(::stop) { Text("Cancel") }
                         }
                     } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.shelly.app.ui.components.ShellyPair(340.dp) {
                             ShellySecondaryButton({ probe(false) }, Modifier.weight(1f), enabled = address != null,
                                 contentPadding = PaddingValues(horizontal = 12.dp)) {
                                 ShellIcon(ShellIcons.compact(ShellIcons.Search), null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Fetch models", maxLines = 1)
+                                Text("Fetch models")
                             }
                             ShellySecondaryButton({ probe(true) }, Modifier.weight(1f), enabled = valid,
                                 contentPadding = PaddingValues(horizontal = 12.dp)) {
                                 ShellIcon(ShellIcons.compact(ShellIcons.Bolt), null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Test connection", maxLines = 1)
+                                Text("Test connection")
                             }
                         }
                     }

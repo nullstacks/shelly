@@ -209,7 +209,7 @@ private fun BackgroundTile(style: AppBackground, settings: AppSettings, selected
                 // Show what choosing this tile would apply, including the switch away from the plain default.
                 val color = if (settings.background == AppBackground.Default && style != AppBackground.Default &&
                     settings.backgroundColor == BackgroundColor.Original) BackgroundColor.Theme else settings.backgroundColor
-                BackgroundArt(style, 100, Modifier.matchParentSize(), swatch = true, color = color, size = settings.patternSize)
+                BackgroundArt(style, if (selected) settings.backgroundIntensity else 100, Modifier.matchParentSize(), swatch = true, color = color, size = settings.patternSize)
                 if (selected) Box(
                     Modifier.align(Alignment.TopEnd).padding(10.dp).size(26.dp)
                         .background(ShellColors.Accent, CircleShape),

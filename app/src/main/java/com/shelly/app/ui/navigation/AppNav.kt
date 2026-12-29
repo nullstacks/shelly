@@ -140,7 +140,7 @@ private fun tabFor(route: String?): Tab? = when (route) {
     "monitor" -> Tab.MonitorTab
     "sessions" -> Tab.Sessions
     "connections", FilesRoute -> Tab.Connections
-    "settings", "features", "ai_settings", "terminal_appearance", "local_linux" -> Tab.Settings
+    "settings", "about", "features", "ai_settings", "terminal_appearance", "local_linux" -> Tab.Settings
     else -> null
 }
 
@@ -169,7 +169,7 @@ fun AppNav(
     val assistant: AssistantViewModel = viewModel(factory = vmFactory { AssistantViewModel(ServiceLocator.aiStore) })
     val agents: com.shelly.app.ui.agents.AgentsViewModel = viewModel(factory = vmFactory {
         com.shelly.app.ui.agents.AgentsViewModel(
-            appContext.assets.open("agents/agent.sh").bufferedReader().readText().replace("\r", ""),
+            { appContext.assets.open("agents/agent.sh").bufferedReader().use { it.readText().replace("\r", "") } },
             { com.shelly.app.data.device.ssh.connect(it, ServiceLocator.hostTrust::confirm) },
             { name -> appContext.assets.open("agents/$name").bufferedReader().readText().replace("\r", "") })
     })
@@ -210,7 +210,7 @@ fun AppNav(
             nav.currentDestination?.route?.takeIf { it == AgentRoute }?.let { popUpTo(it) { inclusive = true } }
         }
     }
-    com.shelly.app.ui.agents.AgentAlertsEffect(agents, settings) { host, key -> openAgent(host, key) }
+    com.shelly.app.ui.agents.AgentAlertsEffect(agents, settings, entry?.arguments?.takeIf { route == AgentRoute }?.let { it.getString("host") + "/" + it.getString("key") }) { host, key -> openAgent(host, key) }
     val needsYou = agents.waiting
     var newAgent by rememberSaveable { mutableStateOf(false) }
     if (newAgent) com.shelly.app.ui.agents.NewAgent(agents, hosts, entry?.takeIf { route == AgentRoute }?.arguments?.getString("host"), { newAgent = false; agents.openWorkspace(null) },
@@ -420,7 +420,8 @@ fun AppNav(
                     if (assistant.config.enabled) ::openAssistant else null,{nav.navigate("access")},{nav.navigate("automation")})
             }
             composable("hosts") {
-                HostsScreen(::openHost, ::openFiles, { editHost(id = it) }, { nav.navigate("history?host=${Uri.encode(it)}") }) { nav.popBackStack() }
+                HostsScreen(::openHost, ::openFiles, { editHost(id = it) }, { nav.navigate("history?host=${Uri.encode(it)}") },
+                    onAdd = { editHost(target = it) }) { nav.popBackStack() }
             }
             composable(HistoryRoute, listOf(navArgument("host") { type = NavType.StringType; nullable = true; defaultValue = null })) { detail ->
                 HistoryScreen(repo, detail.arguments?.getString("host"), onSettings = { select(Tab.Settings) }) { nav.popBackStack() }
@@ -484,7 +485,7 @@ fun AppNav(
                 val ai = assistant.config
                 SettingsScreen(enableBiometric, if (ai.enabled) ai.model.ifBlank { "Choose a model" } else "Off",
                     { nav.navigate("ai_settings") }, { nav.navigate("backup") },
-                    { nav.navigate("features") }, { nav.navigate("background") }, { nav.navigate("local_linux") }) {
+                    { nav.navigate("features") }, { nav.navigate("background") }, { nav.navigate("local_linux") }, { nav.navigate("about") }) {
                     nav.navigate("terminal_appearance")
                 }
             }
@@ -502,7 +503,9 @@ fun AppNav(
                 BackgroundScreen(repo, draftIntensity) { nav.popBackStack() }
             }
             composable("shortcut_editor") { com.shelly.app.ui.terminal.ShortcutEditor { nav.popBackStack() } }
-            composable("features") { FeaturesScreen({nav.navigate("shortcut_editor")}) { nav.popBackStack() } }
+            composable("agent_keys") { com.shelly.app.ui.terminal.ShortcutEditor(agents = true) { nav.popBackStack() } }
+            composable("about") { com.shelly.app.ui.settings.AboutScreen { nav.popBackStack() } }
+            composable("features") { FeaturesScreen({nav.navigate("shortcut_editor")}, {nav.navigate("agent_keys")}) { nav.popBackStack() } }
             composable("backup"){
                 val tunnelNames = Tunnels.jobs.keys.toList()
                 // Name what blocks a restore; a bare disabled button gives no way forward.
@@ -546,6 +549,7 @@ fun AppNav(
             }
         }
     }
+    com.shelly.app.ui.agents.ShellyAlertCards(agents) { openAgent(it.hostId, it.key) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

@@ -33,7 +33,10 @@ const assert = require('node:assert/strict')
       },name)
       assert(loaded, name)
     }
+    await page.evaluate(()=>shellyConfigure(14,{background:'#10151d'},null,8,32,false,false))
+    assert.equal(await page.evaluate(()=>term.options.cursorBlink),false)
     await page.evaluate(()=>shellyConfigure(14,{background:'#10151d'}))
+    assert.equal(await page.evaluate(()=>term.options.cursorBlink),true)
     const output = 'Hidden from the viewport'+ '\r\n'.repeat(50)+'Visible text\r\n'+ 'W'.repeat(95)+'\r\n$ '
     await page.evaluate(data=>shellyWrite(data,123,false),Buffer.from(output).toString('base64'))
     await page.waitForFunction(()=>calls.some(c=>c[0]==='written'),null,{timeout:8000})

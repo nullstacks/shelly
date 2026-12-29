@@ -32,6 +32,7 @@ import com.shelly.app.data.RemoteFile
 import com.shelly.app.data.device
 import com.shelly.app.data.quote
 import com.shelly.app.data.agents.AgentLink
+import com.shelly.app.data.agents.GitStatus
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.di.vmFactory
 import com.shelly.app.ui.components.*
@@ -45,6 +46,24 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 internal class TreeRow(val path: String, val file: RemoteFile, val depth: Int)
+
+/** Added or removed entries may affect every ancestor of the changed path. */
+internal fun foldersToRefresh(root: String, expanded: List<String>, before: GitStatus?, after: GitStatus?): List<String> {
+    val visible = listOf(root) + expanded
+    if (before == null || after == null || before.root != after.root || before.branch != after.branch) return visible
+    val old = before.files.toSet()
+    val fresh = after.files.toSet()
+    val parents = mutableSetOf<String>()
+    for (file in (old - fresh) + (fresh - old)) for (path in listOfNotNull(file.path, file.from)) {
+        if (path.substringAfterLast('/') == ".gitignore") return visible
+        var parent = root.trimEnd('/') + "/" + path
+        while (parent != "/" && parent.length > root.length) {
+            parent = parent.substringBeforeLast('/', "").ifEmpty { "/" }
+            parents.add(parent)
+        }
+    }
+    return visible.filter { it in parents }
+}
 
 /** Open folders in order, each followed by what it holds. */
 internal fun treeRows(root: String, folders: Map<String, List<RemoteFile>>, open: Set<String>, hidden: Boolean): List<TreeRow> = buildList {
@@ -64,10 +83,10 @@ internal fun treeRows(root: String, folders: Map<String, List<RemoteFile>>, open
 internal fun ProjectTree(desk: AgentDesk, session: AgentSession, open: (String) -> Unit, afterMention: (() -> Unit)?) {
     val root = desk.git?.root ?: session.pane.folder
     val confirm = ServiceLocator.hostTrust::confirm
-    val folders = remember(root) { mutableStateMapOf<String, List<RemoteFile>>() }
-    val expanded = remember(root) { mutableStateListOf<String>() }
-    val loading = remember(root) { mutableStateListOf<String>() }
-    val ignored = remember(root) { mutableStateListOf<String>() }
+    val folders = remember(desk, root) { mutableStateMapOf<String, List<RemoteFile>>() }
+    val expanded = remember(desk, root) { mutableStateListOf<String>() }
+    val loading = remember(desk, root) { mutableStateListOf<String>() }
+    val ignored = remember(desk, root) { mutableStateListOf<String>() }
     var problem by remember(root) { mutableStateOf<String?>(null) }
     var hidden by remember { mutableStateOf(true) }
     var naming by remember { mutableStateOf<Naming?>(null) }
@@ -79,9 +98,14 @@ internal fun ProjectTree(desk: AgentDesk, session: AgentSession, open: (String) 
     val resolver = LocalContext.current.contentResolver
     val isRepo = desk.git != null
     suspend fun load(path: String) {
+        if (path in loading) return
         loading += path
+        val cached = if (folders[path] == null) (ServiceLocator.repo as? com.shelly.app.data.DeviceShellRepository)?.snapshots?.folder(session.hostId, path) else null
+        var verified = false
+        if (cached != null) folders[path] = cached.files
         try {
-            folders[path] = device.browse(session.hostId, path, confirm).files.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
+            folders[path] = device.browse(session.hostId, path, confirm).files
+            verified = true
             problem = null
             if (isRepo) {
                 val lines = desk.link.run("cd ${quote(path)} && ls -A | head -n 2000 | git check-ignore --stdin 2>/dev/null; true", 15).output.lines()
@@ -89,10 +113,20 @@ internal fun ProjectTree(desk: AgentDesk, session: AgentSession, open: (String) 
                 ignored += lines.filter(String::isNotBlank).map { path.trimEnd('/') + "/" + it }
             }
         } catch (failure: CancellationException) { throw failure }
-        catch (failure: Exception) { if (folders[path] == null) { problem = failure.message ?: "Couldn’t read this folder."; expanded -= path } }
-        finally { loading -= path }
+        catch (failure: Exception) {
+            problem = failure.message ?: "Couldn’t read this folder."
+            if (!verified && folders[path] == null) expanded -= path
+        } finally {
+            if (!verified && cached != null) folders.remove(path)
+            loading -= path
+        }
     }
-    LaunchedEffect(root, desk.git) { for (path in listOf(root) + expanded.toList()) load(path) }
+    var previous by remember(desk, root, desk.projectRefresh) { mutableStateOf<GitStatus?>(null) }
+    LaunchedEffect(desk, root, desk.git, desk.projectRefresh) {
+        val latest = desk.git
+        for (path in foldersToRefresh(root, expanded.toList(), previous, latest)) load(path)
+        previous = latest
+    }
     fun act(folder: String, work: suspend () -> Result<*>) {
         scope.launch {
             try { work().getOrThrow() } catch (failure: CancellationException) { throw failure } catch (failure: Exception) { banner(failure.message ?: "That didn’t work.") }
@@ -109,13 +143,14 @@ internal fun ProjectTree(desk: AgentDesk, session: AgentSession, open: (String) 
     }
     val changed = remember(desk.git) { desk.git?.files.orEmpty().associate { "$root/${it.path}" to it.status } }
     val touched = remember(changed) { changed.keys.flatMap { path -> generateSequence(path.substringBeforeLast('/')) { it.substringBeforeLast('/', "") }.takeWhile { it.length > root.length } }.toSet() }
-    val rows = treeRows(root, folders, expanded.toSet(), hidden)
+    val rows by remember(desk, root, hidden) { derivedStateOf { treeRows(root, folders, expanded.toSet(), hidden) } }
     LazyColumn(Modifier.fillMaxSize()) {
         stickyHeader(key = "root") {
             Column(Modifier.background(ShellColors.Surface)) {
                 Row(Modifier.fillMaxWidth().padding(start = PageGutter), verticalAlignment = Alignment.CenterVertically) {
                     Text(inOrder(root), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.StartEllipsis, color = ShellColors.TextLo, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
                     ShellyIconButton({ hidden = !hidden }) { ShellIcon(if (hidden) ShellIcons.Visibility else ShellIcons.VisibilityOff, if (hidden) "Hide hidden files" else "Show hidden files", Modifier.size(20.dp)) }
+                    if (root in loading && folders[root] != null) ShellyProgress(Modifier.size(16.dp))
                     AddMenu("this project") { naming = Naming(root, null, it) }
                 }
                 HorizontalDivider(color = CardBorder)
@@ -128,8 +163,9 @@ internal fun ProjectTree(desk: AgentDesk, session: AgentSession, open: (String) 
             var menu by remember { mutableStateOf(false) }
             val status = changed[row.path]
             val isOpen = row.path in expanded
+            val checking = row.path.substringBeforeLast('/').ifEmpty { "/" } in loading
             Box {
-                Row(Modifier.fillMaxWidth().combinedClickable(onClickLabel = if (!row.file.isDir) "Open" else if (isOpen) "Close folder" else "Open folder", onLongClickLabel = "File options", onLongClick = { menu = true }) {
+                Row(Modifier.fillMaxWidth().combinedClickable(enabled = !checking, onClickLabel = if (!row.file.isDir) "Open" else if (isOpen) "Close folder" else "Open folder", onLongClickLabel = "File options", onLongClick = { menu = true }) {
                     if (!row.file.isDir) open(row.path)
                     else if (isOpen) expanded -= row.path
                     else { expanded += row.path; scope.launch { load(row.path) } }

@@ -12,9 +12,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
-import com.shelly.app.ui.components.GlassSurface
 import com.shelly.app.ui.theme.*
 import kotlinx.coroutines.delay
 
@@ -33,9 +33,8 @@ internal fun BannerHost(content: @Composable () -> Unit) {
             AnimatedVisibility(visible = notice != null,
                 modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = PageGutter, vertical = 12.dp),
                 enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
-                GlassSurface(modifier = Modifier.widthIn(max = 480.dp)) {
-                    Text(notice.orEmpty(), Modifier.clickable { notice = null }.padding(horizontal = 20.dp, vertical = 14.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
+                ShellyNotice(Modifier.widthIn(max = 480.dp)) {
+                    NoticeText(notice.orEmpty(), Modifier.clickable { notice = null }.padding(horizontal = 16.dp, vertical = 14.dp))
                 }
             }
         }
@@ -45,13 +44,19 @@ internal fun BannerHost(content: @Composable () -> Unit) {
 @Composable
 internal fun ShellySnackbarHost(state: SnackbarHostState) {
     SnackbarHost(state) { message ->
-        GlassSurface(modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp).widthIn(max = 480.dp)) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(message.visuals.message, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
-                message.visuals.actionLabel?.let { action ->
-                    ShellyTextButton(message::performAction) { Text(action) }
-                }
-                if (message.visuals.withDismissAction) ShellyTextButton(message::dismiss) { Text("Dismiss") }
+        ShellyNotice(Modifier.padding(horizontal = PageGutter, vertical = 8.dp).widthIn(max = 480.dp)) {
+            val buttons: @Composable () -> Unit = {
+                message.visuals.actionLabel?.let { action -> NoticeButton(action, true, onClick = message::performAction) }
+                if (message.visuals.withDismissAction) NoticeButton("Dismiss", false, onClick = message::dismiss)
+            }
+            // Large text needs the whole width for itself.
+            if (LocalDensity.current.fontScale > 1.3f) Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 8.dp)) {
+                NoticeText(message.visuals.message, Modifier.padding(vertical = 8.dp))
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(Modifier.align(Alignment.End), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) { buttons() }
+            } else Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                NoticeText(message.visuals.message, Modifier.weight(1f).padding(vertical = 8.dp))
+                buttons()
             }
         }
     }

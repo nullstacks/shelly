@@ -162,7 +162,7 @@ fun KeysScreen(onBack: () -> Unit) {
                         Text("Used by ${usedBy.joinToString { it.label }}", color = ShellColors.TextLo,
                             style = MaterialTheme.typography.bodySmall)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.shelly.app.ui.components.ShellyPair(270.dp) {
                         ShellySecondaryButton({
                             context.getSystemService(ClipboardManager::class.java)
                                 .setPrimaryClip(ClipData.newPlainText(key.name, key.publicKey))
@@ -171,13 +171,13 @@ fun KeysScreen(onBack: () -> Unit) {
                         }, Modifier.weight(1f), shape = ControlShape, contentPadding = PaddingValues(horizontal = 8.dp)) {
                             ShellIcon(ShellIcons.compact(ShellIcons.ContentCopy), null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Copy", maxLines = 1)
+                            Text("Copy public key")
                         }
                         ShellySecondaryButton({ selectedId = null; installing = key }, Modifier.weight(1f), shape = ControlShape,
                             enabled = hosts.isNotEmpty() && installBusy == null, contentPadding = PaddingValues(horizontal = 8.dp)) {
                             ShellIcon(ShellIcons.compact(ShellIcons.CloudUpload), null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Install", maxLines = 1)
+                            Text("Install")
                         }
                     }
                 }

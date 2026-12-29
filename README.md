@@ -13,7 +13,7 @@ A native Android SSH client with a tabbed terminal, SFTP files, server monitorin
 ![Kotlin and Jetpack Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-006398)
 [![License: source-available](https://img.shields.io/badge/license-source--available-555E75)](LICENSE)
 
-[**Download APK**](https://github.com/nullstacks/shelly/releases/latest) · [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/nullstacks/shelly/issues/new/choose)
+[**Download APK**](https://github.com/nullstacks/shelly/releases/latest) · [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Privacy Policy](PRIVACY.md) · [Terms of Use](TERMS.md) · [Report a bug](https://github.com/nullstacks/shelly/issues/new/choose)
 
 <br>
 
@@ -39,7 +39,7 @@ A native Android SSH client with a tabbed terminal, SFTP files, server monitorin
 | **Files** | Browse, preview and edit over SFTP. Upload, download, copy, move or change permissions on many files at once. |
 | **Monitor** | Live CPU, memory and disk, plus processes, services, journal, Docker and Podman on Linux servers. |
 | **Automation** | Run reviewed commands and runbooks across the hosts you choose. |
-| **Access** | Passwords, SSH keys, certificates, MFA, jump hosts, proxies, and local, remote or SOCKS tunnels. |
+| **Access** | Passwords, SSH keys, Tailscale, certificates, MFA, jump hosts, proxies, and local, remote or SOCKS tunnels. |
 | **Local Linux** | An optional Alpine Linux shell on your phone. No server or root needed. |
 | **Coding agents** | Run any coding agent in tmux or Herdr, full screen and with nothing else in view. Review changes, commit, browse the project and preview its web server. With Claude Code, Codex, OpenCode and Pi you can also chat, approve or decline, and see images, checklists and subagents. |
 | **AI Assistant** | Optional, and off by default. Uses your own provider to answer questions about output. Turn on Agent mode and it can also run commands and edit files on one server, asking before it changes anything unless you choose otherwise. |
@@ -47,6 +47,8 @@ A native Android SSH client with a tabbed terminal, SFTP files, server monitorin
 It also works on tablets, with light, dim and dark themes and your choice of accent and background.
 
 ## Get started
+
+Already installed? Open **Settings → About Shelly → Check for updates**. Use **Download Update** to open the latest official APK on GitHub.
 
 1. Download the APK from the [latest release](https://github.com/nullstacks/shelly/releases/latest) and open it on your phone.
 2. On **Home**, tap **+** to save a host, or paste something like `ssh user@server.example -p 22` into **Quick connect**.

@@ -102,9 +102,10 @@ internal fun Panel(
             Modifier.fillMaxWidth().padding(horizontal = CardInset, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (system != null) {
+                ShellyHostRow(title, detail, avatar = { OsAvatar(system, CardIcon) })
+            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 when {
-                    system != null -> OsAvatar(system, CardIcon)
                     file != null -> FileIcon(file)
                     symbol != null -> IconTile(symbol, tone)
                 }

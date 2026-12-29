@@ -1,6 +1,6 @@
 // Live content and tools for the guide, changelog and security pages.
 const saved = JSON.parse($('#saved').textContent), D = window.ShellyDocs;
-const kindOfPage = ['guide', 'changelog', 'security'].find(k => document.body.classList.contains(k));
+const kindOfPage = ['guide', 'changelog', 'security', 'privacy', 'terms'].find(k => document.body.classList.contains(k));
 const content = $('#content'), toc = $('#toc'), find = $('#find'), found = $('#found'), none = $('#none');
 let releases = saved.releases || [], md = { ...saved.md }, chosen = '';
 
@@ -28,7 +28,7 @@ function dress() {
 
 // Replace the text without moving the reader.
 function render() {
-  const out = kindOfPage === 'guide' ? D.guide(md['docs/GUIDE.md']) : kindOfPage === 'changelog' ? D.changelog(md['CHANGELOG.md'], releases) : D.security(md['SECURITY.md'], md['docs/GUIDE.md']);
+  const out = ['guide', 'privacy', 'terms'].includes(kindOfPage) ? D.guide(Object.values(md)[0]) : kindOfPage === 'changelog' ? D.changelog(md['CHANGELOG.md'], releases) : D.security(md['SECURITY.md'], md['docs/GUIDE.md']);
   if (out.body.replace(/<[^>]*>/g, '').trim().length < 80) throw new Error('empty');
   const clean = h => DOMPurify.sanitize(h, { FORBID_TAGS: ['style', 'form', 'input'], FORBID_ATTR: ['style'] });
   const mark = scrollY > 200 && $$('#content [id]').filter(e => e.getBoundingClientRect().top < 140).at(-1);
@@ -197,7 +197,7 @@ if (apk) {
   const check = async file => {
     if (!file) return;
     const mine = ++turn;
-    if (file.size > 300e6) return tell('bad', 'That file is too large', 'Shelly is under 10 MB. Choose the APK you downloaded from GitHub.');
+    if (file.size > 300e6) return tell('bad', 'That file is too large', 'Choose the APK you downloaded from GitHub.');
     if (!globalThis.crypto?.subtle) return tell('bad', 'This browser can\'t check files here', 'Open this page over https and try again.');
     tell('', 'Checking…', file.name);
     try {

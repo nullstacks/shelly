@@ -29,7 +29,7 @@ import com.shelly.app.ui.terminal.terminalPalette
 import com.shelly.app.ui.theme.*
 
 @Composable
-fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStatus: String, onAssistant: () -> Unit, onBackup: () -> Unit, onFeatures: () -> Unit, onBackground: () -> Unit, onLocalLinux: () -> Unit = {}, onAppearance: () -> Unit) {
+fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStatus: String, onAssistant: () -> Unit, onBackup: () -> Unit, onFeatures: () -> Unit, onBackground: () -> Unit, onLocalLinux: () -> Unit = {}, onAbout: () -> Unit, onAppearance: () -> Unit) {
     val repo = ServiceLocator.repo
     val settings by repo.settings.collectAsStateWithLifecycle()
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -60,6 +60,35 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                         ShellIcons.Tune, onClick = onFeatures,
                     )
                     GroupDivider()
+                    var showMotion by remember { mutableStateOf(false) }
+                    Box {
+                        GroupRow("Animations", settings.appMotion.name, ShellIcons.Bolt,
+                            tint = ShellColors.Lilac, onClick = { showMotion = true })
+                        ShellyMenu(showMotion, { showMotion = false }) {
+                            AppMotion.entries.forEach { mode ->
+                                ShellyMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(mode.name)
+                                            Text(when (mode) {
+                                                AppMotion.Smooth -> "Gentle transitions"
+                                                AppMotion.Fast -> "Shorter transitions"
+                                                AppMotion.Off -> "Instant changes"
+                                            }, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
+                                        }
+                                    },
+                                    trailingIcon = {
+                                        if (settings.appMotion == mode) ShellIcon(ShellIcons.Check, "Selected")
+                                    },
+                                    onClick = {
+                                        showMotion = false
+                                        update { it.copy(appMotion = mode) }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    GroupDivider()
                     GroupRow(
                         "Terminal appearance", "${terminalPalette(settings.scheme).label} · ${terminalFont(settings.fontId).label}",
                         ShellIcons.Palette, tint = ShellColors.Sky, onClick = onAppearance,
@@ -81,26 +110,6 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                     GroupDivider()
                     GroupRow("Backup & restore", "Encrypted archives and recovery", ShellIcons.Backup,
                         tint = ShellColors.Amber, onClick = onBackup)
-                    GroupDivider(16.dp)
-                    var showMotion by remember { mutableStateOf(false) }
-                    Box {
-                        GroupRow("Animations", settings.appMotion.name, ShellIcons.Bolt,
-                            tint = ShellColors.Lilac, onClick = { showMotion = true })
-                        ShellyMenu(showMotion, { showMotion = false }) {
-                            AppMotion.entries.forEach { mode ->
-                                ShellyMenuItem(
-                                    text = { Text(mode.name) },
-                                    trailingIcon = {
-                                        if (settings.appMotion == mode) ShellIcon(ShellIcons.Check, "Selected")
-                                    },
-                                    onClick = {
-                                        showMotion = false
-                                        update { it.copy(appMotion = mode) }
-                                    },
-                                )
-                            }
-                        }
-                    }
                     GroupDivider(16.dp)
                     SwitchRow("Reduce transparency", "Use solid navigation controls", settings.reduceTransparency,
                         { value -> update { it.copy(reduceTransparency = value) } })
@@ -156,24 +165,8 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Group("About") {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap),
-                    ) {
-                        BrandMark(size = 40.dp)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("Shelly", style = MaterialTheme.typography.titleMedium)
-                            Text("Version ${BuildConfig.VERSION_NAME}", color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
-                        }
-                        TagChip(if (BuildConfig.DEBUG) "Debug build" else "Release")
-                    }
-                    SettingDivider()
-                    Text(
-                        "Connections go straight from this device to your servers. Credentials and snippets are encrypted " +
-                            "with a key held in Android Keystore.",
-                        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall,
-                    )
+                    GroupRow("About Shelly", "Version ${BuildConfig.VERSION_NAME} · Updates and links",
+                        ShellIcons.Info, tint = ShellColors.Lilac, onClick = onAbout)
                 }
             }
         }

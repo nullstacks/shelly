@@ -300,8 +300,14 @@ class WorkspaceTest {
         for (label in listOf("Hosts", "Files", "Snippets", "History")) compose.onNodeWithText(label).assertDoesNotExist()
         compose.onNodeWithText("Settings").performClick()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("About"))
-        compose.onNodeWithText("Shelly").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("About Shelly").performScrollTo().performClick()
+        compose.onNodeWithText("Shelly").assertIsDisplayed()
+        compose.onNodeWithText("Check for updates").assertIsDisplayed()
         capture("about")
+        for (label in listOf("Download Update", "Guide", "Changelog", "Privacy Policy", "Terms of Use"))
+            compose.onNodeWithText(label).performScrollTo().assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("About Shelly").assertExists()
     }
 
     @Test fun featureDefaultsApplyToTools() {
@@ -791,6 +797,67 @@ class WorkspaceTest {
         ServiceLocator.initialize(compose.activity)
         val aes=javax.crypto.KeyGenerator.getInstance("AES").apply{init(256)}.generateKey()
         LocalShellStore::class.java.getDeclaredField("encryptionKey").apply{isAccessible=true;set(storage,{aes})}
+    }
+
+    @Test fun agentsKeepTheirOwnKeys() {
+        LocalShellStore(compose.activity).saveSettings(AppSettings(appearance = "Dark", accent = "Peach"))
+        initializeEncryptedKeys()
+        // Until agents have their own keys, they follow the shell's, without what only a shell can do.
+        val tab = ShortcutLayout.defaults().let { it.place(it.items.first { key -> key.label == "Tab" }, KeyArea.Menu) }
+        storage.note(ShortcutNote, tab.encode())
+        assertEquals("Ctrl", storage.agentShortcuts().inArea(KeyArea.Bar).first().label)
+        assertEquals(listOf(KeyAction.Keyboard), storage.agentShortcuts().inArea(KeyArea.Pinned).map { it.action })
+        launchApp()
+        features()
+        compose.onNodeWithText("Shortcuts").performClick()
+        capture("agent-keys-row")
+        compose.onNodeWithText("Customize agent keys").performClick()
+        compose.onNodeWithText("Agent keys").assertIsDisplayed()
+        capture("agent-keys-editor")
+        val list = compose.onNodeWithTag("shortcut-list")
+        list.performScrollToNode(hasContentDescription("Manage Esc"))
+        compose.onNodeWithContentDescription("Manage Esc").performClick()
+        compose.onNodeWithText("Move to Shortcut bar").performClick()
+        compose.onNodeWithText("New shortcut").performClick()
+        compose.onNodeWithText("Label").performTextInput("Mode")
+        compose.onNodeWithText("Special key").performScrollTo().performClick()
+        compose.onNodeWithText("Esc").performScrollTo().performClick()
+        compose.onNodeWithText("Shift+Tab").performScrollTo().performClick()
+        compose.onNodeWithText("Shortcut bar").performScrollTo().performClick()
+        compose.onNodeWithText("Add shortcut").performScrollTo().performClick()
+        list.performScrollToNode(hasContentDescription("Manage Paste"))
+        for (shellOnly in listOf("Lock keyboard", "Upload file", "Find output")) compose.onNodeWithContentDescription("Manage $shellOnly").assertDoesNotExist()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("Esc", "Shift+Tab"), storage.agentShortcuts().inArea(KeyArea.Bar).takeLast(2).map { it.value })
+        assertEquals(tab, storage.shortcuts())
+
+        val backup = storage.export(false, false, false)
+        assertTrue(storage.prepareBackup(backup).containsKey("extra.$AgentShortcutNote"))
+        val bad = org.json.JSONObject().put("extra.$AgentShortcutNote", android.util.Base64.encodeToString("{}".toByteArray(), android.util.Base64.NO_WRAP))
+        assertTrue(runCatching { storage.prepareBackup(bad.toString().toByteArray()) }.isFailure)
+    }
+
+    @Test fun agentTerminalOpensItsKeyEditor() {
+        initializeEncryptedKeys()
+        val vm = com.shelly.app.ui.terminal.TerminalViewModel(ServiceLocator.repo, { false })
+        val tab = com.shelly.app.ui.terminal.TerminalTab("t", "host")
+        compose.setContent {
+            ShellyTheme("Sky", "Dark") {
+                com.shelly.app.ui.agents.TerminalPane(vm, tab, AppSettings(), emptyList(), Modifier.fillMaxSize(), mutableListOf(), true, false, null) {}
+            }
+        }
+        compose.onNodeWithContentDescription("Esc").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More keys").performClick()
+        compose.onNodeWithText("Customize shortcut keys").performClick()
+        compose.onNodeWithText("Agent keys").assertIsDisplayed()
+        compose.onNodeWithTag("shortcut-list").performScrollToNode(hasContentDescription("Manage Esc"))
+        compose.onNodeWithContentDescription("Manage Esc").performClick()
+        compose.onNodeWithText("Move to Pinned keys").performClick()
+        compose.onNodeWithText("Save").performClick()
+        // The open terminal has the new key at once.
+        compose.onNodeWithContentDescription("Esc").assertIsDisplayed()
+        assertTrue(storage.note(ShortcutNote).isEmpty())
     }
 
     @Test fun revisionShortcutDragAndCreate(){
@@ -1570,6 +1637,37 @@ class WorkspaceTest {
         compose.onNodeWithText("Cancel").assertDoesNotExist()
     }
 
+    @Test @Config(qualifiers = "w320dp-h740dp-xhdpi", fontScale = 1.5f)
+    fun narrowHostKeepsPortAndIndependentActions() {
+        val host = Host("1", "web-api-staging", "10.0.2.2", port = 2222, username = "demo")
+        var files = ""
+        var opened = false
+        compose.setContent {
+            ShellyTheme {
+                ConnectionsScreen(listOf(host), emptyList(), { opened = true }, {}, {}, { files = it.orEmpty() },
+                    {}, {}, {}, {}, { _, _ -> })
+            }
+        }
+        val address = compose.onNodeWithText(host.endpoint, useUnmergedTree = true).performScrollTo()
+        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        address.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(results) }
+        assertFalse(results.single().hasVisualOverflow)
+        val filesButton = compose.onNodeWithContentDescription("Files on web-api-staging")
+        assertTrue(filesButton.getUnclippedBoundsInRoot().top >= address.getUnclippedBoundsInRoot().bottom)
+        filesButton.performClick()
+        assertEquals(host.id, files)
+        assertFalse(opened)
+    }
+
+    @Test fun lockedKeyboardActionExplainsUnlock() {
+        compose.setContent {
+            ShellyTheme {
+                TerminalKeyBar("", false, {}, ShortcutLayout.defaults(), {}, { true }, keyboardLocked = true) {}
+            }
+        }
+        compose.onNodeWithContentDescription("Unlock and show keyboard").assertIsDisplayed()
+    }
+
     @Test fun recentActivityIsCenteredWithItsHeading() {
         val host = Host("1", "Dev box", "dev.example.org", username = "alex", lastConnected = "Today")
         compose.setContent {
@@ -1579,7 +1677,7 @@ class WorkspaceTest {
         }
         fun center(label: String) = compose.onNodeWithText(label, useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot.center.y
-        assertEquals(center("Recent hosts"), center("Recent activity"), 1f)
+        assertEquals(center("Recent hosts"), center("Recent connections"), 1f)
     }
 
     @Test fun hostActionsAndDisconnectConfirmation() {
@@ -2146,6 +2244,44 @@ class WorkspaceTest {
         compose.onNodeWithText("Open files").assertIsDisplayed()
         compose.onNodeWithContentDescription("Close files for Dev box").performClick()
         compose.onNodeWithText("Open files").assertDoesNotExist()
+    }
+
+    @Test fun folderReturnAndTransferKeepVisibleEntry() {
+        val (base, _) = filesFixture()
+        var inserted = false
+        val repo = object : ShellRepository by base {
+            override suspend fun browse(hostId: String, path: String, confirm: ConfirmHost): RemoteDirectory {
+                val files = if (path.endsWith("/child")) listOf(RemoteFile("inside.txt", false))
+                else (if (inserted) 0 else 1).rangeTo(100).map { RemoteFile("item-$it", false) }
+                return RemoteDirectory(path.ifBlank { "/home" }, files)
+            }
+        }
+        val sessions = FileSessions(repo) { true }
+        compose.runOnIdle { sessions.select("a") }
+        val browser = sessions.active
+        compose.setContent {
+            ShellyTheme {
+                com.shelly.app.ui.sftp.SftpScreen(browser, {}, {}, onHosts = {}, onMinimize = {}, onBack = {})
+            }
+        }
+        compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("item-1"))).performScrollToKey("entry:item-51")
+        compose.onNodeWithText("item-51").assertIsDisplayed()
+        compose.runOnIdle { browser.open("/home/child") }
+        compose.onNodeWithText("inside.txt").assertIsDisplayed()
+        inserted = true
+        compose.onNodeWithContentDescription("Up one folder").performClick()
+        compose.waitForIdle()
+        fun firstEntry() = compose.runOnIdle { browser.folderScroll.layoutInfo.visibleItemsInfo.first().key }
+        assertEquals("entry:item-51", firstEntry())
+        val transfer = Transfer("sample", TransferKind.Upload) {}
+        val queue = com.shelly.app.ui.sftp.Transfers.items
+        try {
+            compose.runOnIdle { queue.add(transfer) }
+            compose.waitForIdle()
+            assertEquals("entry:item-51", firstEntry())
+        } finally {
+            compose.runOnIdle { queue.remove(transfer) }
+        }
     }
 
     @Test fun separateFileSessionsAndHostRemoval() {

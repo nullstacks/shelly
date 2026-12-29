@@ -63,7 +63,7 @@ internal object TmuxRuntime : AgentRuntime {
 
     override fun unscroll(pane: AgentPane) = "[ \"\$(tmux display-message -p -t ${quote(pane.pane)} '#{pane_in_mode}')\" != 1 ] || tmux send-keys -t ${quote(pane.pane)} -X cancel; "
 
-    override fun bringUp(pane: AgentPane) = "tmux select-window -t ${quote(pane.pane)}; tmux select-pane -t ${quote(pane.pane)}"
+    override fun bringUp(pane: AgentPane) = unscroll(pane) + "tmux select-window -t ${quote(pane.pane)}; tmux select-pane -t ${quote(pane.pane)}"
 
     override fun resume(pane: AgentPane, kind: AgentKind, command: String): String {
         val target = quote(pane.pane)

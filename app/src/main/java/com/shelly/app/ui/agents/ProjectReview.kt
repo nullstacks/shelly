@@ -20,6 +20,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shelly.app.data.agents.*
+import com.shelly.app.data.DeviceShellRepository
+import com.shelly.app.data.RemoteSnapshots
+import com.shelly.app.di.ServiceLocator
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.design.*
 import com.shelly.app.ui.sftp.Syntax
@@ -47,7 +50,7 @@ private class LoadedDiff(val changes: FileChanges?, val problem: String?)
 internal fun ProjectReview(desk: AgentDesk, session: AgentSession, page: Int, select: (Int) -> Unit, close: () -> Unit, modifier: Modifier, sheet: Boolean) {
     val files = rememberAgentFiles(session.hostId)
     var opened by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { desk.refreshGit(session.pane.folder) }
+    LaunchedEffect(desk, session.pane.folder) { desk.showProject(session.pane.folder) }
     val open: (String) -> Unit = { path -> opened = path }
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -59,7 +62,7 @@ internal fun ProjectReview(desk: AgentDesk, session: AgentSession, page: Int, se
                         color = ShellColors.TextLo, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            ShellyIconButton({ desk.refreshGit(session.pane.folder) }) { ShellIcon(ShellIcons.Refresh, "Refresh") }
+            ShellyIconButton({ desk.reloadProject(session.pane.folder) }) { ShellIcon(ShellIcons.Refresh, "Refresh") }
         }
         Box(Modifier.weight(1f)) {
             when (page) {
@@ -96,7 +99,7 @@ private fun Changes(desk: AgentDesk, open: (String) -> Unit, afterComment: (() -
     fun act(work: suspend () -> String?) {
         scope.launch {
             busy = true
-            val problem = try { work() } catch (failure: CancellationException) { throw failure } catch (failure: Exception) { failure.message ?: "Couldn’t reach the host." }
+            val problem = try { desk.applyGit(git, work) } catch (failure: CancellationException) { throw failure } catch (failure: Exception) { failure.message ?: "Couldn’t reach the host." }
             busy = false
             problem?.let(banner)
             desk.refreshGit()
@@ -134,7 +137,7 @@ private fun CommitBar(desk: AgentDesk, git: GitStatus) {
     fun act(done: String, work: suspend () -> String?) {
         scope.launch {
             busy = true
-            problem = try { work() } catch (failure: CancellationException) { throw failure } catch (failure: Exception) { failure.message ?: "Couldn’t reach the host." }
+            problem = try { desk.applyGit(git, work) } catch (failure: CancellationException) { throw failure } catch (failure: Exception) { failure.message ?: "Couldn’t reach the host." }
             busy = false
             if (problem == null) banner(done)
             desk.refreshGit()
@@ -309,19 +312,41 @@ internal fun statusTint(status: Char) = when (status) { 'A' -> ShellColors.Onlin
 @Composable
 private fun History(desk: AgentDesk, open: (String) -> Unit, afterComment: (() -> Unit)?) {
     val git = desk.git ?: return NoRepository(desk)
-    var branch by remember { mutableStateOf<String?>(null) }
-    var branches by remember { mutableStateOf(emptyList<String>()) }
-    var commits by remember { mutableStateOf<List<Commit>?>(null) }
+    val cache = (ServiceLocator.repo as? DeviceShellRepository)?.snapshots
+    var branch by remember(desk, git.root) { mutableStateOf<String?>(null) }
+    val ref = branch ?: git.branch
+    val hint = remember(desk, git.root, ref) { cache?.history(desk.hostId, git.root, ref) }
+    var branches by remember(desk, git.root) { mutableStateOf(hint?.branches.orEmpty()) }
+    var commits by remember(desk, git.root, ref) { mutableStateOf(hint?.commits) }
     var failed by remember { mutableStateOf(false) }
-    var chosen by remember { mutableStateOf<Commit?>(null) }
+    var checking by remember { mutableStateOf(true) }
+    var chosen by remember(desk, git.root) { mutableStateOf<Commit?>(null) }
     var menu by remember { mutableStateOf(false) }
-    LaunchedEffect(git, branch) {
-        try { commits = desk.repo.log(git.root, branch); branches = desk.repo.branches(git.root); failed = false }
-        catch (failure: CancellationException) { throw failure } catch (_: Exception) { failed = true }
+    LaunchedEffect(desk, git, branch, desk.projectRefresh) {
+        val version = cache?.generation ?: 0
+        failed = false
+        checking = true
+        try {
+            val repo = desk.repo
+            commits = repo.log(git.root, branch)
+            checking = false
+            branches = repo.branches(git.root)
+            cache?.rememberHistory(version, desk.hostId, git.root, ref, RemoteSnapshots.History(commits.orEmpty(), branches))
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (_: Exception) {
+            cache?.rememberHistory(version, desk.hostId, git.root, ref, null)
+            if (checking) {
+                commits = null
+                failed = true
+            }
+            checking = false
+        }
     }
     chosen?.let { commit -> return CommitPage(desk, git, commit, open, afterComment) { chosen = null } }
     val list = commits
     LazyColumn(Modifier.fillMaxSize()) {
+        if (checking && list != null) item { ShellyProgress(Modifier.fillMaxWidth()) }
         if (branches.size > 1) item {
             Box(Modifier.padding(horizontal = 8.dp)) {
                 ShellyTextButton({ menu = true }) {

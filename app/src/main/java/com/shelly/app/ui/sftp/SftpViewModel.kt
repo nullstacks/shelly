@@ -30,6 +30,18 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.io.InputStream
 import java.io.OutputStream
 
+/** Store only small anchors, never a folder's Compose layout or its full listing. */
+internal data class FolderAnchor(val key: String?, val index: Int, val offset: Int) {
+    fun resolve(names: List<RemoteFile>, columns: Int, total: Int): Int {
+        val rowCount = (names.size + columns - 1) / columns
+        // The folder summary is the single item following the file rows.
+        val firstRow = total - rowCount - 1
+        val entry = key?.let { name -> names.indexOfFirst { it.name == name } } ?: -1
+        return if (entry >= 0 && firstRow >= 0) firstRow + entry / columns
+        else index.coerceIn(0, (total - 1).coerceAtLeast(0))
+    }
+}
+
 data class SftpState(
     val hostId: String? = null,
     val path: String = "",
@@ -112,6 +124,7 @@ data class FilePreviewState(
     val location: SftpLocation,
     val file: RemoteFile,
     val content: PreviewContent? = null,
+    val checking: Boolean = false,
     val saving: Boolean = false,
     /** The file changed on the server since it was opened; saving needs confirmation. */
     val conflict: Boolean = false,
@@ -186,6 +199,7 @@ internal class FileSessions(private val repo: ShellRepository, private val confi
 
 class SftpViewModel(private val repo: ShellRepository, private val confirm: ConfirmHost) : ViewModel() {
     val hosts = repo.hosts
+    private val snapshots = (repo as? com.shelly.app.data.DeviceShellRepository)?.snapshots
     private val screen = MutableStateFlow(SftpState())
     val state = screen.asStateFlow()
     val hostId: String? get() = screen.value.hostId
@@ -193,7 +207,7 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
     val recent=mutableStateListOf<String>()
     fun stash(){
         val v=preview.value?:return
-        if(v.saving||v.content==null)return
+        if(v.saving||v.checking||v.content==null)return
         documents[v.location.child(v.file.name)]=v
         closePreview()
     }
@@ -217,6 +231,22 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         private set
     var folderScroll = LazyListState()
         private set
+    private val positions = linkedMapOf<String, FolderAnchor>()
+    internal fun takeAnchor(path: String) = positions.remove(path)
+
+    private fun changeFolder() {
+        val current = screen.value.path
+        if (current.isNotEmpty()) {
+            val first = folderScroll.layoutInfo.visibleItemsInfo.firstOrNull()
+            val key = (first?.key as? String)?.takeIf { it.startsWith("entry:") }?.removePrefix("entry:")
+            positions.remove(current)
+            positions[current] = FolderAnchor(key, folderScroll.firstVisibleItemIndex, folderScroll.firstVisibleItemScrollOffset)
+            if (positions.size > 32) positions.remove(positions.keys.first())
+        }
+        folderScroll = LazyListState()
+        filter = ""
+    }
+
     var filter by mutableStateOf("")
     var searching by mutableStateOf(false)
     internal var gridView by mutableStateOf(false)
@@ -225,6 +255,7 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
     internal var window by mutableStateOf(ModifiedWindow.Any)
 
     internal fun start(host: Host, path: String = "") {
+        positions.clear()
         endpoint = host.endpoint
         screen.value = SftpState(hostId = host.id)
         open(path)
@@ -238,11 +269,22 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         }
         requestedPath = path
         job?.cancel()
-        run("Opening folder…") {
-            val directory = repo.browse(id, path, confirm)
+        val cached = snapshots?.folder(id, path)?.takeIf { it.path != screen.value.path }
+        if (cached != null) {
+            changeFolder()
+            screen.value = SftpState(hostId = id, path = cached.path, files = cached.files, operation = "Checking folder…")
+        }
+        run(if (cached == null) "Opening folder…" else "Checking folder…") {
+            val directory = try {
+                repo.browse(id, path, confirm)
+            } catch (failure: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (cached != null) screen.value = screen.value.copy(files = emptyList())
+                throw failure
+            }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             if (screen.value.path != directory.path) {
-                folderScroll = LazyListState()
-                filter = ""
+                changeFolder()
             }
             screen.value = screen.value.copy(path = directory.path, files = directory.files)
             null
@@ -311,8 +353,7 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
                 val target = device.resolveLink(location.hostId, path, file, confirm)
                 if (target.isDir) {
                     val directory = repo.browse(location.hostId, path, confirm)
-                    folderScroll = LazyListState()
-                    filter = ""
+                    changeFolder()
                     screen.value = screen.value.copy(path = directory.path, files = directory.files)
                 } else openPreview(location, target)
                 null
@@ -327,18 +368,30 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
         val path=location.child(file.name)
         if(documents.containsKey(path)){resume(path);return}
         recovered=null
+        val version = snapshots?.generation ?: 0
         previewJob = viewModelScope.launch {
+            val cached = snapshots?.preview(location.hostId, path, file)
+            if (cached != null) {
+                val hint = withContext(Dispatchers.Default) { decodeText(cached, file.name) }
+                if (hint != null && snapshots.generation == version) {
+                    previewing.value = FilePreviewState(location, file, content = hint, checking = true, position = position)
+                }
+            }
+            var sample: com.shelly.app.data.FileSample? = null
             val content = try {
-                loadPreview(file) { limit -> repo.readSample(location.hostId, location.child(file.name), limit, confirm) }
+                loadPreview(file) { limit ->
+                    repo.readSample(location.hostId, path, limit, confirm).also { sample = it }
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 PreviewContent.Failed(error.message ?: "Could not read the file.")
             }
             ensureActive()
+            snapshots?.rememberText(version, location.hostId, path, file, sample.takeIf { content is PreviewContent.Text })
             val snapshot = previewing.value
             if (snapshot != null && snapshot.file == file && snapshot.position === position) {
-                val current=snapshot.copy(content=content)
+                val current = snapshot.copy(content = content, checking = false)
                 previewing.value=current
                 if(content is PreviewContent.Text && content.editable && repo is com.shelly.app.data.DeviceShellRepository){
                     val key=current.draftKey(endpoint.orEmpty())
@@ -400,7 +453,7 @@ class SftpViewModel(private val repo: ShellRepository, private val confirm: Conf
     fun saveEdit(text: String, overwrite: Boolean = false) {
         val current = previewing.value ?: return
         val content = current.content as? PreviewContent.Text ?: return
-        if (current.saving || !content.editable) return
+        if (current.saving || current.checking || !content.editable) return
         val location = current.location
         previewing.value = current.copy(saving = true, conflict = false, saveError = null)
         // Not tied to the preview job: closing the preview must never interrupt a write halfway.

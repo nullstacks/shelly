@@ -138,13 +138,13 @@ private fun AgentCard(vm: AgentsViewModel, session: AgentSession, open: () -> Un
                 AgentMark(session.kind, CardIcon)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(session.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                        Text(session.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                         Text(ago(session.at), color = ShellColors.TextLo, style = MaterialTheme.typography.labelMedium)
                     }
                     if (session.activity.isNotBlank() && session.activity != session.title) Text(session.activity, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         color = if (session.state == AgentState.NeedsYou) ShellColors.TextHi else ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(listOfNotNull(session.pane.project.takeIf { it != session.title }, session.host, session.pane.runtime.name.takeIf { session.pane.runtime == HerdrRuntime }).joinToString(" · "), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        Text(listOfNotNull(session.pane.project.takeIf { it != session.title }, session.host, session.pane.runtime.name.takeIf { session.pane.runtime == HerdrRuntime }).joinToString(" · "), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
                             color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
                         StateMark(session.state)
                     }

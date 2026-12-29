@@ -15,7 +15,7 @@ import com.shelly.app.ui.ai.agent.judgeCommand
 
 /** Turns session changes into alerts, and tapped alerts into navigation. Draws nothing. */
 @Composable
-internal fun AgentAlertsEffect(vm: AgentsViewModel, settings: AppSettings, open: (String, String) -> Unit) {
+internal fun AgentAlertsEffect(vm: AgentsViewModel, settings: AppSettings, viewing: String?, open: (String, String) -> Unit) {
     val context = LocalContext.current.applicationContext
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val locked by rememberUpdatedState(settings.biometric)
@@ -29,16 +29,21 @@ internal fun AgentAlertsEffect(vm: AgentsViewModel, settings: AppSettings, open:
     LaunchedEffect(vm) { AgentAlerts.opened.collect { target -> if (target != null) { AgentAlerts.opened.value = null; AgentAlerts.dismiss(context, target.first, target.second); go(target.first, target.second) } } }
     LaunchedEffect(vm) { SessionKeeper.disconnectRequests.collect { vm.chooseAlerts(false); vm.stopAll() } }
     // These run while Shelly is in the background, so they belong to the view model rather than this screen.
-    LaunchedEffect(vm) { vm.listenForAlerts({ AgentAlerts.show(context, it) }) { locked } }
+    // On screen, Shelly has been unlocked already.
+    LaunchedEffect(vm) { vm.listenForAlerts({ if (vm.foreground) vm.showCard(it) else AgentAlerts.show(context, it) }) { locked && !vm.foreground } }
+    LaunchedEffect(vm, viewing) { vm.viewing = viewing }
 }
 
 /** What may be decided from the notification: plain requests only. Anything risky is reviewed in full first. */
-internal fun alertFor(session: AgentSession, locked: Boolean, production: Boolean): AgentAlert {
+internal fun alertFor(session: AgentSession, locked: Boolean, production: Boolean, model: String? = null): AgentAlert {
     val ask = session.ask
     val tool = ask?.payload?.optString("tool_name").orEmpty()
     val command = ask?.payload?.optJSONObject("tool_input")?.optString("command").orEmpty()
     val plain = ask != null && !locked && !production && tool !in setOf("", "Confirm", "AskUserQuestion", "ExitPlanMode") &&
         (command.isEmpty() || command.length <= 200 && '\n' !in command && judgeCommand(command).let { it.effect != Effect.Danger && !it.secret })
     val done = session.state == AgentState.Done
-    return AgentAlert(session.hostId, session.pane.key, "${session.kind.label} " + if (done) "finished" else "needs you", session.activity, "${session.pane.project} · ${session.host}", ask?.id?.takeIf { plain && !done })
+    val question = session.activity.takeIf { tool == "AskUserQuestion" && !done && it.isNotBlank() }
+    return AgentAlert(session.hostId, session.pane.key, session.kind, "${session.kind.label} " + if (done) "finished" else "needs you",
+        if (question != null) "${session.kind.label} has a question" else session.activity, session.pane.project, session.host,
+        ask?.id?.takeIf { plain && !done }, !done, ask?.id, question, model)
 }

@@ -48,7 +48,7 @@ internal fun ShellyWelcome(onStart: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.widthIn(max = 480.dp).fillMaxSize().padding(horizontal = 24.dp),
+            Modifier.widthIn(max = 480.dp).fillMaxSize().padding(horizontal = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) com.shelly.app.ui.theme.PageGutter else 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(

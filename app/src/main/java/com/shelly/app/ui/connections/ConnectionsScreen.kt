@@ -108,12 +108,12 @@ fun ConnectionsScreen(
     fun LazyGridScope.hostRows(title: String, rows: List<Host>, activity: (() -> Unit)? = null) {
         if (rows.isEmpty()) return
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (activity == null) {
-                    SectionLabel(title, Modifier.weight(1f), topPadding = 10.dp, bottomPadding = 0.dp)
-                } else {
-                    SectionLabel(title, Modifier.weight(1f), topPadding = 0.dp, bottomPadding = 4.dp)
-                    ShellyTextButton(activity) { Text("Recent activity") }
+            if (activity == null) {
+                SectionLabel(title, topPadding = 10.dp, bottomPadding = 0.dp)
+            } else {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    SectionLabel(title, Modifier.align(Alignment.CenterVertically), topPadding = 0.dp, bottomPadding = 4.dp)
+                    ShellyTextButton(activity, Modifier.align(Alignment.CenterVertically)) { Text("Recent connections") }
                 }
             }
         }
@@ -209,7 +209,7 @@ fun ConnectionsScreen(
                 }
                 hostRows(if (recent.all { it.lastConnected != null }) "Recent hosts" else "Saved hosts", recent, activity)
                 if (recent.isEmpty() && activity != null) item(span = { GridItemSpan(maxLineSpan) }) {
-                    ShellyTextButton(activity) { Text("Recent activity") }
+                    ShellyTextButton(activity) { Text("Recent connections") }
                 }
                 if (available.size > pinned.size + recent.size) item(span = { GridItemSpan(maxLineSpan) }) {
                     ShellyTextButton(onClick = onHosts) { Text("View all hosts (${hosts.size})") }
@@ -308,7 +308,7 @@ private fun RowScope.Shortcut(label: String, icon: ImageVector, color: Color, ac
     ) {
         IconTile(icon, color, 48.dp)
         Text(label, style = MaterialTheme.typography.labelLarge, color = ShellColors.TextHi,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -337,25 +337,20 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
             }, null, tint = ShellColors.Accent)
         }
     }) {
-        Row(
+        ShellyHostRow(host.label, host.endpoint,
             Modifier.fillMaxWidth().clip(CardShape).background(ShellColors.Surface)
                 .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "Host options")
                 .heightIn(min = 72.dp).padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OsAvatar(host.displayOs, CardIcon, host.online)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(host.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(host.endpoint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
-                    color = ShellColors.TextLo, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            avatar = { OsAvatar(host.displayOs, CardIcon, host.online) },
+            metadata = {
                 if (host.lastConnectedAt > 0 && LocalWorkspace.current.shows(Feature.RecentConnections)) {
                     Text(historyTime(host.lastConnectedAt), style = MaterialTheme.typography.labelSmall, color = ShellColors.TextLo)
                 }
                 com.shelly.app.ui.navigation.lastHealth[host.id]?.let {
                     Text(it,style=MaterialTheme.typography.labelSmall,color=ShellColors.Online)
                 }
-            }
+            },
+        ) {
             ShellyIconButton(onFiles) { ShellIcon(ShellIcons.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
             Box {
                 ShellyIconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo) }
@@ -387,23 +382,22 @@ private fun SessionCard(host: Host, status: TerminalStatus, scheme: String, onOp
     }
     Surface(onOpen, Modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
         border = BorderStroke(1.dp, if (status.connected) tint.copy(alpha = .35f) else CardBorder)) {
-        Row(Modifier.heightIn(min = 72.dp).padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box {
-                OsAvatar(host.displayOs, CardIcon)
-                if (status.connected) StatusBadge(Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp))
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(host.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = ShellColors.TextHi, style = MaterialTheme.typography.titleMedium)
-                Text(host.endpoint, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ShellColors.TextLo,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono))
+        ShellyHostRow(host.label, host.endpoint,
+            Modifier.heightIn(min = 72.dp).padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            avatar = {
+                Box {
+                    OsAvatar(host.displayOs, CardIcon)
+                    if (status.connected) StatusBadge(Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp))
+                }
+            },
+            metadata = {
                 Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TagChip(if (host.local) "Local" else "SSH")
                     Text(state, color = tint, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
-            }
+            },
+        ) {
             ShellyIconButton(onFiles) { ShellIcon(ShellIcons.FolderOpen, "Browse files on ${host.label}", tint = ShellColors.TextLo) }
             ShellyIconButton(onClose) { ShellIcon(ShellIcons.Close, "Close session for ${host.label}", tint = ShellColors.TextLo) }
         }
@@ -413,14 +407,11 @@ private fun SessionCard(host: Host, status: TerminalStatus, scheme: String, onOp
 private fun LocalLinuxCard(host: Host, onOpen: () -> Unit, onFiles: () -> Unit) {
     Surface(onOpen, Modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
         border = BorderStroke(1.dp, CardBorder)) {
-        Row(Modifier.heightIn(min = 72.dp).padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OsAvatar(host.displayOs, CardIcon)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(host.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Local shell · no server needed", color = ShellColors.TextLo,
-                    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        ShellyHostRow(host.label, "",
+            Modifier.heightIn(min = 72.dp).padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            avatar = { OsAvatar(host.displayOs, CardIcon) },
+            metadata = { Text("Local shell · no server needed", color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall) },
+        ) {
             TagChip("Local")
             ShellyIconButton(onFiles) { ShellIcon(ShellIcons.FolderOpen, "Files on ${host.label}", tint = ShellColors.TextLo) }
         }

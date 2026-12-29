@@ -50,11 +50,12 @@ private fun ShortcutLayout.dropped(key: Shortcut, drop: Drop): ShortcutLayout? {
 }
 
 @Composable
-internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> Unit) {
-    val loaded = remember { runCatching { storage.shortcuts() } }
+internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, agents: Boolean = false, back: () -> Unit) {
+    val title = if (agents) "Agent keys" else "Shortcut keys"
+    val loaded = remember { runCatching { if (agents) storage.agentShortcuts() else storage.shortcuts() } }
     val original = loaded.getOrNull()
     if (original == null) {
-        Page("Shortcut keys", back) {
+        Page(title, back) {
             Panel(
                 "Couldn’t read shortcut keys",
                 "Unlock your device and try again. Your saved keys haven’t changed.",
@@ -66,6 +67,8 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
     val snippets by ServiceLocator.repo.snippets.collectAsState()
     val settings by ServiceLocator.repo.settings.collectAsState()
     var draft by remember { mutableStateOf(original) }
+    // Keeps keys that agents do not have behind the rest, so positions match the list on screen.
+    fun change(next: ShortcutLayout) { draft = if (agents) next.forAgents() else next }
     var error by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
@@ -91,7 +94,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
         ShortcutForm(old, snippets, places, cancel) { item ->
             val index =
                 if (old?.area == item.area) draft.inArea(item.area).indexOf(old) else Int.MAX_VALUE
-            draft = draft.place(item, item.area, index)
+            change(draft.place(item, item.area, index))
             cancel()
         }
         return
@@ -123,15 +126,15 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
             ) {
                 WorkspaceBack(::close)
                 Text(
-                    "Shortcut keys",
+                    title,
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge,
                 )
                 ShellyIconButton({ confirmReset = true }) {
-                    ShellIcon(ShellIcons.Restart, "Reset shortcut keys")
+                    ShellIcon(ShellIcons.Restart, if (agents) "Reset agent keys" else "Reset shortcut keys")
                 }
                 ShellyButton({
-                    runCatching { storage.note(ShortcutNote, draft.encode()) }
+                    runCatching { storage.note(if (agents) AgentShortcutNote else ShortcutNote, draft.encode()) }
                         .onFailure { error = true }
                         .onSuccess {
                             onSaved(draft)
@@ -142,9 +145,10 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                 }
             }
             if (error) Text("Couldn’t save shortcut keys. Try again.", color = ShellColors.Danger)
-            ShortcutPreview(draft, Modifier.fillMaxWidth().padding(horizontal = PageGutter).testTag("shortcut-preview"))
+            ShortcutPreview(draft, agents = agents, modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter).testTag("shortcut-preview"))
             Text(
                 if (full) "Pinned keys is full. Move one out first, then try again."
+                else if (agents) "Hold and drag to reorder or move between sections. Changes apply to all agents. Your shell keys stay the same."
                 else "Hold and drag to reorder or move between sections. Changes apply to all sessions.",
                 Modifier.padding(horizontal = PageGutter, vertical = 10.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
@@ -177,7 +181,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                                     list.dropAt(y)?.let {
                                         val next = draft.dropped(key, it)
                                         full = next == null
-                                        if (next != null) draft = next
+                                        if (next != null) change(next)
                                     }
                                 }
                                 dragging = null
@@ -189,7 +193,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     KeyArea.entries.forEach { area ->
-                        val group = draft.inArea(area)
+                        val group = draft.inArea(area).filter { !agents || it.forAgents }
                         item(key = area.name) {
                             Row(
                                 Modifier.fillMaxWidth()
@@ -205,7 +209,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(area.title, style = MaterialTheme.typography.titleMedium)
-                                    if (area == KeyArea.Pinned) Text("Always visible at the end of the bar",
+                                    if (area == KeyArea.Pinned) Text(if (agents) "First on the bar. Keyboard stays at the end." else "Always visible at the end of the bar",
                                         style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
                                 }
                                 Text(
@@ -228,7 +232,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
                                     snippet,
                                     dragging == k,
                                     fits = { draft.fits(k, it) },
-                                    move = { dest, index -> full = false; draft = draft.place(k, dest, index) },
+                                    move = { dest, index -> full = false; change(draft.place(k, dest, index)) },
                                     edit = { editing = k },
                                     remove = { deleting = k },
                                 )
@@ -274,7 +278,7 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, back: () -> 
             "Restore the original bar and menu. Custom shortcuts move to Available.",
             { confirmReset = false },
         ) {
-            draft = draft.reset()
+            change(draft.reset())
         }
     if (discard)
         ShellyConfirmation(
@@ -479,7 +483,7 @@ private fun ShortcutForm(
                     )
                 }
                 KeyKind.Special ->
-                    ChoiceMenu(special, specialKeys, ShellIcons.Keyboard, "Choose key") {
+                    ChoiceMenu(special, shortcutKeys, ShellIcons.Keyboard, "Choose key") {
                         special = it
                     }
                 KeyKind.Insert -> {

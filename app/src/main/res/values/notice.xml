@@ -1,0 +1,10 @@
+<!-- Notices inside Shelly stay dark in both themes. See ShellyNotice.kt. -->
+<resources>
+    <color name="notice_card">#FF111113</color>
+    <color name="notice_edge">#FF2C2C30</color>
+    <color name="notice_quiet">#FF2C2C2E</color>
+    <color name="notice_text">#FFFFFFFF</color>
+    <color name="notice_faint">#FFAEAEB2</color>
+    <color name="notice_amber">#FFFFB340</color>
+    <color name="notice_green">#FF30D158</color>
+</resources>

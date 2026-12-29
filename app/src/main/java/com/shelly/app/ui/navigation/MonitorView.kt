@@ -76,17 +76,15 @@ internal fun MonitorView(
         if (mode == "Journal" && target.isNotEmpty()) "Services" else mode.removeSuffix(" logs")
     val isList = mode in listOf("Processes", "Services", "Docker", "Podman")
     var filter by remember(host?.id, mode, target) { mutableStateOf("") }
-    val lines =
-        remember(reading.output, filter) {
-            reading.output.lineSequence().filter { it.contains(filter, ignoreCase = true) }.toList()
-        }
-    val shown = remember(lines) { lines.joinToString("\n") }
-    val rows =
-        remember(mode, lines, reading.warning) {
-            if (isList && reading.warning.isEmpty())
-                lines.mapNotNull { parseMonitorRow(mode, it) }.take(100)
-            else emptyList()
-        }
+    val shown = remember(reading.output, filter) {
+        if (filter.isEmpty()) reading.output
+        else reading.output.lineSequence().filter { it.contains(filter, ignoreCase = true) }.joinToString("\n")
+    }
+    val rows = remember(mode, shown, reading.warning) {
+        if (isList && reading.warning.isEmpty())
+            shown.lineSequence().mapNotNull { parseMonitorRow(mode, it) }.take(100).toList()
+        else emptyList()
+    }
     val rowKeys = remember(mode, rows) {
         val counts = mutableMapOf<String, Int>()
         rows.map { row ->

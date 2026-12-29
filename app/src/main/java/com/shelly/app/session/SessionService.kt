@@ -99,24 +99,27 @@ class SessionService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun notification(labels: List<String>): Notification {
+    internal fun notification(labels: List<String>): Notification {
         val open = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClass(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         val disconnect = Intent(this, SessionService::class.java).setAction(ActionDisconnectAll)
         val immutable = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        val title = if (labels.size == 1) "Connected to ${labels.first()}" else "${labels.size} SSH sessions open"
+        val title = if (labels.size == 1) "Connected to ${labels.first()}" else "${labels.size} connections open"
+        val text = if (labels.size == 1) (if (labels[0].startsWith("Agents ·")) "Tap to open Shelly." else "Tap to return to the terminal.") else labels.joinToString(", ")
+        val end = PendingIntent.getService(this, 1, disconnect, immutable)
         return NotificationCompat.Builder(this, ChannelId)
-            .setSmallIcon(R.drawable.ic_classic_nav_sessions)
+            .setSmallIcon(R.drawable.ic_notice)
             .setContentTitle(title)
-            .setContentText(if (labels.size == 1) (if (labels[0].startsWith("Agents ·")) "Tap to open Shelly." else "Tap to return to the terminal.") else labels.joinToString(", "))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setColor(noticeAccent(this))
+            .addAction(0, if (labels.size == 1) "Disconnect" else "Disconnect all", end)
             .setContentIntent(PendingIntent.getActivity(this, 0, open, immutable))
-            .addAction(0, if (labels.size == 1) "Disconnect" else "Disconnect all", PendingIntent.getService(this, 1, disconnect, immutable))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setColor(0xFF8BD9FF.toInt())
             .build()
     }
 }

@@ -54,10 +54,10 @@ internal fun RecentActivityScreen(
     fun update(action: () -> Unit) {
         runCatching(action).onFailure { error = "Couldn’t save your changes. Try again." }
     }
-    ScreenScaffold("Recent activity", compact = true, navigationIcon = { WorkspaceBack(onBack) },
+    ScreenScaffold("Recent connections", compact = true, navigationIcon = { WorkspaceBack(onBack) },
         actions = {
             if (recent.isNotEmpty()) Box {
-                ShellyIconButton({ menu = true }) { ShellIcon(ShellIcons.MoreHoriz, "Activity options") }
+                ShellyIconButton({ menu = true }) { ShellIcon(ShellIcons.MoreVert, "Activity options") }
                 ShellyMenu(menu, { menu = false }) {
                     ShellyMenuItem({ Text("Clear all recents", color = ShellColors.Danger) },
                         { menu = false; clearing = recent })
@@ -121,28 +121,21 @@ private fun RecentConnection(
     val time = if (host.lastConnectedAt > 0) Instant.ofEpochMilli(host.lastConnectedAt)
         .atZone(ZoneId.systemDefault()).format(timeFormat) else host.lastConnected.orEmpty()
     SurfaceCard(modifier) {
-        Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Reconnect", onClick = connect)
-            .padding(start = CardInset, end = 4.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            OsAvatar(host.displayOs, CardIcon, host.online)
-            Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(host.label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (host.favorite) ShellIcon(ShellIcons.PushPin, "Pinned host",
-                        Modifier.padding(start = 6.dp).size(15.dp), tint = ShellColors.Accent)
-                }
-                Text(host.endpoint, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo,
-                    maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        com.shelly.app.ui.components.ShellyHostRow(host.label, host.endpoint,
+            Modifier.clickable(onClickLabel = "Reconnect", onClick = connect)
+                .padding(start = CardInset, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            avatar = { OsAvatar(host.displayOs, CardIcon, host.online) },
+            metadata = {
+                if (host.favorite) ShellIcon(ShellIcons.PushPin, "Pinned host", Modifier.size(15.dp), tint = ShellColors.Accent)
                 Text(if (host.online) "Connected · $time" else time,
                     style = MaterialTheme.typography.labelMedium,
                     color = if (host.online) ShellColors.Online else ShellColors.TextLo)
-            }
+            },
+        ) {
             ShellyIconButton(files) { ShellIcon(ShellIcons.FolderOpen, "Files on ${host.label}", Modifier.size(22.dp)) }
             Box {
                 ShellyIconButton({ menu = true }) {
-                    ShellIcon(ShellIcons.MoreHoriz, "Options for ${host.label}", tint = ShellColors.TextLo)
+                    ShellIcon(ShellIcons.MoreVert, "Options for ${host.label}", tint = ShellColors.TextLo)
                 }
                 ShellyMenu(menu, { menu = false }) {
                     ShellyMenuItem({ Text("Reconnect") }, { menu = false; connect() },

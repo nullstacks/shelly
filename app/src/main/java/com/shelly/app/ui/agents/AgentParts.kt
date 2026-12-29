@@ -20,6 +20,9 @@ import com.shelly.app.ui.design.ShellyProgress
 import com.shelly.app.ui.theme.*
 import kotlinx.coroutines.delay
 
+/** The disc behind an agent's white mark in alerts. */
+internal fun agentTint(kind: AgentKind) = if (kind.id == "claude") androidx.compose.ui.graphics.Color(0xFFD97757) else androidx.compose.ui.graphics.Color(0xFF3A3A3E)
+
 internal fun agentIcon(kind: AgentKind) = when (kind.id) {
     "claude" -> BrandIcons.anthropic
     "codex" -> BrandIcons.openai

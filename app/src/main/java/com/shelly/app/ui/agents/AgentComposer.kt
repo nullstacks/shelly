@@ -41,12 +41,31 @@ internal fun mentionAt(value: TextFieldValue): Pair<Int, String>? {
 
 /** Best matches first: names that start with [term], then names and paths that contain it. */
 internal fun matchFiles(files: List<String>, term: String, count: Int = 8): List<String> {
-    if (term.isEmpty()) return files.sortedBy { it.count { c -> c == '/' } }.take(count)
-    fun rank(path: String): Int {
-        val name = path.substringAfterLast('/')
-        return when { name.startsWith(term, true) -> 0; name.contains(term, true) -> 1; path.contains(term, true) -> 2; else -> 9 }
+    require(count >= 0)
+    if (count == 0) return emptyList()
+    // Keep just the visible matches, preserving input order on ties.
+    val best = ArrayList<String>(minOf(count, files.size))
+    val scores = LongArray(minOf(count, files.size))
+    for (path in files) {
+        val score = if (term.isEmpty()) path.count { it == '/' }.toLong() else {
+            val start = path.lastIndexOf('/') + 1
+            val rank = when {
+                path.startsWith(term, start, ignoreCase = true) -> 0
+                path.indexOf(term, start, ignoreCase = true) >= 0 -> 1
+                path.contains(term, ignoreCase = true) -> 2
+                else -> continue
+            }
+            (rank.toLong() shl 32) + path.length
+        }
+        var pos = best.size
+        while (pos > 0 && scores[pos - 1] > score) pos--
+        if (pos == count) continue
+        if (best.size == count) best.removeAt(count - 1)
+        scores.copyInto(scores, pos + 1, pos, best.size)
+        scores[pos] = score
+        best.add(pos, path)
     }
-    return files.map { it to rank(it) }.filter { it.second < 9 }.sortedWith(compareBy({ it.second }, { it.first.length })).take(count).map { it.first }
+    return best
 }
 
 /** Commands while the draft is one unfinished /word, or project files for the @word at the cursor. */

@@ -43,7 +43,7 @@ internal fun ShellActions(
     open: (String?) -> Unit,
 ) {
     var expanded by remember(host.endpoint, allowTmux) { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    com.shelly.app.ui.components.ShellyPair(264.dp, 10.dp) {
         ShellySecondaryButton({ open(null) }, if (allowTmux) Modifier.weight(1f) else Modifier) {
             ShellIcon(ShellIcons.compact(ShellIcons.Add), null, Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))

@@ -109,7 +109,7 @@ fun SnippetsScreen(repo: ShellRepository, onBack: () -> Unit) {
                         ) {
                             IconTile(ShellIcons.DataObject, ShellColors.Lilac, CardIcon)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(snippet.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(snippet.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 if (snippet.favorite || snippet.tags.isNotBlank() || snippet.folder.isNotBlank()) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         if (snippet.favorite) ShellIcon(ShellIcons.compact(ShellIcons.Star), "Favorite", Modifier.size(16.dp), tint = ShellColors.Amber)
@@ -230,7 +230,12 @@ fun KnownHostsScreen(repo: ShellRepository, onBack: () -> Unit) {
         ShellyAlert(presentation = Presentation.Destructive,
             onDismissRequest = { forgetting = null },
             title = { Text("Forget this fingerprint?") },
-            text = { Text("Shelly will ask you to verify ${host.endpoint} again on its next connection.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(ListGap)) {
+                    Text("Shelly will ask you to verify ${host.endpoint} on the next connection.")
+                    SelectionContainer { Text(host.fingerprint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono)) }
+                }
+            },
             confirmButton = {
                 ShellyTextButton({
                     forgetting = null

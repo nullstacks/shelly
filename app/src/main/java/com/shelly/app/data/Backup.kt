@@ -75,6 +75,7 @@ internal fun allowed(k: String, passwords: Boolean, keys: Boolean, api: Boolean)
                     "profiles",
                     "follow.",
                     "mosh.",
+                    "tailscale",
                     "env.",
                     "proxy.",
                     "provider.",
@@ -132,7 +133,7 @@ internal fun LocalShellStore.prepareBackup(raw: ByteArray): Map<String, Any> {
                 protectedField(k) -> {
                     val plain = Base64.decode(v as String, Base64.NO_WRAP)
                     try {
-                        if (k == "extra.$ShortcutNote") ShortcutLayout.decode(plain.decodeToString())
+                        if (k == "extra.$ShortcutNote" || k == "extra.$AgentShortcutNote") ShortcutLayout.decode(plain.decodeToString())
                         if (k == "snippets") JSONArray(plain.decodeToString())
                         encrypt(k, plain)
                     } finally {

@@ -55,6 +55,10 @@ internal enum class KeyAccent {
 internal val defaultBar = listOf("Tab", "Ctrl", "←", "↑", "↓", "→")
 internal val specialKeys =
     (1..12).map { "F$it" } + listOf("Esc", "Home", "End", "PgUp", "PgDn", "Tab", "←", "↑", "↓", "→")
+
+/** Agents switch modes with it. It is offered only for new shortcuts, because every saved layout lists the built-in keys. */
+internal const val ShiftTab = "Shift+Tab"
+internal val shortcutKeys = specialKeys + ShiftTab
 internal val builtInKeys =
     (defaultBar +
             specialKeys.take(13) +
@@ -76,6 +80,7 @@ internal data class Shortcut(
     val accent: KeyAccent = KeyAccent.Default,
 ) {
     val action get() = if (kind == KeyKind.Action) KeyAction.entries.find { it.name == value } else null
+    val forAgents get() = kind != KeyKind.Action || action in agentActions
 
     fun valid(): Boolean {
         if (!label.singleLineValue() || label.length > 18 || !value.singleLineValue()) return false
@@ -86,7 +91,7 @@ internal data class Shortcut(
         if (!id.startsWith("custom:") || id.length !in 8..80) return false
         return when (kind) {
             KeyKind.Combo -> value.matches(Regex("(Ctrl|Alt)\\+[A-Z]"))
-            KeyKind.Special -> value in specialKeys
+            KeyKind.Special -> value in shortcutKeys
             KeyKind.Insert -> value.length <= 512
             KeyKind.Snippet -> value.length <= 256
             else -> false
@@ -126,6 +131,10 @@ internal data class ShortcutLayout(val items: List<Shortcut>) {
                     .filter { it.id.startsWith("custom:") }
                     .map { it.copy(area = KeyArea.Available) }
         )
+
+    /** Moves what only a shell can do out of the way, so that it takes up no pinned place. */
+    fun forAgents() = ShortcutLayout(
+        items.map { if (it.forAgents) it else it.copy(area = KeyArea.Available) }.sortedWith(compareBy({ it.area }, { !it.forAgents })))
 
     fun encode(): String {
         val rows = JSONArray()
@@ -184,9 +193,19 @@ internal data class ShortcutLayout(val items: List<Shortcut>) {
 }
 
 internal const val ShortcutNote = "keys.layout"
+internal const val AgentShortcutNote = "keys.agents"
+
+/** The actions that an agent's terminal has. The others belong to shells. */
+internal val agentActions = setOf(KeyAction.Keyboard, KeyAction.Paste)
 
 internal fun LocalShellStore.shortcuts(): ShortcutLayout {
     val text = note(ShortcutNote)
     return if (text.isEmpty()) ShortcutLayout.defaults()
     else ShortcutLayout.decode(text)
+}
+
+/** Agents use the shell's keys until they get their own. */
+internal fun LocalShellStore.agentShortcuts(): ShortcutLayout {
+    val text = note(AgentShortcutNote)
+    return (if (text.isEmpty()) shortcuts() else ShortcutLayout.decode(text)).forAgents()
 }

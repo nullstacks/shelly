@@ -65,7 +65,7 @@ fun LibraryScreen(
                     }
                     GroupRow(
                         if (tunnels) "Access & tunnels" else "SSH access",
-                        if (tunnels) "Mosh, MFA, keys and forwarding" else "Mosh, MFA and SSH keys",
+                        if (tunnels) "MFA, proxies, keys and forwarding" else "MFA, proxies and SSH keys",
                         ShellIcons.Route, tint = ShellColors.Sky, onClick = onAccess,
                     )
                     if (onAssistant != null) {
@@ -98,7 +98,7 @@ private fun LibraryTile(title: String, count: Int, icon: ImageVector, tint: Colo
         border = BorderStroke(androidx.compose.ui.unit.Dp.Hairline, CardBorder),
     ) {
         Column(
-            Modifier.fillMaxSize().padding(16.dp),
+            Modifier.fillMaxSize().padding(CardInset),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,

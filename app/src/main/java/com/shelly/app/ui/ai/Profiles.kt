@@ -98,7 +98,9 @@ internal fun ProvidersSheet(vm: AssistantViewModel, load: (AiConfig, String) -> 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ShellTextField(name, { name = it.take(32) }, "Profile name", Modifier.weight(1f))
             ShellySecondaryButton({
-                runCatching {
+                // Its note would share a name with the saved Tailscale key.
+                if ("token." + name.trim() == TailscaleKeyNote) error = "Choose a different name."
+                else runCatching {
                     val p = Provider(name.trim(), vm.config)
                     val list = saved.filterNot { it.name == p.name } + p
                     val key = storage.aiKey(p.config.endpoint)

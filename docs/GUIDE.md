@@ -13,6 +13,7 @@ How to use each part of Shelly. New here? Start with [Get started](../README.md#
 - [Terminal shortcuts](#terminal-shortcuts)
 - [Monitor and terminal search](#monitor-and-terminal-search)
 - [Automation, access and tunnels](#automation-access-and-tunnels)
+- [Tailscale](#tailscale)
 - [Local Linux](#local-linux)
 - [Coding agents](#coding-agents)
 - [AI Assistant](#ai-assistant)
@@ -20,11 +21,13 @@ How to use each part of Shelly. New here? Start with [Get started](../README.md#
 - [App backgrounds](#app-backgrounds)
 - [Animations and transfers](#animations-and-transfers)
 - [Tabs, tools and defaults](#tabs-tools-and-defaults)
+- [About and updates](#about-and-updates)
 - [Data and security](#data-and-security)
 
 ## Basics
 
-- **Connect over SSH** with passwords or keys. Set up a jump host, keepalives, a startup command, or agent forwarding per host.
+- **Connect over SSH** with passwords, keys or Tailscale. Set up a jump host, SSH or Mosh, keepalives, a startup command, or agent forwarding per host under **Advanced** in the host form.
+- **Test connection** in the host form signs in with the details you typed, before you save them.
 - **Switch between live shells** with terminal tabs. Use **Terminal actions → Close session** to disconnect a shell.
 - **Keep sessions running in the background.** Shelly shows a notification while shells stay connected after you leave the app. Tap **Disconnect all** there to end them, or turn this off in **Settings → Background sessions**. Fully stopping Shelly closes all sessions.
 - **Lock the keyboard** with the padlock at the end of the shortcut bar. Tapping the terminal then scrolls and selects without opening the on-screen keyboard.
@@ -89,7 +92,7 @@ How to use each part of Shelly. New here? Start with [Get started](../README.md#
 
 ## Recent activity and tmux
 
-Open **Recent activity** from Home or **Library → Recent connections**. Each saved host appears once under the date of its last connection. Search by host, address, group, or tag, or filter by **Connected** and **Pinned**. Tap a host to open its shell or use the folder button to browse files. The row menu opens command history for that host, changes its pin, or removes its last connection time. Clearing recents keeps saved hosts, credentials, command history, and open sessions.
+Open **Recent connections** from Home or Library. Each saved host appears once under the date of its last connection. Search by host, address, group, or tag, or filter by **Connected** and **Pinned**. Tap a host to open its shell or use the folder button to browse files. The row menu opens command history for that host, changes its pin, or removes its last connection time. Clearing recents keeps saved hosts, credentials, command history, and open sessions.
 
 In **Sessions**, expand **tmux** on a remote host. Each row shows the window count and whether a client is attached. Tap the row to attach, or choose **New session** and enter a name. To leave processes running, press Ctrl+B, then D. To stop a session, open its row menu and confirm **Terminate**.
 
@@ -124,6 +127,18 @@ In a terminal, choose **Find output** or search the selected text. The counter s
 In **Library → Automation**, try **Disk usage**, then **Choose targets**. Check the command and hosts before running a step. Results show each host’s output. Production hosts require an extra review. Stopping a batch may leave remote work running.
 
 In **Library → Access & tunnels**, choose a host and save the connection options before testing SSH. Open **Tunnels** to create or start a profile. Local and SOCKS profiles listen on the phone. Remote profiles ask the SSH host to listen. Check the server policy and who can reach the service before starting. Tap the info icon on either tool for its walkthrough.
+
+## Tailscale
+
+Shelly signs in over your tailnet but does not include a VPN. Keep the Tailscale app connected on your phone.
+
+1. On a Linux server, or a Mac with the open source Tailscale version, run `tailscale set --ssh`.
+2. In a host, choose **Tailscale** under **Authentication**. Use port 22 and the server's 100.x address or tailnet name.
+3. If your tailnet uses check mode, tap the button in **Approve sign-in**, approve the login in your browser and return to Shelly. It waits up to three minutes.
+
+To find your devices, open **Hosts → Connect your tailnet** and paste an API access token from the Tailscale admin console. Tap a device to save it and connect. A device without Tailscale SSH opens the host form, where you can use a key or password. Phones, tablets and devices that block incoming connections are left out.
+
+The API key can do whatever your Tailscale account can do, so treat it like a password. Shelly uses it only to list devices, stores it encrypted and includes it in a backup only if you include API keys. **Disconnect tailnet** removes it from the phone. To stop it working everywhere, revoke it in the admin console.
 
 ## Local Linux
 
@@ -167,6 +182,7 @@ Shelly starts each agent in its full-screen mode where it has one, and shows onl
 
 - Tap the terminal or the keyboard button and type. What you type goes straight to the agent, so its own `/` commands and `@` files work.
 - One bar holds everything: the agent's logo, **More keys**, your shortcut keys, the microphone, the keyboard button and **Enter**. While Shelly can see that the agent works, **Enter** becomes **Stop**, and the keyboard's own Enter still sends what you typed.
+- To change the keys, open **More keys (•••) → Customize shortcut keys**. Agents have their own layout, so your shells keep theirs. Until you save one, agents use your shell keys. For a key that switches the agent's mode, add a **New shortcut** with the special key **Shift+Tab**.
 - The logo opens **Chat**. Without a chat, it opens photos, files and snippets. With one, those are in **More → Attach**.
 - Files are uploaded to a temporary folder on the host, and their path is typed for you. Dictated text, snippets and comments are typed too. None of them presses Enter.
 - Swipe to scroll the conversation. It follows your finger, and a quick swipe glides on for a moment. Agents that don't read the mouse stop when you lift your finger.
@@ -216,6 +232,8 @@ The changes button opens the project. **Browse** is a file tree. **Changes** sho
 ### Alerts
 
 Turn on **Agent alerts** at the end of the Agents list to hear when an agent needs you or finishes. Shelly has no server of its own, so alerts arrive only while it stays connected in the background. If Android closes Shelly, they stop until you open it again. On Android 12 and later, ordinary requests can be answered from the notification after you unlock. Risky ones, and any on a production host, have to be opened first.
+
+While Shelly is on screen, the alert is a card at the top instead. A question stays until you answer or swipe it up, and "finished" leaves after five seconds. There is no card for the agent you are looking at, or while the Agents list is open.
 
 To hide all of this, open **Settings → Features & navigation** and turn off **Agents**.
 
@@ -300,7 +318,9 @@ Choose **Settings → Appearance → App background** to switch between Default,
 
 ## Animations and transfers
 
-Open **Settings → General → Animations** to choose **Smooth**, **Fast**, or **Off**. The preference applies across the Compose interface and respects Android's animation scale.
+Open **Settings → General → Animations** to choose **Smooth**, **Fast**, or **Off**. The preference applies across the Compose interface and respects Android's animation scale. Off also stops the terminal cursor from blinking.
+
+In Files, use the up arrow for the parent folder and the down chevron to leave the workspace. Returning to a folder restores your reading position when possible. If a transfer starts while you’re browsing farther down the list, tap **View** to reach the transfer cards.
 
 Drag the scrollbar at the right edge of a text preview to move through long files. Transfer cards show the active file, speed, and progress. When the file size is available, the card also shows the percentage and estimated time remaining.
 
@@ -318,6 +338,14 @@ Open **Settings → Features & navigation** to choose the tabs, tools and shortc
 
 Use **Defaults** to configure Monitor, Automation and SSH tunnels. Turn a tool on in **Features** to see its defaults. Read-only Monitor removes server action menus within Monitor. Automation still requires review. Tunnel profiles keep their original type. The reset button on this page restores feature settings only.
 
+## About and updates
+
+Open **Settings → About Shelly** to see the installed version. Tap **Check for updates** to ask GitHub for the latest stable release. Shelly compares versions locally and only checks when you ask. If the check fails, try again later or open **Download Update** directly.
+
+**Download Update** opens the [latest GitHub release](https://github.com/nullstacks/shelly/releases/latest) in your browser. Download the APK and open it to let Android confirm installation. For 0.25.0 and later, install over your existing copy to keep its data. If you have 0.24.0 or earlier, export and verify an encrypted backup before uninstalling the old app. The signing key changed in 0.25.0. See the [security policy](../SECURITY.md) for the official signing fingerprint.
+
+The same menu links to the guide, [changelog](../CHANGELOG.md), [Privacy Policy](../PRIVACY.md) and [Terms of Use](../TERMS.md).
+
 ## Data and security
 
-Shelly connects directly to the servers you configure and stores host profiles, fingerprints, and preferences on your device. It encrypts passwords, private keys, passphrases, AI API keys, snippets, command history, and saved AI chats with a key backed by Android Keystore. Changing providers removes the old API key when you save. Disabling AI keeps the key available for later use unless you choose **Remove saved key**. You can require device authentication to unlock the app and enable strict host key checking to reject changed fingerprints.
+Shelly connects directly to the servers you configure and stores host profiles, fingerprints, and preferences on your device. It encrypts passwords, private keys, passphrases, AI and Tailscale API keys, snippets, command history, and saved AI chats with a key backed by Android Keystore. Changing providers removes the old API key when you save. Disabling AI keeps the key available for later use unless you choose **Remove saved key**. You can require device authentication to unlock the app and enable strict host key checking to reject changed fingerprints.

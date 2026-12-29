@@ -49,7 +49,7 @@ private suspend fun applyTo(action: BatchAction, from: SftpLocation, name: Strin
         BatchAction.Permissions ->
             // The local Alpine rootfs is edited directly. It has no SSH server to run these on.
             if (local) runInterruptible(Dispatchers.IO) { LocalLinux.files().chmod(source, target.toInt(8)) }
-            else device.sftp(from.hostId, trust) {
+            else device.sftp(from.hostId, trust, mutating = true) {
                 chmod(target.toInt(8), source.replace("\\", "\\\\").replace("*", "\\*").replace("?", "\\?"))
             }
         BatchAction.Copy -> {

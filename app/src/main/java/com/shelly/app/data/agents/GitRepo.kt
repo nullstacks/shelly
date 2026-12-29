@@ -2,6 +2,8 @@ package com.shelly.app.data.agents
 
 import com.shelly.app.data.ResultText
 import com.shelly.app.data.quote
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** [kind] is '+', '-', ' ' for context, or '…' for a gap. */
 internal data class CodeLine(val kind: Char, val text: String, val old: Int?, val new: Int?)
@@ -35,15 +37,20 @@ internal class GitRepo(private val folder: String, private val run: suspend (Str
     /** Null when the folder is not in a repository. */
     suspend fun status(): GitStatus? {
         val mark = "\\n==shelly==\\n"
-        val root = run("git -C ${quote(folder)} rev-parse --show-toplevel 2>/dev/null", 20)
-        val top = root.output.trim().takeIf { root.exit == 0 && it.startsWith("/") } ?: return null
-        val result = run(listOf(
-            git(top, "status --porcelain=v2 --branch -z --untracked-files=all"),
-            git(top, "diff --numstat -z --no-ext-diff"),
-            git(top, "diff --cached --numstat -z --no-ext-diff"),
+        // Resolve the root in the same exec channel as status. Keep its path out of shell code.
+        val locate = "top=\$(git -C ${quote(folder)} rev-parse --show-toplevel 2>/dev/null) || exit 1; " +
+            "cd \"\$top\" || exit 1; printf '%s\\0' \"\$top\"; "
+        val result = run(locate + listOf(
+            git(".", "status --porcelain=v2 --branch -z --untracked-files=all"),
+            git(".", "diff --numstat -z --no-ext-diff"),
+            git(".", "diff --cached --numstat -z --no-ext-diff"),
         ).joinToString("; printf '$mark'; ") { "$it 2>/dev/null | head -c 300000" }, 40)
-        val parts = result.output.split("\n==shelly==\n")
-        return parseStatus(top, parts.getOrElse(0) { "" }, parseNumstat(parts.getOrElse(1) { "" }), parseNumstat(parts.getOrElse(2) { "" }))
+        if (result.exit != 0) return null
+        val top = result.output.substringBefore('\u0000', "").takeIf { it.startsWith("/") } ?: return null
+        return withContext(Dispatchers.Default) {
+            val parts = result.output.substringAfter('\u0000').split("\n==shelly==\n")
+            parseStatus(top, parts[0], parseNumstat(parts.getOrElse(1) { "" }), parseNumstat(parts.getOrElse(2) { "" }))
+        }
     }
 
     suspend fun changes(root: String, file: ChangedFile, context: Int = 3): FileChanges {
@@ -88,7 +95,9 @@ internal class GitRepo(private val folder: String, private val run: suspend (Str
         run(git(root, "for-each-ref --sort=-committerdate --count=100 --format='%(refname:short)' refs/heads"), 20).output.lines().filter(String::isNotBlank)
 
     suspend fun files(root: String): List<String> =
-        run(git(root, "ls-files -z --cached --others --exclude-standard") + " 2>/dev/null | head -c 900000", 30).output.split('\u0000').filter(String::isNotBlank)
+        withContext(Dispatchers.Default) {
+            run(git(root, "ls-files -z --cached --others --exclude-standard") + " 2>/dev/null | head -c 900000", 30).output.split('\u0000').filter(String::isNotBlank)
+        }
 
     suspend fun stage(root: String, file: ChangedFile) = act(root, "add -A -- ${quote(file.path)}")
     suspend fun unstage(root: String, file: ChangedFile) =

@@ -100,10 +100,11 @@ internal class AgentLink(
                 // A refused key or a changed fingerprint needs a person, not another try.
                 if (open == null && !com.shelly.app.ui.terminal.networkError(failure)) return
             } finally {
+                launchCommands.clear()
                 chain.value = null
                 open?.let { withContext(NonCancellable + Dispatchers.IO) { it.close() } }
             }
-            delay(1_000L * minOf(30, 1 shl minOf(failures++, 5)))
+            com.shelly.app.data.NetworkRecovery.waitForRetry(1_000L * minOf(30, 1 shl minOf(failures++, 5)))
         }
     }
 
@@ -196,10 +197,15 @@ internal class AgentLink(
         return problem(run(pane.runtime.send(pane, text, left)))
     }
 
+    private val launchCommands = mutableMapOf<AgentKind, Pair<Long, String>>()
+
     /** What to type to start [kind] in its full screen, or to go on with its last conversation. Changes no settings. */
     suspend fun startCommand(kind: AgentKind, resume: Boolean = false): String {
         // Agents that don't know a variable ignore it. An option they don't know would stop them.
-        val base = when (kind) {
+        val needsProbe = kind == AgentKind.Claude || kind == AgentKind.Hermes || kind == AgentKind.Codex
+        val connection = if (needsProbe) open() else null
+        val recent = launchCommands[kind]?.takeIf { System.nanoTime() - it.first < 60_000_000_000L }
+        val base = recent?.second ?: when (kind) {
             AgentKind.Claude -> variable("CLAUDE_CODE_NO_FLICKER") + "claude"
             AgentKind.Hermes -> variable("HERMES_TUI") + "hermes"
             AgentKind.Codex -> {
@@ -208,6 +214,10 @@ internal class AgentLink(
                 "codex" + (if ("--no-daemon" in help) " --no-daemon" else "") + (if ("--no-alt-screen" in help) " -c tui.alternate_screen=always" else "")
             }
             else -> kind.command
+        }
+        // Cache the capability probe only. Each launch still creates its own session.
+        if (recent == null && connection != null && connection === chain.value) {
+            launchCommands[kind] = System.nanoTime() to base
         }
         return base + kind.resume?.takeIf { resume }?.let { " $it" }.orEmpty()
     }

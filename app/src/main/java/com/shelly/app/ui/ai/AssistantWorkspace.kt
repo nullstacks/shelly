@@ -97,10 +97,11 @@ internal fun Composer(
     val color = ShellColors.Accent
     val likelySecret = remember(chat.draft) { masked(chat.draft) != chat.draft }
     val attached = chat.attachment.isNotEmpty()
-    val privateDraft = likelySecret || chat.attachment.contains("[redacted]")
+    val redactedAttachment = remember(chat.attachment) { chat.attachment.contains("[redacted]") }
+    val privateDraft = likelySecret || redactedAttachment
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = PageGutter).padding(bottom = 10.dp),
-        color = ShellColors.Surface, shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+        color = ShellColors.Surface, shape = MaterialTheme.shapes.extraLarge,
         shadowElevation = 4.dp,
         border = BorderStroke(1.dp, if (privateDraft) ShellColors.Amber else CardBorder),
     ) {
@@ -109,7 +110,7 @@ internal fun Composer(
             Column {
                 if (attached) Row(Modifier.padding(start = 8.dp, top = 6.dp).clip(CircleShape).background(ShellColors.AccentSurface),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f, fill = false).clickable(onClick = reviewAttachment).heightIn(min = 48.dp).padding(start = 14.dp),
+                    Row(Modifier.weight(1f, fill = false).clickable(onClickLabel = "Review attached output", onClick = reviewAttachment).heightIn(min = 48.dp).padding(start = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ShellIcon(ShellIcons.compact(ShellIcons.AttachFile), null, Modifier.size(16.dp), tint = ShellColors.Accent)
                         Text("Attached output", color = ShellColors.Accent, style = MaterialTheme.typography.labelLarge,

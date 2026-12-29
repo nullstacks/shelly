@@ -18,10 +18,11 @@ object ServiceLocator {
     @Synchronized
     fun initialize(context: Context) {
         if (!::repo.isInitialized) reload(context)
+        com.shelly.app.data.NetworkRecovery.install(context.applicationContext, ::releaseIdleConnections)
     }
 
-    internal fun releaseIdleConnections() {
-        if (::repo.isInitialized) (repo as? DeviceShellRepository)?.fileConnections?.invalidate()
+    @Synchronized internal fun releaseIdleConnections() {
+        if (::repo.isInitialized) (repo as? DeviceShellRepository)?.invalidateConnections()
     }
 
     @Synchronized

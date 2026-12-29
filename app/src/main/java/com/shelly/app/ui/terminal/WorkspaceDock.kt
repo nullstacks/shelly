@@ -144,7 +144,7 @@ internal fun FilesConnectionBar(
         GlassSurface(modifier = Modifier.fillMaxWidth(), shape = TerminalTrayShape) {
             Row(Modifier.heightIn(min = TerminalControlHeight).padding(horizontal = 1.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                DockIcon(ShellIcons.ArrowBack, "Back to workspace", onBack)
+                DockIcon(ShellIcons.ExpandMore, "Back to workspace", onBack)
                 WorkspaceDockTabs(entries, active, onSelect, close, Modifier.weight(1f))
                 NewConnectionButton(onNew, enabled = canAdd)
             }

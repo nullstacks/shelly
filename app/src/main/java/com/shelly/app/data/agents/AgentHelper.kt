@@ -199,9 +199,11 @@ internal class HelperInstaller(private val hostId: String, private val link: Age
 
     suspend fun installed(kind: AgentKind): Boolean {
         if (kind == AgentKind.Hermes) return hermes.installed()
-        val home = home()
+        val probe = link.run("test -f \"\$HOME/${AgentHelper.Script}\" && printf %s \"\$HOME\"", 20)
+        if (probe.exit != 0) return false
+        val home = probe.output.lines().last().trim()
+        check(home.startsWith("/")) { "Couldn’t find the home folder on this host." }
         val target = "$home/${AgentHelper.Script}"
-        if (link.run("test -f ${quote(target)}", 20).exit != 0) return false
         if (kind.plugin) {
             val files = plugin(kind)
             if (files.any { it.sum == null }) return false

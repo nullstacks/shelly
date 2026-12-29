@@ -9,6 +9,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import kotlinx.coroutines.flow.first
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -217,12 +218,18 @@ internal fun SftpScreen(
     }
     BackHandler(selecting) { stopSelecting() }
     val listState = vm.folderScroll
-    var transfers by remember { mutableIntStateOf(Transfers.items.size) }
-    LaunchedEffect(Transfers.items.size) {
-        if (Transfers.items.size > transfers) listState.scrollToItem(0)
-        transfers = Transfers.items.size
+    // A completed transfer can also drop an older item, keeping the queue size constant.
+    val newest = Transfers.items.lastOrNull()
+    var previous by remember(vm) { mutableStateOf(newest) }
+    LaunchedEffect(vm, newest) {
+        val added = newest != null && previous !== newest && (previous == null || Transfers.items.contains(previous))
+        previous = newest
+        if (added && preview == null && listState.firstVisibleItemIndex > 0) {
+            val result = snackbars.showSnackbar("Transfer queued", "View", duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed && vm.folderScroll === listState) listState.scrollToItem(0)
+        }
     }
-    val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    val fabExpanded by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
     val crumbState = rememberLazyListState()
     val crumbCount = s.path.split('/').count(String::isNotEmpty)
     // Keep the current folder in view when the path is deeper than the breadcrumb is wide.
@@ -292,7 +299,11 @@ internal fun SftpScreen(
         navigationIcon = {
             if (selecting) ShellyIconButton(stopSelecting) { ShellIcon(ShellIcons.Close, "Stop selecting") }
             else if (searching) ShellyIconButton({ closeSearch() }) { ShellIcon(ShellIcons.ArrowBack, "Close search") }
-            else if (!embeddedDock) WorkspaceBack(onBack)
+            else if (s.path.isNotEmpty() && s.path != "/") {
+                ShellyIconButton({ focus.clearFocus(); vm.up() }, enabled = !busy) {
+                    ShellIcon(ShellIcons.ArrowUpward, "Up one folder")
+                }
+            } else if (!embeddedDock) WorkspaceBack(onBack)
         },
         actions = {
             if (selecting) {
@@ -346,6 +357,14 @@ internal fun SftpScreen(
         }
         val gridColumns = ((maxWidth - PageGutter * 2 + 8.dp) / (90.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)))
             .toInt().coerceIn(1, 8)
+        LaunchedEffect(vm, listState) {
+            val count = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+            val anchor = vm.takeAnchor(s.path) ?: return@LaunchedEffect
+            if (visibleFiles.isNotEmpty()) {
+                val index = anchor.resolve(visibleFiles, if (gridView) gridColumns else 1, count)
+                listState.scrollToItem(index, anchor.offset)
+            }
+        }
         LazyColumn(Modifier.fillMaxSize().imePadding(), state = listState, contentPadding = PaddingValues(bottom = LocalDockInset.current + 96.dp)) {
             val shared=Transfers.shared
             if(shared!=null&&location!=null)item{
@@ -475,7 +494,7 @@ internal fun SftpScreen(
                         }
                     }
                     if (gridView) {
-                        items((visibleFiles.size + gridColumns - 1) / gridColumns, contentType = { "file-grid" }) { row ->
+                        items((visibleFiles.size + gridColumns - 1) / gridColumns, key = { "entry:" + visibleFiles[it * gridColumns].name }, contentType = { "file-grid" }) { row ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 repeat(gridColumns) { column ->
@@ -490,7 +509,7 @@ internal fun SftpScreen(
                                 }
                             }
                         }
-                    } else items(visibleFiles, key = RemoteFile::name, contentType = { "remote-file" }) { file ->
+                    } else items(visibleFiles, key = { "entry:" + it.name }, contentType = { "remote-file" }) { file ->
                         val details = listOfNotNull(file.sizeBytes.readableSize().takeUnless { file.isDir }, file.modified, file.permissions)
                             .filter(String::isNotBlank).joinToString("  ·  ")
                         FileRow(

@@ -267,7 +267,7 @@ private fun CommandRow(record: CommandRecord, showHost: Boolean, copy: () -> Uni
                     val time = Instant.ofEpochMilli(record.at).atZone(ZoneId.systemDefault())
                     val meta = listOfNotNull(record.hostLabel.takeIf { showHost }, time.format(historyClock))
                     Text(meta.joinToString(" · "), Modifier.weight(1f, fill = false), color = ShellColors.TextLo,
-                        style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (record.source != CommandSource.TYPED) SourceTag(record.source)
                 }
             }

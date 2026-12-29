@@ -39,6 +39,8 @@ import com.shelly.app.ui.terminal.TerminalViewModel
 import com.shelly.app.ui.terminal.terminalPalette
 import com.shelly.app.ui.theme.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -133,18 +135,21 @@ private fun WorkspacePage(vm: AgentsViewModel, desk: AgentDesk, session: AgentSe
     val attach = rememberAttach(desk, session, snippets, inTerminal)
 
     if (pane.kind != null) SideEffect { desk.lastKind = pane.kind }
-    LaunchedEffect(desk, transcript) { transcript?.let { desk.follow(session.kind, it) } }
-    LaunchedEffect(desk, pane.folder, online) {
+    LaunchedEffect(desk, session.kind, transcript) { transcript?.let { desk.follow(session.kind, it) } }
+    val currentActivity = rememberUpdatedState(session.at)
+    LaunchedEffect(desk, pane.folder, online, session.kind) {
         if (!online) return@LaunchedEffect
-        desk.refreshGit(pane.folder)
-        snapshotFlow { desk.gitChecked || desk.gitProblem != null }.first { it }
-        desk.loadHints(session.kind, pane.folder)
+        desk.showProject(pane.folder)
+        launch { desk.loadHints(session.kind, pane.folder) }
+        // Opening already requested status. Only subsequent activity needs a delayed refresh.
+        snapshotFlow { currentActivity.value }.drop(1).collectLatest {
+            delay(1_500)
+            desk.refreshGit(pane.folder)
+        }
     }
     LaunchedEffect(desk, online, desk.loaded, session.state, inTerminal) {
         if (online && desk.loaded && !inTerminal && (session.kind == AgentKind.Claude || session.kind == AgentKind.OpenCode) && session.state != AgentState.Ended) desk.readMode(pane)
     }
-    // Files may have changed after each step. A burst of steps asks once.
-    LaunchedEffect(session.at) { if (session.at > 0 && online) { delay(1_500); desk.refreshGit(pane.folder) } }
     LaunchedEffect(desk, online, session.kind) {
         if (online && (session.kind.chat || session.kind == AgentKind.Hermes) && desk.chatInstalled == null) desk.chatInstalled =
             try { vm.installer(session.hostId).installed(session.kind) } catch (failure: CancellationException) { throw failure } catch (_: Exception) { null }
@@ -155,7 +160,7 @@ private fun WorkspacePage(vm: AgentsViewModel, desk: AgentDesk, session: AgentSe
         if (!inTerminal || tab != null || !online || !validMux(pane.mux)) return@LaunchedEffect
         // Attaching shows the session's current window, so make it this pane's.
         // A swipe may have left the pane scrolled up, where keys don't reach the agent.
-        try { desk.link.leaveScroll(pane); desk.link.bringUp(pane) } catch (failure: CancellationException) { throw failure } catch (_: Exception) { }
+        try { desk.link.bringUp(pane) } catch (failure: CancellationException) { throw failure } catch (_: Exception) { }
         val previous = terminal.active.value
         terminal.create(session.hostId, pane.mux, if (pane.terminal.isEmpty()) pane.session else pane.project)
         desk.tab = terminal.active.value
@@ -339,7 +344,7 @@ private fun Header(vm: AgentsViewModel, desk: AgentDesk, session: AgentSession, 
                         Text(session.title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             StateMark(session.state)
-                            Text(listOfNotNull(session.pane.project.takeIf { it != session.title } ?: session.host, git?.branch?.ifBlank { null }, desk.reader?.model).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            Text(listOfNotNull(session.host, session.pane.project.takeIf { it != session.title && it != session.host }, git?.branch?.ifBlank { null }, desk.reader?.model).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
                         }
                     }

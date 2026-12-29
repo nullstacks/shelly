@@ -167,7 +167,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, topPadding: Dp = 2
         text, modifier.padding(start = CardInset, top = topPadding + 4.dp, bottom = bottomPadding)
             .semantics { heading() },
         color = ShellColors.TextHi, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-        maxLines = 1, overflow = TextOverflow.Ellipsis,
+        maxLines = 3, overflow = TextOverflow.Ellipsis,
     )
 }
 

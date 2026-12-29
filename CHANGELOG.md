@@ -1,3 +1,25 @@
+# Shelly 0.32.0 · Tailscale and faster workspaces
+
+- Open **Settings → About Shelly** to check GitHub for updates, download the latest release or read the guide, changelog, privacy policy and terms. Meet Shelly’s new terminal mascot.
+- Open another terminal on the same trusted host using the existing SSH connection. Each tab keeps its own shell.
+- Reopen folders, small text previews and Git history while Shelly checks the latest remote data. Network changes wake pending reconnects.
+- Switch back to an agent within five seconds to reuse its conversation stream. Attaching to tmux and loading Git status each take fewer SSH requests.
+- Choose **Smooth**, **Fast** or **Off** in **Settings → Animations**. Home and Sessions adapt to narrow screens and large text.
+
+- Sign in with **Tailscale**. Choose it under **Authentication** and Shelly needs no key or password. The Tailscale app must be connected on your phone. If your tailnet asks you to approve a login, Shelly shows a button that opens the page.
+- **Connect your tailnet** in **Hosts** to see your Tailscale devices and add one with a tap. Your API key is encrypted, and backups include it only when you choose to include API keys.
+- Test a connection from the host form before you save it.
+- The host form is shorter. **Advanced** stays closed until you tap it and holds the jump host, transport, startup command, keep-alive and agent forwarding. While it is closed, it lists what you have changed.
+- Your SSH key is one row in the host form. Tap it to search and switch keys. A new host picks your key for you if you have only one.
+- The jump host now shows the whole route drawn out.
+- Choose SSH or Mosh in the host form under **Advanced**. The Mosh switch moved there from **Access & tunnels**, and your hosts keep their setting. Duplicating a host now copies it too.
+- **Customize the keys for agents** separately from your shells. In an agent's terminal, open **More keys** and tap **Customize shortcut keys**, or go to **Settings → Features & navigation → Shortcuts**. Agents keep using your shell keys until you change them.
+- New shortcuts can send **Shift+Tab**, which switches modes in agents such as Claude Code.
+- **New notifications.** Agent alerts and open sessions match your phone's own style. Alerts show the project, the agent's logo and **Deny** and **Approve**, which still ask you to unlock first.
+- When an agent needs you while you use Shelly, a card slides in at the top. Tap it to open the agent, or swipe it up to dismiss it. It follows the **Agent alerts** switch.
+- Short messages inside Shelly have the new look too.
+- Say what is wrong when a host has both a proxy and a jump host.
+
 # Shelly 0.31.0 · Herdr and faster scrolling
 
 - Scrolling inside agents now follows your finger. Before, it moved about a third as far. A quick swipe keeps going, and a touch stops it. This also helps in vim, less and tmux.

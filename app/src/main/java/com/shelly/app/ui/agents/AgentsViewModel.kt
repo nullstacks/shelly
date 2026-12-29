@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.shelly.app.data.*
 import com.shelly.app.data.agents.*
+import com.shelly.app.session.AgentAlert
+import com.shelly.app.session.AlertAnswer
 import com.shelly.app.di.ServiceLocator
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -24,12 +26,14 @@ internal data class AgentSession(
 /** What the agent screens need from a host. Tests replace it. */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class AgentsViewModel(
-    private val script: String,
+    loadScript: () -> String,
     private val connect: suspend (String) -> ConnectionChain,
     private val asset: (String) -> String = { "" },
     private val readNote: (String) -> String = { runCatching { storage.note(it) }.getOrDefault("") },
     private val writeNote: (String, String) -> Unit = { name, value -> runCatching { storage.note(name, value) } },
 ) : ViewModel() {
+    private val script by lazy(loadScript)
+
     /** Agents someone added themselves, for every host. */
     var own by mutableStateOf(readOwn(readNote("agents.own")))
         private set
@@ -54,8 +58,18 @@ internal class AgentsViewModel(
         private set
     /** The state and request last seen for each session. Two requests in a row are two pieces of news. */
     private val known = mutableMapOf<String, Pair<AgentState, String?>>()
-    /** Sessions that just began to need someone, or finished, while Shelly was in the background. */
+    /** Sessions that just began to need someone, or finished, whether Shelly is on screen or not. */
     val news = MutableSharedFlow<AgentSession>(extraBufferCapacity = 16)
+
+    /** Alerts for while Shelly is on screen. The newest comes last. */
+    val cards = mutableStateListOf<AgentAlert>()
+    /** The session whose workspace is open. It needs no alert. */
+    var viewing: String? = null
+        set(value) { field = value; cards.removeAll { it.id == value } }
+    fun showCard(alert: AgentAlert) {
+        cards.removeAll { it.id == alert.id }
+        if (!visible && alert.id != viewing) cards += alert
+    }
 
     init {
         runCatching { JSONArray(readNote("agents.hosts")) }.getOrNull()?.let { list -> repeat(list.length()) { watched += list.getString(it) } }
@@ -88,11 +102,11 @@ internal class AgentsViewModel(
 
     private fun save() = writeNote("agents.hosts", JSONArray(watched.toList()).toString())
 
-    fun showInbox(show: Boolean) { visible = show; update() }
+    fun showInbox(show: Boolean) { visible = show; if (show) cards.clear(); update() }
     fun openWorkspace(host: String?) { openHost = host; update() }
     fun enter(host: String) { workspaces += host; update() }
     fun leave(host: String) { workspaces -= host; if (workspaces.isEmpty()) openHost = null; update() }
-    fun chooseAlerts(on: Boolean) { alerts = on; writeNote("agents.alerts", if (on) "yes" else "no"); update() }
+    fun chooseAlerts(on: Boolean) { alerts = on; if (!on) cards.clear(); writeNote("agents.alerts", if (on) "yes" else "no"); update() }
 
     /** Hosts to keep connected in the background, by name. */
     val background: List<String> get() = if (alerts) watched.mapNotNull { id -> host(id)?.label } else emptyList()
@@ -131,13 +145,16 @@ internal class AgentsViewModel(
         for (link in links.values) link.snapshot.value?.panes?.forEach { desks["${link.hostId}/${it.key}"]?.see(it) }
         val sessions = current()
         waiting = sessions.count { it.state == AgentState.NeedsYou }
+        // Answered here or somewhere else.
+        cards.removeAll { card -> card.needs && sessions.none { it.id == card.id && it.state == AgentState.NeedsYou && it.ask?.id == card.request } }
         for (session in sessions) {
             val before = known.put(session.id, session.state to session.ask?.id) ?: continue
             if (before.first == session.state && (session.ask == null || before.second == session.ask.id)) continue
             desks[session.id]?.changed(session)
             // Herdr calls an agent idle instead of done when its pane is the one in front there, even if nobody looks.
-            if (!foreground && session.report == null && before.first == AgentState.Working && session.state == AgentState.Ready) { news.tryEmit(session.copy(state = AgentState.Done)); continue }
-            if (!foreground && (session.state == AgentState.NeedsYou || session.state == AgentState.Done)) news.tryEmit(session)
+            val tell = alerts || !foreground
+            if (tell && session.report == null && before.first == AgentState.Working && session.state == AgentState.Ready) { news.tryEmit(session.copy(state = AgentState.Done)); continue }
+            if (tell && (session.state == AgentState.NeedsYou || session.state == AgentState.Done)) news.tryEmit(session)
         }
     }
 
@@ -212,16 +229,19 @@ internal class AgentsViewModel(
         if (listening) return
         listening = true
         viewModelScope.launch {
-            news.collect { show(alertFor(it, locked(), runCatching { com.shelly.app.ui.library.production(it.hostId) }.getOrDefault(true))) }
+            news.collect { show(alertFor(it, locked(), runCatching { com.shelly.app.ui.library.production(it.hostId) }.getOrDefault(true), desks[it.id]?.reader?.model)) }
         }
         viewModelScope.launch {
-            com.shelly.app.session.AgentAlerts.answers.collect { reply ->
-                val session = current().firstOrNull { it.hostId == reply.hostId && it.pane.key == reply.key } ?: return@collect
-                // Only the request the alert was about.
-                val ask = session.ask?.takeIf { it.id == reply.askId } ?: return@collect
-                desk(reply.hostId, reply.key).answer(ask, if (reply.allow) allowOnce(session.kind) else decline(session.kind, ""))
-            }
+            com.shelly.app.session.AgentAlerts.answers.collect(::answer)
         }
+    }
+
+    fun answer(reply: AlertAnswer) {
+        cards.removeAll { it.hostId == reply.hostId && it.key == reply.key }
+        val session = current().firstOrNull { it.hostId == reply.hostId && it.pane.key == reply.key } ?: return
+        // Only the request the alert was about.
+        val ask = session.ask?.takeIf { it.id == reply.askId } ?: return
+        desk(reply.hostId, reply.key).answer(ask, if (reply.allow) allowOnce(session.kind) else decline(session.kind, ""))
     }
 
     fun installer(hostId: String) = HelperInstaller(hostId, link(hostId), script, asset)
@@ -288,6 +308,37 @@ internal class Upload(val name: String, val typed: Boolean = false) {
     var failed by mutableStateOf(false)
 }
 
+/** Main-thread confined. A brief trip to the inbox should not download the same transcript again. */
+internal class TranscriptSubscription(private val scope: CoroutineScope, private val graceMs: Long = 5_000) {
+    private var source: Pair<AgentKind, String>? = null
+    private var stream: Job? = null
+    private var expiry: Job? = null
+    private var viewers = 0
+
+    suspend fun watch(kind: AgentKind, path: String, read: suspend (different: Boolean) -> Unit) {
+        expiry?.cancel()
+        val different = source != (kind to path)
+        if (different || stream?.isActive != true) {
+            stream?.cancel()
+            source = kind to path
+            viewers = 0
+            stream = scope.launch(start = CoroutineStart.UNDISPATCHED) { read(different) }
+        }
+        val active = checkNotNull(stream)
+        viewers++
+        try {
+            active.join()
+        } finally {
+            if (stream === active && --viewers == 0 && active.isActive) {
+                expiry = scope.launch {
+                    delay(graceMs)
+                    active.cancel()
+                }
+            }
+        }
+    }
+}
+
 /** One open workspace: its draft, its conversation and its project. Lives in memory only. */
 internal class AgentDesk(val hostId: String, val key: String, val link: AgentLink, private val scope: CoroutineScope) {
     var draft by mutableStateOf(TextFieldValue())
@@ -337,9 +388,32 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
         private set
     val viewed = mutableStateMapOf<String, Int>()
     val pictures = Pictures(link)
-    private var followed: String? = null
+    private val transcript = TranscriptSubscription(scope)
     private var folder = ""
     private var gitJob: Job? = null
+    private var checkedFolder: String? = null
+    private var checkedAt = 0L
+    var projectRefresh by mutableIntStateOf(0)
+        private set
+
+    /** Reopening the same panel should not restart an in-flight status request. */
+    fun showProject(at: String) {
+        if (checkedFolder == at && (gitJob?.isActive == true ||
+                (gitChecked && gitProblem == null && android.os.SystemClock.elapsedRealtime() - checkedAt < 2_000))) return
+        refreshGit(at)
+    }
+
+    fun reloadProject(at: String) {
+        projectRefresh++
+        refreshGit(at)
+    }
+
+    suspend fun applyGit(expected: GitStatus, work: suspend () -> String?): String? {
+        if (repo.status() != expected) return "The project changed. Review the updated changes and try again."
+        val cache = (ServiceLocator.repo as? DeviceShellRepository)?.snapshots
+        cache?.clear()
+        return try { work() } finally { cache?.clear() }
+    }
 
     data class Quote(val label: String, val text: String)
     val repo get() = GitRepo(folder) { command, seconds -> link.run(command, seconds) }
@@ -414,35 +488,72 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
     }
 
     fun refreshGit(at: String = folder) {
+        gitJob?.cancel()
+        if (checkedFolder != at) {
+            git = null
+            gitChecked = false
+            gitProblem = null
+            filesFor = null
+            projectFiles = emptyList()
+        }
+        checkedFolder = at
         folder = at
         if (folder.isEmpty()) return
-        gitJob?.cancel()
         gitJob = scope.launch {
             try {
-                git = repo.status()
+                val latest = repo.status()
+                ensureActive()
+                git = latest
+                checkedAt = android.os.SystemClock.elapsedRealtime()
                 gitProblem = null
                 gitChecked = true
             } catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
+                git = null
                 gitProblem = failure.message ?: "Couldn’t read the project."
             }
         }
     }
 
-    suspend fun loadHints(kind: AgentKind, at: String) {
-        folder = at
+    private var hintsFor: Pair<AgentKind, String>? = null
+    private var hintsAt = 0L
+    private var filesFor: GitStatus? = null
+    private var filesAt = 0L
+
+    suspend fun loadHints(kind: AgentKind, at: String) = coroutineScope {
+        val key = kind to at
+        if (hintsFor != key) { hintsFor = null; commands = SlashCommand.builtIn(kind) }
+        if (hintsFor != key || android.os.SystemClock.elapsedRealtime() - hintsAt >= 30_000) launch {
+            try {
+                val command = SlashCommand.find(kind, at)
+                val result = if (command == "true") ResultText("", 0) else link.run(command, 20)
+                ensureActive()
+                if (folder != at || result.exit != 0) return@launch
+                commands = SlashCommand.builtIn(kind) + SlashCommand.parse(result.output)
+                hintsFor = key
+                hintsAt = android.os.SystemClock.elapsedRealtime()
+            } catch (_: Exception) { ensureActive() }
+        }
+        while (gitJob?.isActive == true) gitJob?.join()
+        val status = git ?: return@coroutineScope
+        if (folder != at || (filesFor == status && android.os.SystemClock.elapsedRealtime() - filesAt < 15_000)) return@coroutineScope
         try {
-            commands = SlashCommand.builtIn(kind) + SlashCommand.parse(link.run(SlashCommand.find(kind, at), 20).output)
-            git?.root?.let { projectFiles = repo.files(it) }
-        } catch (_: Exception) { currentCoroutineContext().ensureActive() }
+            val files = repo.files(status.root)
+            ensureActive()
+            if (folder == at && git?.root == status.root) {
+                projectFiles = files
+                filesFor = status
+                filesAt = android.os.SystemClock.elapsedRealtime()
+            }
+        } catch (_: Exception) { ensureActive() }
     }
 
-    /** Runs until canceled, or until the file is gone. */
-    suspend fun follow(kind: AgentKind, path: String) {
-        loaded = false
-        // A new conversation starts empty, before it has a file.
-        if (followed != null && followed != path) { items = emptyList(); reader = null }
-        followed = path
+    suspend fun follow(kind: AgentKind, path: String) = transcript.watch(kind, path) { different ->
+        if (different) {
+            items = emptyList()
+            reader = null
+            loaded = false
+        }
         link.conversation(kind, path, waiting = { loaded = true }) { next, all ->
             items = all
             settle()

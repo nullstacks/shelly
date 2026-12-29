@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.shelly.app.data.*
 import com.shelly.app.ui.navigation.*
@@ -122,7 +124,7 @@ internal fun BackupPage(blockers: List<String>, back: () -> Unit) {
             }
         }
         if (running) ShellyProgress()
-        Text(message)
+        if (message.isNotBlank()) Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
     pending?.let { data ->
         val count = JSONArray(data["hosts"] as? String ?: "[]").length()

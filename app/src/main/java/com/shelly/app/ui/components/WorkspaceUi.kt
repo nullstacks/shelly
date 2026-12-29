@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -18,6 +19,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.shelly.app.ui.theme.*
+
+/** Weighted siblings expand to full rows when labels would compete for space. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ShellyPair(minimumWidth: Dp, gap: Dp = ListGap, content: @Composable FlowRowScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stack = maxWidth < minimumWidth * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (stack) 1 else 2,
+            horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap),
+            content = content)
+    }
+}
 
 @Composable
 fun WorkspaceTitle(title: String, description: String? = null, mark: Boolean = false, horizontalPadding: Dp = PageGutter) {
@@ -84,6 +97,7 @@ internal fun ShellyListRow(
     padding: PaddingValues = PaddingValues(horizontal = CardInset, vertical = 10.dp),
     monospaceTitle: Boolean = false, monospaceDetail: Boolean = false,
     enabled: Boolean = true, lineLimit: Int = 2,
+    titleColor: Color = ShellColors.TextHi, detailColor: Color = ShellColors.TextLo,
     leading: (@Composable () -> Unit)? = null, trailing: @Composable () -> Unit = {},
 ) {
     Row(modifier.fillMaxWidth().heightIn(min = 60.dp).padding(padding),
@@ -91,10 +105,10 @@ internal fun ShellyListRow(
         leading?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = if (monospaceTitle) MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono)
-                else MaterialTheme.typography.titleMedium, color = if (enabled) ShellColors.TextHi else ShellColors.TextLo,
+                else MaterialTheme.typography.titleMedium, color = if (enabled) titleColor else ShellColors.TextLo,
                 maxLines = lineLimit, overflow = TextOverflow.Ellipsis)
             if (detail != null) Text(detail, style = if (monospaceDetail) MaterialTheme.typography.bodySmall.copy(fontFamily = Mono)
-                else MaterialTheme.typography.bodySmall, color = ShellColors.TextLo, maxLines = lineLimit, overflow = TextOverflow.Ellipsis)
+                else MaterialTheme.typography.bodySmall, color = detailColor, maxLines = lineLimit, overflow = TextOverflow.Ellipsis)
         }
         trailing()
     }

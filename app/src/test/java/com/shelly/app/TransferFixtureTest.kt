@@ -33,6 +33,27 @@ class TransferFixtureTest {
             repo.upsertHost(h, "shelly11")
             repo.ssh.connect(h.id, trust).use { shell ->
                 try {
+                    // Start with an already trusted host. Tabs share SSH, never their PTYs.
+                    val first = repo.openTerminal(h.id, trust) as SshTerminal
+                    first.use {
+                        val second = repo.openTerminal(h.id, trust) as SshTerminal
+                        second.use {
+                            val transport = first.withSftp { session }
+                            assertSame(transport, second.withSftp { session })
+                            first.close()
+                            assertSame(transport, second.withSftp { session })
+                            val initial = repo.browse(h.id, "/", trust)
+                            assertEquals(initial, repo.browse(h.id, "/", trust))
+                            assertNotNull(repo.snapshots.folder(h.id, "/"))
+                            repo.upsertHost(h, "shelly11")
+                            assertNull(repo.snapshots.folder(h.id, "/"))
+                            (repo.openTerminal(h.id, trust) as SshTerminal).use { third ->
+                                assertNotSame(transport, third.withSftp { session })
+                            }
+                            assertTrue(transport.isConnected)
+                        }
+                    }
+                    assertFalse(repo.host(h.id)!!.online)
                     repeat(2) {
                         val port = shell.session.setPortForwardingL("127.0.0.1", 0, "127.0.0.1", h.port)
                         java.net.Socket("127.0.0.1", port).use {

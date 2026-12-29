@@ -94,6 +94,10 @@ internal fun TerminalAppearanceScreen(repo: ShellRepository, onBack: () -> Unit)
                     ) {
                         Text("$ ls", color = selectedTheme.foreground, fontFamily = family, fontSize = settings.fontSize.sp)
                         Text("src/  logs/", color = selectedTheme.green, fontFamily = family, fontSize = settings.fontSize.sp)
+                        Row {
+                            Text("$ ", color = selectedTheme.foreground, fontFamily = family, fontSize = settings.fontSize.sp)
+                            Text("█", color = selectedTheme.cursor, fontFamily = family, fontSize = settings.fontSize.sp)
+                        }
                     }
                     Text("Color schemes", Modifier.semantics { heading() },
                         color = ShellColors.TextLo, style = MaterialTheme.typography.titleSmall)

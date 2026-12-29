@@ -643,7 +643,7 @@ internal fun Automation(addHost: () -> Unit, back: () -> Unit) {
                     else "Run on ${targets.size} hosts?"
                 )
             },
-            text = { Text(detail, Modifier.verticalScroll(rememberScrollState())) },
+            text = { Text(detail, Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.shelly.app.ui.theme.Mono)) },
             confirmButton = {
                 ShellyButton({
                     if (!extra && targets.any { production(it.id) }) extra = true

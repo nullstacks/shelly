@@ -135,20 +135,20 @@ private fun SelectedMonitor(
     var paused by remember { mutableStateOf(defaults.startPaused) }
     var interval by remember { mutableIntStateOf(defaults.refreshSeconds) }
     var reload by remember { mutableIntStateOf(0) }
-    var output by remember(host, mode, target) { mutableStateOf("") }
-    var warning by remember(host, mode, target) { mutableStateOf("") }
+    var output by remember(host, h.endpoint, mode, target) { mutableStateOf("") }
+    var warning by remember(host, h.endpoint, mode, target) { mutableStateOf("") }
     var action by remember(host, h.endpoint, mode) { mutableStateOf("") }
-    var result by remember(host, mode) { mutableStateOf("") }
+    var result by remember(host, h.endpoint, mode) { mutableStateOf("") }
     var waiting by remember(host) { mutableStateOf(false) }
-    var refreshing by remember(host, mode, target) { mutableStateOf(false) }
-    var failed by remember(host, mode) { mutableStateOf(false) }
-    var oneShot by remember(host, mode, target) { mutableStateOf(false) }
+    var refreshing by remember(host, h.endpoint, mode, target) { mutableStateOf(false) }
+    var failed by remember(host, h.endpoint, mode) { mutableStateOf(false) }
+    var oneShot by remember(host, h.endpoint, mode, target) { mutableStateOf(false) }
     val samples = remember(host, h.endpoint) { mutableStateListOf<Float>() }
     val traffic = remember(host, h.endpoint) { mutableStateListOf<NetworkRate>() }
     // Manual, paused refreshes also need the preceding counters for a meaningful CPU delta.
     var previous by remember(host, h.endpoint, mode) { mutableStateOf("") }
     var time by remember(host, h.endpoint, mode) { mutableLongStateOf(0L) }
-    var stamp by remember(host, mode, target) { mutableStateOf("") }
+    var stamp by remember(host, h.endpoint, mode, target) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val state by owner.lifecycle.currentStateFlow.collectAsState()

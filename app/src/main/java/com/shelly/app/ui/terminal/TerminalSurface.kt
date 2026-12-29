@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewAssetLoader
+import com.shelly.app.data.ShiftTab
 import com.shelly.app.data.AppSettings
 import com.shelly.app.data.CommandSource
 import com.shelly.app.data.MinTerminalFont
@@ -66,9 +67,9 @@ internal fun TerminalSurface(bridge: TerminalBridge, settings: AppSettings, acti
             bridge.fail()
         }
     }
-    LaunchedEffect(bridge, settings.fontSize, settings.scheme, settings.fontId, settings.workspace.sessionPreviews) {
+    LaunchedEffect(bridge, settings.fontSize, settings.scheme, settings.fontId, settings.workspace.sessionPreviews, settings.appMotion) {
         bridge.configure(settings.fontSize, terminalPalette(settings.scheme), terminalFont(settings.fontId),
-            settings.workspace.sessionPreviews)
+            settings.workspace.sessionPreviews, settings.appMotion.scale > 0f)
     }
 }
 
@@ -270,10 +271,10 @@ internal class TerminalBridge(
         if (active) lastSize?.let(tab::resize)
     }
 
-    suspend fun configure(fontSize: Float, palette: TerminalPalette, font: TerminalFont, sessionPreviews: Boolean) {
+    suspend fun configure(fontSize: Float, palette: TerminalPalette, font: TerminalFont, sessionPreviews: Boolean, blink: Boolean) {
         ready.await()
         val fontFile = font.file?.let(JSONObject::quote) ?: "null"
-        view?.evaluateJavascript("shellyConfigure(${terminalFontSize(fontSize)}, ${palette.webTheme}, $fontFile, $MinTerminalFont, $MaxTerminalFont, $sessionPreviews)", null)
+        view?.evaluateJavascript("shellyConfigure(${terminalFontSize(fontSize)}, ${palette.webTheme}, $fontFile, $MinTerminalFont, $MaxTerminalFont, $sessionPreviews, $blink)", null)
     }
 
     suspend fun renderOutput() {
@@ -335,7 +336,8 @@ internal class TerminalBridge(
         if (active && configured.isCompleted) view?.evaluateJavascript("shellyChord(${JSONObject.quote(value)})", null)
     }
 
-    fun key(label: String) {
+    fun key(name: String) {
+        val label = if (name == ShiftTab) "\u001b[Z" else name
         if (ready.isCompleted) view?.evaluateJavascript("shellyKey(${JSONObject.quote(label)})", null)
     }
 

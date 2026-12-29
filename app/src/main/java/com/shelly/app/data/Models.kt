@@ -2,7 +2,8 @@ package com.shelly.app.data
 
 import androidx.compose.ui.graphics.Color
 
-enum class AuthType { PASSWORD, KEY }
+/** Stored by name. TAILSCALE needs no secret: the tailnet itself identifies this device. */
+enum class AuthType { PASSWORD, KEY, TAILSCALE }
 
 enum class OsType(val label: String) {
     AUTO("Automatic"), UBUNTU("Ubuntu"), DEBIAN("Debian"), ARCH("Arch Linux"), FEDORA("Fedora"),

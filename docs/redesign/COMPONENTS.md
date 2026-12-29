@@ -2,6 +2,10 @@
 
 These are internal Jetpack Compose components. A screen passes the data its action can use and handles the result. Each open sheet keeps its own search and scroll position. No shared singleton holds a selected server or command.
 
+## Responsive rows and controls
+
+Use `ShellyHostRow` for a host identity with an avatar and optional actions. Pass the complete endpoint including its port. The row measures the action group and puts it below the label when needed. Use `ShellyPair` for two weighted controls that should stack at large text sizes. See the [emulator comparisons](refinement/index.html).
+
 ## Host and file artwork
 
 Use `OsAvatar(host.displayOs)` for connections. New hosts default to Automatic. Existing saved systems are treated as manual choices, including legacy Linux profiles whose default and explicit selections were indistinguishable. Re-select Automatic and save to clear a cached result. The next supported session will try again. The host key and credential checks stay unchanged.
@@ -15,6 +19,9 @@ Use `FileIcon(file, side)` for remote entries. Directory names, exact filenames,
 | Use case | Component | Caller responsibility |
 | --- | --- | --- |
 | Select a server from a field | `HostSelector` | Supply eligible hosts and the active host. Set `embedded` for an existing card and pass an optional refresh action. |
+| Choose an SSH key in a form | `ShellyKeyField` | Pass the saved keys and open the Keys screen from `manage`. A deleted key shows as none chosen. |
+| Show the route to a host | `ShellyRouteCard` | Pass hosts from `jumpCandidates`, which leaves out loops. |
+| Choose one of a few options | `ShellySegments` | List positions that cannot be used in `unavailable`, and say why below the control. |
 | Open from a button or menu | `ShellyHostPicker` | Set the title, close the sheet on selection and start the requested action once. |
 | Filter command history | `HostChoiceList` inside `ShellySheet` | Include archived IDs only for history filters. Offer All hosts to clear. |
 | Select a snippet or command | `ShellyTextPicker` | Supply a stable ID, title and detail. Use `sorted = false` for chronological data. Keep the command review step. |
@@ -25,13 +32,14 @@ Use `FileIcon(file, side)` for remote entries. Directory names, exact filenames,
 | Present custom content | `ShellyAlert`, `ShellySheet` | Keep validation, long-running work and errors in the feature. |
 | Show code changes | `ShellyDiffLine`, `ShellyDiffBox`, `ShellyDiffGap` | Pass parsed `CodeLine`s. Code always runs left to right. Use `leftToRight()` for blocks and `inOrder()` for a path or command in a row. |
 | Dictate text | `rememberDictation`, `rememberMicrophone`, `DictationBar` | Explain the online speech service when `mayUseNetwork` is true. Put the text in a draft and never send it. |
+| Show a notice over a page | `ShellyNotice`, `NoticeText`, `NoticeButton` | Dark in both themes. Its colors are in `values/notice.xml`. Phone notifications use Android's standard style instead. Use `NoticeAccent`, not `Accent`, on it. |
 | Show feedback | `ShellySnackbarHost`, `ShellyProgress`, `WorkspaceEmpty` | Supply progress, status or recovery actions. |
 
 ## Host selection
 
 The picker groups pinned hosts first and sorts each group by case-insensitive label, then ID. Search matches the label, address, username or endpoint. Each row exposes the endpoint and a selected state. Matching names remain separate because list keys and actions use IDs.
 
-For a jump host, remove the edited server from the eligible list and pass a clear callback for None. For key installation, supply saved hosts only. New shell and file tabs use their workspace's eligible connections. History may include a removed server with no connection object.
+For a jump host, use `ShellyRouteCard` with a switch above it. Turning the switch off means a direct connection. In the host form both sit under Advanced, whose closed row names every changed setting and any choice that blocks saving. For key installation, supply saved hosts only. New shell and file tabs use their workspace's eligible connections. History may include a removed server with no connection object.
 
 Automation uses the same host row and matching logic with checkboxes. Group selection still skips protected production hosts. The Sessions page keeps its shell and tmux actions inline. Quick connect keeps exact-name matching and SSH address parsing.
 

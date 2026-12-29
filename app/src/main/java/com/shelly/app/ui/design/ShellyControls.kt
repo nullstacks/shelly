@@ -191,7 +191,11 @@ internal fun ShellySlider(value: Float, onValueChange: (Float) -> Unit, modifier
 }
 
 @Composable
-internal fun ShellySegments(labels: List<String>, index: Int, enabled: Boolean = true, role: Role = Role.RadioButton, select: (Int) -> Unit) {
+internal fun ShellySegments(
+    labels: List<String>, index: Int, enabled: Boolean = true, role: Role = Role.RadioButton,
+    /** Positions that cannot be chosen now. Say why next to the control. */
+    unavailable: Set<Int> = emptySet(), select: (Int) -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup().background(ShellColors.Raised, ControlShape).padding(3.dp)) {
         val width = maxWidth / labels.size
         val x by animateDpAsState(width * index, ShellyMotion.selection, label = "Selection")
@@ -213,10 +217,16 @@ internal fun ShellySegments(labels: List<String>, index: Int, enabled: Boolean =
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             labels.forEachIndexed { position, label ->
                 Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(ControlShape)
-                    .selectable(index == position, enabled = enabled, role = role) { select(position) }.padding(5.dp),
+                    .selectable(index == position, enabled = enabled && position !in unavailable, role = role) { select(position) }.padding(5.dp),
                     contentAlignment = Alignment.Center) {
-                    Text(label, style = base.copy(fontSize = base.fontSize * fit), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        fontWeight = if (index == position) FontWeight.SemiBold else FontWeight.Normal)
+                    val off = position in unavailable
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(label, style = base.copy(fontSize = base.fontSize * fit), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            color = if (off) ShellColors.TextLo else Color.Unspecified,
+                            fontWeight = if (index == position) FontWeight.SemiBold else FontWeight.Normal)
+                        if (off) Text("N/A", Modifier.background(ShellColors.TextLo.copy(.16f), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+                            style = MaterialTheme.typography.labelSmall, color = ShellColors.TextLo, maxLines = 1)
+                    }
                 }
             }
         }

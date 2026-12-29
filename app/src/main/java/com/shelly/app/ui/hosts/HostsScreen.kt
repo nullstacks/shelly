@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -18,21 +19,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.shelly.app.data.Host
+import com.shelly.app.data.Tailnet
+import com.shelly.app.data.TailnetDevice
 import com.shelly.app.di.ServiceLocator
 import com.shelly.app.di.vmFactory
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.theme.*
+import kotlinx.coroutines.launch
 
 private const val DefaultGroup = "Ungrouped"
 
 @Composable
-fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: (String?) -> Unit, onHistory: (String) -> Unit, onBack: () -> Unit) {
+fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: (String?) -> Unit, onHistory: (String) -> Unit,
+    onAdd: (com.shelly.app.data.SshTarget) -> Unit, onBack: () -> Unit) {
     val repo = ServiceLocator.repo
+    val tailnet = remember(repo) { (repo as? com.shelly.app.data.DeviceShellRepository)?.tailnet }
+    val net = tailnet?.state?.collectAsStateWithLifecycle()?.value
+    var tailnetSheet by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(tailnet) { tailnet?.refresh() }
     val vm: HostsViewModel = viewModel(factory = vmFactory { HostsViewModel(repo) })
     val all by repo.hosts.collectAsStateWithLifecycle()
     val groups by vm.grouped.collectAsStateWithLifecycle()
@@ -54,6 +66,17 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
     }
     // A single default group is just noise; only label groups when there is something to tell apart.
     val showGroupHeaders = groups.size > 1 || groups.keys.firstOrNull() != DefaultGroup
+
+    val nearby = remember(net?.devices, all, query) {
+        net?.devices.orEmpty().filter { !it.isSaved(all) && it.matches(query.trim()) }
+    }
+    fun openDevice(device: TailnetDevice) {
+        runCatching {
+            val username = checkNotNull(tailnet).config().username
+            if (device.ssh) device.toHost(username).also { repo.upsertHost(it, null) }.let { onConnect(it.id) }
+            else onAdd(com.shelly.app.data.SshTarget(device.address, username, 22))
+        }.onFailure { error = it.message ?: "Could not add this device." }
+    }
 
     val requestFocus = remember { FocusRequester() }
     fun closeSearch() {
@@ -148,7 +171,7 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
                         )
                     }
                 }
-                if (groups.isEmpty() && (query.isNotBlank() || filter != HostFilter.All)) {
+                if (groups.isEmpty() && (query.isNotBlank() || filter != HostFilter.All) && (nearby.isEmpty() || filter != HostFilter.All)) {
                     item {
                         EmptyState(ShellIcons.SearchOff, "No matching hosts", "Try a different search or filter.") {
                             ShellyTextButton({ closeSearch(); vm.filter.value = HostFilter.All }) { Text("Show all hosts") }
@@ -156,8 +179,11 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
                     }
                 }
             }
+            if (net != null && filter == HostFilter.All) tailnetDevices(net, nearby, query.isNotBlank(),
+                refresh = { scope.launch { tailnet.refresh(force = true) } }, manage = { tailnetSheet = true }, open = ::openDevice)
         }
     }
+    if (tailnetSheet && tailnet != null) ShellyTailnetSheet(tailnet) { tailnetSheet = false }
 
     deleteHost?.let { host ->
         ShellyAlert(presentation = Presentation.Destructive,
@@ -174,6 +200,46 @@ fun HostsScreen(onConnect: (String) -> Unit, onFiles: (String) -> Unit, onEdit: 
     error?.let { message ->
         ShellyAlert(onDismissRequest = { error = null }, title = { Text("Something went wrong") },
             text = { Text(message) }, confirmButton = { ShellyTextButton({ error = null }) { Text("OK") } })
+    }
+}
+
+private fun LazyListScope.tailnetDevices(
+    net: Tailnet.State, devices: List<TailnetDevice>, searching: Boolean,
+    refresh: () -> Unit, manage: () -> Unit, open: (TailnetDevice) -> Unit,
+) {
+    if (!net.connected) {
+        if (!searching) item(key = "tailnet-connect") {
+            WorkspaceRow("Connect your tailnet", "Find Tailscale devices and sign in without keys.", BrandIcons.tailscale,
+                Modifier.padding(horizontal = PageGutter, vertical = 12.dp), tint = ShellColors.TextHi, onClick = manage)
+        }
+        return
+    }
+    if (searching && devices.isEmpty()) return
+    item(key = "tailnet-header") {
+        Row(Modifier.fillMaxWidth().padding(start = PageGutter + CardInset, end = PageGutter, top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("On your tailnet", Modifier.weight(1f).semantics { heading() }, color = ShellColors.TextLo, style = MaterialTheme.typography.titleSmall)
+            ShellyIconButton(refresh, enabled = !net.loading) { ShellIcon(ShellIcons.Refresh, "Refresh tailnet") }
+            ShellyIconButton(manage) { ShellIcon(ShellIcons.Tune, "Manage tailnet") }
+        }
+    }
+    net.error?.let { item(key = "tailnet-error") { StatusBanner(it, failed = true, Modifier.padding(horizontal = PageGutter, vertical = 4.dp)) } }
+    if (devices.isEmpty() && net.error == null) item(key = "tailnet-empty") {
+        Text(when {
+            net.loading || net.loadedAt == 0L -> "Looking for devices…"
+            net.devices.isEmpty() -> "No servers found on this tailnet."
+            else -> "All your tailnet devices are saved."
+        }, Modifier.padding(horizontal = PageGutter + CardInset, vertical = 8.dp), color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
+    }
+    items(devices, key = { "tailnet:" + it.id }, contentType = { "tailnet" }) { device ->
+        SurfaceCard(Modifier.padding(horizontal = PageGutter, vertical = 4.dp).clip(CardShape)
+            .clickable(onClickLabel = if (device.ssh) "Add and connect to ${device.name}" else "Set up ${device.name}") { open(device) }) {
+            ShellyListRow(device.name, listOfNotNull(device.address, device.os.ifBlank { null },
+                if (device.online == false) "Offline" else null).joinToString(" · ") +
+                if (device.ssh) "" else "\nTailscale SSH is off. Use a key or password.",
+                lineLimit = Int.MAX_VALUE, leading = { IconTile(BrandIcons.tailscale, if (device.online == false) ShellColors.Offline else ShellColors.TextHi, CardIcon) },
+                trailing = { Text(if (device.ssh) "Connect" else "Set up", color = ShellColors.Accent, style = MaterialTheme.typography.labelLarge) })
+        }
     }
 }
 
@@ -202,12 +268,10 @@ private fun HostCard(
             Spacer(Modifier.width(ItemGap))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(host.label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(host.label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
                     if (host.favorite) ShellIcon(ShellIcons.compact(ShellIcons.PushPin), "Pinned", Modifier.size(15.dp), tint = ShellColors.Amber)
                 }
-                Text(host.endpoint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono), color = ShellColors.TextLo,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(host.endpoint, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono), color = ShellColors.TextLo)
                 HostMeta(host)
             }
             Box {

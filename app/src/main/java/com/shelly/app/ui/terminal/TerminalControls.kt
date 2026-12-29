@@ -459,10 +459,12 @@ private fun ShortcutRail(
 }
 
 @Composable
-internal fun ShortcutPreview(layout: ShortcutLayout, modifier: Modifier = Modifier) {
+internal fun ShortcutPreview(layout: ShortcutLayout, modifier: Modifier = Modifier, agents: Boolean = false) {
+    // An agent's bar keeps only the keyboard button at the end. See [TerminalKeyBar].
+    val (last, first) = layout.inArea(KeyArea.Pinned).partition { !agents || it.action == KeyAction.Keyboard }
     Box(modifier) {
         ShortcutRail(
-            layout.inArea(KeyArea.Bar),
+            first + layout.inArea(KeyArea.Bar),
             first = {
                 Box(Modifier.size(DockSlotWidth, TerminalControlHeight), contentAlignment = Alignment.Center) {
                     ShellIcon(ShellIcons.compact(ShellIcons.MoreHoriz), "More keys preview", Modifier.size(18.dp), tint = ShellColors.TextLo)
@@ -470,7 +472,7 @@ internal fun ShortcutPreview(layout: ShortcutLayout, modifier: Modifier = Modifi
             },
             last = {
                 PinnedRow {
-                    for (key in layout.inArea(KeyArea.Pinned)) Box(
+                    for (key in last) Box(
                         Modifier.width(pinnedWidth(key)).heightIn(min = TerminalControlHeight)
                             .testTag("preview-" + key.id), contentAlignment = Alignment.Center) {
                         if (key.kind == KeyKind.Action) KeyFace(key) else KeyFace(key, Modifier.fillMaxWidth().padding(horizontal = 1.dp), short = railWidth(key) > PinnedKeyWidth)
@@ -507,7 +509,7 @@ private fun KeyAction.icon(ime: Boolean = false) = when (this) {
 private fun KeyAction.label(ime: Boolean, locked: Boolean) = when (this) {
     KeyAction.Lock -> if (locked) "Unlock keyboard" else "Lock keyboard"
     KeyAction.Upload -> "Upload file to server"
-    KeyAction.Keyboard -> if (ime) "Hide keyboard" else "Show keyboard"
+    KeyAction.Keyboard -> when { ime -> "Hide keyboard"; locked -> "Unlock and show keyboard"; else -> "Show keyboard" }
     KeyAction.Paste -> "Paste from clipboard"
     KeyAction.Find -> "Find output"
     KeyAction.Snippets -> "Run a snippet"

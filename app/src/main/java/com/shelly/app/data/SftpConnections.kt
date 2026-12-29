@@ -1,26 +1,29 @@
 package com.shelly.app.data
 
+import com.jcraft.jsch.ChannelSftp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Only idle SSH transports are cached. Each operation has exclusive ownership
- * and opens a fresh SFTP channel so cursors, paths and failures can't leak. */
+/** An operation owns its transport exclusively. Only successful directory listings
+ * may hand the channel to another listing. Reads and writes use fresh channels. */
 internal class SftpConnections(private val scope: CoroutineScope) {
-    private class Idle(val chain: ConnectionChain, val expiry: Job)
+    class Transport(val chain: ConnectionChain, var listing: ChannelSftp? = null)
+    private class Idle(val transport: Transport, val expiry: Job)
     private val idle = linkedMapOf<String, Idle>()
     @Volatile var generation = 0L
         private set
 
-    @Synchronized fun take(host: String, version: Long): ConnectionChain? {
+    @Synchronized fun take(host: String, version: Long): Transport? {
         if (version != generation) return null
         val entry = idle.remove(host) ?: return null
         entry.expiry.cancel()
-        return entry.chain
+        return entry.transport
     }
 
-    @Synchronized fun release(host: String, version: Long, chain: ConnectionChain) {
+    @Synchronized fun release(host: String, version: Long, transport: Transport) {
+        val chain = transport.chain
         if (generation != version || !chain.sessions.all { it.isConnected }) {
             scope.launch { chain.close() }
             return
@@ -30,11 +33,11 @@ internal class SftpConnections(private val scope: CoroutineScope) {
         val expiry = scope.launch {
             delay(30_000)
             val expired = synchronized(this@SftpConnections) {
-                if (idle[host]?.chain === chain) idle.remove(host) else null
+                if (idle[host]?.transport === transport) idle.remove(host) else null
             }
-            expired?.chain?.close()
+            expired?.transport?.chain?.close()
         }
-        idle[host] = Idle(chain, expiry)
+        idle[host] = Idle(transport, expiry)
     }
 
     @Synchronized fun invalidate() {
@@ -45,6 +48,6 @@ internal class SftpConnections(private val scope: CoroutineScope) {
 
     private fun Idle.retire() {
         expiry.cancel()
-        scope.launch { chain.close() }
+        scope.launch { transport.chain.close() }
     }
 }

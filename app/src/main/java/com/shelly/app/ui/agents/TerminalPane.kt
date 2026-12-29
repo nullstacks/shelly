@@ -4,8 +4,10 @@ import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -14,6 +16,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.shelly.app.data.*
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.fadeOut
@@ -47,7 +51,11 @@ internal fun TerminalPane(vm: TerminalViewModel, tab: TerminalTab, settings: App
     var generation by remember(tab) { mutableIntStateOf(0) }
     val bridge = remember(tab, generation) { TerminalBridge(tab) }
     val status by tab.status.collectAsState()
-    val shortcuts = remember { runCatching { storage.shortcuts() }.getOrElse { ShortcutLayout.defaults() } }
+    var shortcuts by remember { mutableStateOf(runCatching { storage.agentShortcuts() }.getOrElse { ShortcutLayout.defaults().forAgents() }) }
+    var editKeys by rememberSaveable { mutableStateOf(false) }
+    if (editKeys) Dialog({ editKeys = false }, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+        Surface(Modifier.fillMaxSize(), color = ShellColors.Ink) { ShortcutEditor({ shortcuts = it }, agents = true) { editKeys = false } }
+    }
     val ime = WindowInsets.ime
     val density = LocalDensity.current
     val imeVisible by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
@@ -124,7 +132,7 @@ internal fun TerminalPane(vm: TerminalViewModel, tab: TerminalTab, settings: App
         TerminalKeyBar(bridge.modifier, imeVisible, { action ->
             tick()
             if (action == KeyAction.Paste) paste() else if (imeVisible) bridge.hideKeyboard() else bridge.keyboard()
-        }, shortcuts, {}, { it.action != null || status.connected }, shown = { it == KeyAction.Keyboard || it == KeyAction.Paste }, terminalBackground = background,
+        }, shortcuts, { editKeys = true }, { it.action != null || status.connected }, shown = { it in agentActions }, terminalBackground = background,
             leading = extras?.start, trailing = extras?.let { { keys -> it.end(keys) { tick(); bridge.key("\r") } } }) { key ->
             if (!status.connected) return@TerminalKeyBar
             tick()

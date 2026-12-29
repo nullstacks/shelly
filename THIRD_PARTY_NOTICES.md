@@ -23,3 +23,7 @@ Shelly runs Mosh and PRoot as separate programs. You may copy, modify and share 
 Libraries downloaded by the build, such as AndroidX, Kotlin, OkHttp, JSch and Bouncy Castle, are listed in [app/build.gradle.kts](app/build.gradle.kts) and keep their own licenses. Alpine Linux is downloaded separately, only when you turn on Local Linux.
 
 Names and logos of operating systems and coding agents belong to their owners. Their use here identifies them and does not imply endorsement.
+
+## Development tools
+
+The [draw-icons skill](https://github.com/ronykax/skills/tree/04bcf6ecdfc7d0b6ec0193db18289b44744d246a/skills/draw-icons) is included for contributors under the [Apache License 2.0](.claude/skills/draw-icons/LICENSE). It is excluded from the Android app.

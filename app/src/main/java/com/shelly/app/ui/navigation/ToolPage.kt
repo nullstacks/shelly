@@ -37,7 +37,7 @@ internal fun accessGuide(tunnels: Boolean) = buildList {
     )
     add(
         "Mobile connections" to
-            "Mosh helps a session survive changing networks. It needs a direct UDP connection and mosh-server on the host. Test SSH checks authentication only."
+            "To use Mosh, edit the host, open Advanced and choose it under Preferred transport. Mosh helps a session survive changing networks. It needs a direct UDP connection and mosh-server on the host. Test SSH checks authentication only."
     )
     add(
         "Proxy and environment" to

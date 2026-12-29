@@ -63,6 +63,13 @@ interface ShellRepository {
     fun host(id: String): Host?
     fun hasPassword(id: String): Boolean
     fun upsertHost(host: Host, password: String?)
+    /** Whether terminals on this host open over Mosh instead of SSH. */
+    fun prefersMosh(id: String): Boolean = false
+    fun hasProxy(id: String): Boolean = false
+    fun saveHost(host: Host, password: String?, mosh: Boolean) = upsertHost(host, password)
+    /** Signs in with details that may not be saved yet, then disconnects. Throws when that fails. */
+    suspend fun testHost(host: Host, password: String?, confirm: ConfirmHost): Unit =
+        error("Testing is unavailable for this connection.")
     fun deleteHost(id: String)
     fun setFavorite(id: String, favorite: Boolean)
     fun clearRecentConnections(ids: Set<String>)

@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "draw-icons": {
+      "commit": "04bcf6ecdfc7d0b6ec0193db18289b44744d246a",
+      "computedHash": "a8d7e0651326428e7ecbfc95e80f53c368804c42ec712e4df22208ea00feba1e",
+      "skillPath": "skills/draw-icons/SKILL.md",
+      "source": "ronykax/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

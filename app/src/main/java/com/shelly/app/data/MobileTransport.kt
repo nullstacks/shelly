@@ -60,15 +60,19 @@ internal suspend fun DeviceShellRepository.mobile(
     release: () -> Unit,
 ): MoshTransport {
     require(host.jumpHostId == null && storage.note("proxy." + host.id).isBlank()) {
-        "Mosh requires a direct UDP route. Choose SSH."
+        "Mosh needs a direct connection. Edit this host and choose SSH as its transport."
     }
-    val bootstrap = execute(host.id, "mosh-server new -s -c 256 -l LANG=C.UTF-8")
+    // Sign in first: approving a login can take longer than a command is allowed to.
+    val connection = ssh.connect(host.id, com.shelly.app.di.ServiceLocator.hostTrust::confirm, host.endpoint)
+    val bootstrap = try { connection.execute("mosh-server new -s -c 256 -l LANG=C.UTF-8") } finally {
+        withContext(NonCancellable + Dispatchers.IO) { connection.close() }
+    }
     val m =
         Regex("""MOSH CONNECT (\d{1,5}) ([A-Za-z0-9+/]{22})""").find(bootstrap.output)
-            ?: error("Mosh server unavailable. Select SSH in Access.")
+            ?: error("Mosh server unavailable. Install mosh-server, or edit this host and choose SSH.")
     return runInterruptible(Dispatchers.IO) {
         val client = File(context.applicationInfo.nativeLibraryDir, "libmoshexec.so")
-        check(client.canExecute()) { "No compatible Mosh client. Select SSH." }
+        check(client.canExecute()) { "No compatible Mosh client. Edit this host and choose SSH." }
         val db = File(context.filesDir, "terminfo")
         val term = File(db, "x/xterm-256color")
         try {
@@ -91,11 +95,11 @@ internal suspend fun DeviceShellRepository.mobile(
                         "TERMINFO=" + db.path,
                     )
                 )
-            check(result > 0) { "Unable to open Mosh. Select SSH." }
+            check(result > 0) { "Unable to open Mosh. Edit this host and choose SSH." }
             MoshTransport(result, release)
         } catch (e: LinkageError) {
             throw java.io.IOException(
-                "Mosh is unavailable on this device. Switch to SSH in Access & tunnels.",
+                "Mosh is unavailable on this device. Edit this host and choose SSH.",
                 e,
             )
         }

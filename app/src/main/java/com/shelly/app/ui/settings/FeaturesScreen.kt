@@ -29,7 +29,7 @@ import com.shelly.app.ui.theme.*
 private typealias EditWorkspace = ((WorkspaceSettings) -> WorkspaceSettings) -> Unit
 
 @Composable
-internal fun FeaturesScreen(onKeys:()->Unit,back: () -> Unit) {
+internal fun FeaturesScreen(onKeys:()->Unit,onAgentKeys:()->Unit,back: () -> Unit) {
     val repo = ServiceLocator.repo
     val prefs = LocalWorkspace.current
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -40,6 +40,7 @@ internal fun FeaturesScreen(onKeys:()->Unit,back: () -> Unit) {
         runCatching { repo.updateSettings(settings.copy(workspace = change(settings.workspace))) }
             .onFailure { error = true }
     }
+    val positions = List(3) { rememberScrollState() }
     ConstrainedContent(Modifier.statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -69,11 +70,11 @@ internal fun FeaturesScreen(onKeys:()->Unit,back: () -> Unit) {
                     }
                 }
                 key(page) {
-                    Column(Modifier.fillMaxWidth().padding(bottom = LocalDockInset.current).verticalScroll(rememberScrollState())
+                    Column(Modifier.fillMaxWidth().padding(bottom = LocalDockInset.current).verticalScroll(positions[page])
                         .padding(top = 14.dp, bottom = 24.dp)) {
                         when (page) {
                             0 -> FeatureVisibility(edit)
-                            1 -> Shortcuts(edit,onKeys)
+                            1 -> Shortcuts(edit,onKeys,onAgentKeys)
                             else -> ToolDefaults(prefs, edit)
                         }
                     }
@@ -138,9 +139,13 @@ private fun FeatureVisibility(edit: EditWorkspace) {
 }
 
 @Composable
-private fun Shortcuts(edit: EditWorkspace,onKeys:()->Unit) {
+private fun Shortcuts(edit: EditWorkspace,onKeys:()->Unit,onAgentKeys:()->Unit) {
     WorkspaceRow("Customize shortcut keys","Reorder the terminal bar and More keys, or create a shortcut",ShellIcons.Keyboard,onClick=onKeys)
     Spacer(Modifier.height(12.dp))
+    if (LocalWorkspace.current.shows(Feature.Agents)) {
+        WorkspaceRow("Customize agent keys", "Choose separate keys for the terminal in Agents", ShellIcons.Assistant, onClick = onAgentKeys)
+        Spacer(Modifier.height(12.dp))
+    }
     Group("Home shortcuts") {
         Visibility(edit, Feature.HomeHosts, "Hosts", null, ShellIcons.Dns)
         SettingDivider()

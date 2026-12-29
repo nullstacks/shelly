@@ -9,7 +9,7 @@ import com.shelly.app.data.TmuxView
 import com.shelly.app.data.agents.*
 import com.shelly.app.ui.agents.*
 import com.shelly.app.ui.design.changeMarks
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -23,6 +23,58 @@ import org.robolectric.annotation.Config
 class AgentWorkspaceTest {
     private fun pane(id: Int, tty: String, title: String = "host", folder: String = "/home/dev/web app", command: String = "bash", mark: String = "", full: Int = 0) =
         "P//:42//:%$id//:web-$id//:/dev/$tty//:0//:$command//:box//:$mark//:$full//:$folder//:$title"
+
+    @Test fun attachResetsScrollBeforeSelectingThePane() {
+        val pane = parseSnapshot(listOf(pane(1, "pts/1", command = "claude"))).panes.single()
+        val command = TmuxRuntime.bringUp(pane)
+        assertTrue(command.startsWith(TmuxRuntime.unscroll(pane)))
+        assertTrue(command.indexOf("-X cancel") in 1 until command.indexOf("select-window"))
+        assertTrue(command.endsWith("select-pane -t '%1'"))
+        assertEquals("", HerdrRuntime.bringUp(pane))
+    }
+
+    @Test fun projectStatusTakesOneRequestFromNestedFolder() = runBlocking {
+        var calls = 0
+        val repo = GitRepo("/a b/src") { command, _ ->
+            calls++
+            assertTrue(command.contains("rev-parse") && command.contains("status --porcelain"))
+            ResultText("/a b\u0000# branch.head main\u0000? src/new.kt\u0000\n==shelly==\n\n==shelly==", 0)
+        }
+        val status = requireNotNull(repo.status())
+        assertEquals("/a b", status.root)
+        assertEquals("main", status.branch)
+        assertEquals("src/new.kt", status.files.single().path)
+        assertEquals(1, calls)
+    }
+
+    @Test fun largeProjectSuggestionsKeepStableRanking() {
+        val files = List(10_000) { "pkg/dir$it/readme" } + listOf("pkg/a", "lib/PKG", "src/pkg", "pkg", "myPKG")
+        assertEquals(listOf("pkg", "lib/PKG", "src/pkg", "myPKG", "pkg/a"), matchFiles(files, "pkg", 5))
+        assertEquals(listOf("pkg", "myPKG", "pkg/a"), matchFiles(files, "", 3))
+        assertTrue(matchFiles(files, "missing").isEmpty())
+    }
+
+    @Test fun briefWorkspaceSwitchReusesOnlyTheSameTranscript() = runBlocking {
+        val subscription = TranscriptSubscription(this, 50)
+        var starts = 0
+        var stops = 0
+        fun open(path: String) = launch(start = CoroutineStart.UNDISPATCHED) {
+            subscription.watch(AgentKind.Claude, path) {
+                starts++
+                try { awaitCancellation() } finally { stops++ }
+            }
+        }
+        val first = open("/one")
+        first.cancelAndJoin()
+        val again = open("/one")
+        assertEquals(1, starts)
+        val other = open("/two")
+        again.join()
+        assertEquals(2, starts)
+        assertEquals(1, stops)
+        other.cancelAndJoin()
+        withTimeout(2_000) { while (stops != 2) delay(10) }
+    }
 
     // Finding agents
 
@@ -66,7 +118,7 @@ class AgentWorkspaceTest {
 
     @Test fun ownAgentsAreSavedAndChecked() {
         val notes = mutableMapOf("agents.own" to """[{"id":"own-1","name":"One","command":"one"},{"id":"claude","name":"Fake","command":"x"},{"id":"own-3","name":"Bad","command":"a\nb"}]""")
-        val vm = AgentsViewModel("", { error("offline") }, readNote = { notes[it].orEmpty() }, writeNote = { name, value -> notes[name] = value })
+        val vm = AgentsViewModel({ "" }, { error("offline") }, readNote = { notes[it].orEmpty() }, writeNote = { name, value -> notes[name] = value })
         assertEquals(listOf("One"), vm.own.map { it.label })
         vm.keep(AgentKind.own("own-2", "Two", "two --fast"))
         vm.keep(AgentKind.own("own-1", "First", "one -x"))

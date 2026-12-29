@@ -23,7 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import java.util.ArrayDeque
 import com.shelly.app.data.DeviceShellRepository
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.*
 
 data class TerminalStatus(
@@ -262,7 +261,7 @@ class TerminalViewModel(
                 if(networkError(failure) && retry<retrySeconds.size && repo is DeviceShellRepository && runCatching { (repo.aiStore as com.shelly.app.data.LocalShellStore).note("retry")!="off" }.getOrDefault(false)){
                     val seconds=retrySeconds[retry]
                     tab.status(TerminalStatus(message="Retrying in $seconds s · ${retry+1}/6"))
-                    delay(seconds*1000L)
+                    com.shelly.app.data.NetworkRecovery.waitForRetry(seconds * 1000L)
                     allTabs.value=allTabs.value.map { if(it===tab) start(id,key,mux,tab.title,false,retry+1) else it }
                     return@launch
                 }

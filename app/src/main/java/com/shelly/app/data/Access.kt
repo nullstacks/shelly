@@ -10,6 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -401,7 +403,7 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
         remember(h?.id) {
             h?.let { host ->
                 runCatching {
-                        listOf("proxy", "env", "auth", "mosh").map {
+                        listOf("proxy", "env", "auth").map {
                             storage.note("$it.${host.id}")
                         }
                     }
@@ -411,7 +413,6 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
     var proxy by remember(h?.id) { mutableStateOf(profile?.get(0).orEmpty()) }
     var env by remember(h?.id) { mutableStateOf(profile?.get(1).orEmpty()) }
     var mfa by remember(h?.id) { mutableStateOf(profile?.get(2).orEmpty()) }
-    var mobile by remember(h?.id) { mutableStateOf(profile?.get(3) == "yes") }
     val sections = listOfNotNull("Access", "Tunnels".takeIf { showTunnels }, "Import & keys")
     ToolPage(
         if (showTunnels) "Access & tunnels" else "SSH access",
@@ -447,21 +448,6 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
                 )
             else {
                 Panel("Connection options", "Applies to new sessions", ShellIcons.Lock) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Mosh")
-                            Text(
-                                "Requires direct UDP access and mosh-server.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = com.shelly.app.ui.theme.ShellColors.TextLo,
-                            )
-                        }
-                        ShellyToggle(mobile, { mobile = it })
-                    }
-                    HorizontalDivider(color = com.shelly.app.ui.components.CardBorder)
                     Text("Authentication", style = MaterialTheme.typography.titleMedium)
                     Actions {
                         for (a in listOf("", "MFA", "Interactive")) ShellyFilter(
@@ -474,7 +460,7 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
                         when (mfa) {
                             "Interactive" -> "Sign in using prompts from the server."
                             "MFA" -> "Allow extra prompts after password or key authentication."
-                            else -> "Use the password or key saved with this host."
+                            else -> if (h.authType == AuthType.TAILSCALE) "Tailscale signs in to this host without these options." else "Use the password or key saved with this host."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = ShellColors.TextLo,
@@ -520,6 +506,9 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
                                         require(h.jumpHostId == null) {
                                             "Set the proxy on the first hop"
                                         }
+                                        require(storage.note("mosh." + h.id) != "yes") {
+                                            "Mosh cannot use a proxy. Edit this host and choose SSH first."
+                                        }
                                     }
                                     require(
                                         env.lines().all {
@@ -532,7 +521,6 @@ internal fun AccessPage(addHost: () -> Unit, addKey: () -> Unit, back: () -> Uni
                                     storage.note("proxy." + h.id, proxy.trim())
                                     storage.note("env." + h.id, env)
                                     storage.note("auth." + h.id, mfa)
-                                    storage.note("mosh." + h.id, if (mobile) "yes" else "")
                                     status = "Saved for new sessions"
                                 }
                                 .onFailure { status = it.message.orEmpty() }
@@ -923,7 +911,8 @@ private fun TunnelCard(
                 color = tone,
                 style = MaterialTheme.typography.labelLarge,
             )
-            if (running) ShellySecondaryButton({ Tunnels.jobs[t.name]?.cancel() }) { Text("Stop") }
+            if (running) ShellySecondaryButton({ Tunnels.jobs[t.name]?.cancel() },
+                Modifier.semantics { contentDescription = "Stop tunnel ${t.name}" }) { Text("Stop") }
             else {
                 if (owner != null) ShellySecondaryButton(start) { Text("Start") }
                 Box {

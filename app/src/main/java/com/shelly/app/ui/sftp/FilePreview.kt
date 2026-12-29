@@ -150,7 +150,7 @@ internal fun decodeImage(bytes: ByteArray): PreviewContent.Picture? {
     return PreviewContent.Picture(bitmap.asImageBitmap(), bounds.outWidth, bounds.outHeight)
 }
 
-private fun decodeText(sample: FileSample, fileName: String): PreviewContent.Text? {
+internal fun decodeText(sample: FileSample, fileName: String): PreviewContent.Text? {
     val bytes = sample.bytes
     val head = minOf(bytes.size, 8192)
     var control = 0
@@ -267,6 +267,7 @@ internal fun FilePreviewScreen(
                                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 18.sp))
                             }
                             val meta = when {
+                                preview.checking -> listOf("Cached · Checking server…")
                                 editing -> listOf(if (preview.saving) "Saving…" else if (dirty) "Edited" else "Editing")
                                 content is PreviewContent.Text -> listOf(
                                     (if (content.truncated) "First " else "") + countLines(content.lines.size), file.sizeBytes.readableSize())
@@ -287,14 +288,14 @@ internal fun FilePreviewScreen(
                                 com.shelly.app.ui.design.ShellyProgress(Modifier.padding(horizontal = 16.dp).size(22.dp))
                             } else ShellyTextButton({ position.draft?.let { onSave(it.text, false) } }, enabled = dirty) { Text("Save") }
                         } else {
-                            if (text?.editable == true) {
+                            if (text?.editable == true && !preview.checking) {
                                 ShellyIconButton({ position.draft = TextFieldValue(text.source) }) {
                                     ShellIcon(ShellIcons.Edit, "Edit file", Modifier.size(20.dp))
                                 }
                             }
                         }
                         Box {
-                            ShellyIconButton({ more = true }, enabled = !preview.saving) { ShellIcon(ShellIcons.MoreVert, "File actions", Modifier.size(20.dp)) }
+                            ShellyIconButton({ more = true }, enabled = !preview.saving && !preview.checking) { ShellIcon(ShellIcons.MoreVert, "File actions", Modifier.size(20.dp)) }
                             ShellyMenu(more, { more = false }) {
                                 ShellyMenuItem({ Text("Minimize to Connections") }, { more = false; onMinimize() },
                                     leadingIcon = { ShellIcon(ShellIcons.KeyboardArrowDown, null) })

@@ -1,6 +1,6 @@
 # Brand marks
 
-Unmodified source SVGs from [Simple Icons 13.21.0](https://github.com/simple-icons/simple-icons/tree/13.21.0/icons), except Windows 11 from 11.15.0. Marks identify the corresponding systems and files. They belong to their respective owners. See the included license and disclaimer.
+Unmodified source SVGs from [Simple Icons 13.21.0](https://github.com/simple-icons/simple-icons/tree/13.21.0/icons), except Windows 11 from 11.15.0 and Tailscale from 15.0.0. Marks identify the corresponding systems and files. They belong to their respective owners. See the included license and disclaimer.
 
 - [Ubuntu](https://design.ubuntu.com/resources)
 - [Debian](https://www.debian.org/logos)
@@ -19,6 +19,7 @@ Unmodified source SVGs from [Simple Icons 13.21.0](https://github.com/simple-ico
 - [Windows 11](https://github.com/simple-icons/simple-icons/blob/11.15.0/icons/windows11.svg)
 - [Apple](https://www.apple.com)
 - [FreeBSD](https://www.freebsdfoundation.org/about/project/)
+- [Tailscale](https://github.com/simple-icons/simple-icons/blob/15.0.0/icons/tailscale.svg)
 - [Python](https://www.python.org/community/logos/)
 - [JavaScript](https://github.com/voodootikigod/logo.js/blob/1544bdeed6d618a6cfe4f0650d04ab8d9cfa76d9/js.svg)
 - [TypeScript](https://www.typescriptlang.org/branding)

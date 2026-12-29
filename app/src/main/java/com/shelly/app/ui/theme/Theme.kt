@@ -51,6 +51,8 @@ class ShellPalette(val dark: Boolean, accent: AppAccent, dynamic: ColorScheme? =
     val Accent = dynamic?.primary ?: if (dark) accent.color else accent.light
     val AccentSurface = if (dark && dynamic == null) accent.container
         else androidx.compose.ui.graphics.lerp(Surface, Accent, if (dark) .17f else .11f)
+    /** The accent on cards that stay dark in both themes. */
+    val NoticeAccent = dynamic?.let { if (dark) it.primary else it.inversePrimary } ?: accent.color
     val Lilac = if (dark) AppAccent.Violet.color else AppAccent.Violet.light
     val Sky = if (dark) AppAccent.Sky.color else AppAccent.Sky.light
     val Amber = if (dark) Color(0xFFFFCA83) else Color(0xFF874F02)

@@ -196,6 +196,7 @@ class MainActivity : FragmentActivity() {
                     }
                     HostTrustDialog(ServiceLocator.hostTrust)
                     com.shelly.app.data.ChallengeDialog()
+                    com.shelly.app.ui.hosts.TailscaleApprovalDialog()
                 } else {
                     UnlockScreen(settings)
                 }

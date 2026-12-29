@@ -6,6 +6,7 @@ import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.KeyPair
 import com.jcraft.jsch.SftpException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.NonCancellable
@@ -31,6 +32,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     private val app=context.applicationContext
     private val store = LocalShellStore(context)
     internal val aiStore: AiStore get() = store
+    internal val tailnet by lazy { Tailnet(store) }
     private val savedHosts = MutableStateFlow(store.hosts())
     private val savedKeys = MutableStateFlow(store.keys())
     private val preferences = MutableStateFlow(store.settings())
@@ -52,7 +54,17 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     private val savedSnippets = MutableStateFlow(emptyList<Snippet>())
     private val savedHistory = MutableStateFlow(emptyList<CommandRecord>())
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    internal val fileConnections = SftpConnections(background).also { store.invalidateConnections = it::invalidate }
+    private val terminals = TerminalConnections()
+    internal val fileConnections = SftpConnections(background).also { store.invalidateConnections = ::invalidateConnections }
+    internal val snapshots = RemoteSnapshots()
+
+    internal fun invalidateConnections() {
+        synchronized(terminals) {
+            terminals.invalidate()
+            fileConnections.invalidate()
+            snapshots.clear()
+        }
+    }
     // Mutations await the initial read, so a late load cannot overwrite an edit.
     private val snippetsLoaded = background.async { savedSnippets.value = store.snippets() }
     private val historyLoaded = background.async { savedHistory.value = store.history() }
@@ -86,6 +98,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         when (host.authType) {
             AuthType.KEY -> require(keys.value.any { it.id == host.keyId }) { "Select a saved SSH key." }
             AuthType.PASSWORD -> require(password != null || savedPassword) { "Enter the SSH password." }
+            AuthType.TAILSCALE -> Unit
         }
         val seen = mutableSetOf(host.id)
         var jump = host.jumpHostId
@@ -104,6 +117,20 @@ class DeviceShellRepository(context: Context) : ShellRepository {
             else hosts.value.map { if (it.id == host.id) updated else it }
         store.saveHosts(result, host.id, password, removePassword = host.authType != AuthType.PASSWORD)
         savedHosts.value = result
+    }
+
+    override fun prefersMosh(id: String) = store.note("mosh.$id") == "yes"
+    override fun hasProxy(id: String) = store.note("proxy.$id").isNotBlank()
+
+    @Synchronized
+    override fun saveHost(host: Host, password: String?, mosh: Boolean) {
+        upsertHost(host, password)
+        if (prefersMosh(host.id) != mosh) store.note("mosh.${host.id}", if (mosh) "yes" else "")
+    }
+
+    override suspend fun testHost(host: Host, password: String?, confirm: ConfirmHost) {
+        val connection = ssh.connectDraft(host, password, confirm)
+        withContext(NonCancellable + Dispatchers.IO) { connection.close() }
     }
 
     @Synchronized
@@ -150,6 +177,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
             password?.fill(0)
         }
         savedHosts.value = hosts.value + copy
+        if (prefersMosh(id)) store.note("mosh.${copy.id}", "yes")
         return copy.id
     }
 
@@ -274,12 +302,36 @@ class DeviceShellRepository(context: Context) : ShellRepository {
             recordConnection(hostId,terminal=true)
             return transport
         }
-        val connection = ssh.connect(hostId, confirm, host.endpoint)
+        val generation = fileConnections.generation
+        // Never add a reconnecting tab to a transport that just reported a network failure.
+        val borrowed = if (initial) terminals.borrow(hostId) else null
+        if (borrowed != null) {
+            try {
+                return openShell(host, borrowed, initial, mux, folder)
+            } catch (rejected: SharedChannelRejected) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            }
+        }
+        val fresh = ssh.connect(hostId, confirm, host.endpoint)
+        val lease = synchronized(terminals) {
+            terminals.attach(hostId, fresh, generation == fileConnections.generation)
+        }
+        return openShell(host, lease, initial, mux, folder)
+    }
+
+    private class SharedChannelRejected(cause: Exception) : Exception(cause)
+
+    private suspend fun openShell(host: Host, lease: TerminalConnections.Lease, initial: Boolean,
+                                  mux: String?, folder: String?): SshTerminal {
+        val hostId = host.id
+        val connection = lease.connection
+        var opening: com.jcraft.jsch.ChannelShell? = null
         var terminal: SshTerminal? = null
         var startupCommand: String? = null
         try {
             return runInterruptible(Dispatchers.IO) {
                 val shell = connection.session.openChannel("shell") as com.jcraft.jsch.ChannelShell
+                opening = shell
                 store.note("env.$hostId").lines().filter{it.contains('=')}.forEach{shell.setEnv(it.substringBefore('='),it.substringAfter('='))}
                 shell.setPtyType("xterm-256color")
                 shell.setAgentForwarding(host.agentForwarding && host.authType == AuthType.KEY)
@@ -287,7 +339,13 @@ class DeviceShellRepository(context: Context) : ShellRepository {
                 val output = shell.outputStream
                 // JSch treats a channel connect timeout as a request for resize replies.
                 // Window changes must stay asynchronous while terminal input is flowing.
-                shell.connect()
+                try {
+                    shell.connect()
+                } catch (e: com.jcraft.jsch.JSchException) {
+                    // MaxSessions can reject an extra channel. No startup input has been sent yet.
+                    if (lease.reused) throw SharedChannelRejected(e)
+                    throw e
+                }
                 if(folder!=null){
                     require(folder.none{it.isISOControl()})
                     output.write(("cd "+quote(folder)+"\r").toByteArray())
@@ -301,11 +359,17 @@ class DeviceShellRepository(context: Context) : ShellRepository {
                 }
                 startupCommand = host.startupCommand.takeIf { initial && folder==null && mux==null && it.isNotBlank() }
                 recordConnection(hostId, terminal = true)
+                val result = SshTerminal(lease, shell, input, output) { terminalClosed(hostId) }
+                terminal = result
                 detector.request(host, connection.session)
-                SshTerminal(connection, shell, input, output) { terminalClosed(hostId) }.also { terminal = it }
+                result
             }.also { startupCommand?.let { runCatching { recordCommand(hostId, it, CommandSource.STARTUP) } } }
         } catch (error: Throwable) {
-            withContext(NonCancellable + Dispatchers.IO) { terminal?.close() ?: connection.close() }
+            withContext(NonCancellable + Dispatchers.IO) {
+                lease.retire()
+                if (terminal != null) terminal.close()
+                else try { opening?.disconnect() } finally { lease.close() }
+            }
             throw error
         }
     }
@@ -315,7 +379,25 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         if (hostId != LocalLinux.HostId) null else runInterruptible(Dispatchers.IO) { LocalLinux.files().block() }
 
     override suspend fun browse(hostId: String, path: String, confirm: ConfirmHost): RemoteDirectory =
-        local(hostId) { browse(path) } ?: sftp(hostId, confirm, record = true) { readDirectory(path) }
+        local(hostId) { browse(path) } ?: browseRemote(hostId, path, confirm)
+
+    private suspend fun browseRemote(hostId: String, path: String, confirm: ConfirmHost): RemoteDirectory {
+        val version = snapshots.generation
+        try {
+            val result = try {
+                sftp(hostId, confirm, record = true, listing = true) { readDirectory(path) }
+            } catch (stale: StaleListing) {
+                // A server can expire a subsystem before the SSH socket reports it.
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                sftp(hostId, confirm, record = true, listing = true) { readDirectory(path) }
+            }
+            snapshots.rememberFolder(version, hostId, path, result)
+            return result
+        } catch (failure: Exception) {
+            snapshots.rememberFolder(version, hostId, path, null)
+            throw failure
+        }
+    }
 
     private fun ChannelSftp.readDirectory(path: String): RemoteDirectory {
         val actualPath = if (path.isEmpty()) pwd() else realpath(path)
@@ -337,7 +419,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     }
 
     override suspend fun mkdir(hostId: String, folder: String, path: String, confirm: ConfirmHost): Result<RemoteDirectory> =
-        local(hostId) { mkdir(path); runCatching { browse(folder) } } ?: sftp(hostId, confirm, record = true) {
+        local(hostId) { mkdir(path); runCatching { browse(folder) } } ?: sftp(hostId, confirm, record = true, mutating = true) {
             mkdir(path)
             runCatching { readDirectory(folder) }
         }
@@ -347,7 +429,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         progress: TransferProgress,
     ): Result<RemoteDirectory> =
         local(hostId) { upload(path, source, progress); runCatching { browse(folder) } } ?:
-        sftp(hostId, confirm, record = true) {
+        sftp(hostId, confirm, record = true, mutating = true) {
             val destination = path.literalPath()
             val staging = "${path.substringBeforeLast('/')}/.shelly-upload-${UUID.randomUUID()}".literalPath()
             fun ensureAvailable() = ensureMissing(destination)
@@ -429,7 +511,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     override suspend fun writeFile(
         hostId: String, folder: String, path: String, bytes: ByteArray, expected: FileVersion?, confirm: ConfirmHost,
     ) = local(hostId) { SavedFile(writeFile(path, bytes, expected), runCatching { browse(folder) }) } ?:
-        sftp(hostId, confirm, record = true) {
+        sftp(hostId, confirm, record = true, mutating = true) {
         val target = path.literalPath()
         val current = stat(target)
         require(!current.isDir) { "Only files can be edited." }
@@ -440,7 +522,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     }
 
     override suspend fun rename(hostId: String, folder: String, from: String, to: String, confirm: ConfirmHost) =
-        local(hostId) { rename(from, to); runCatching { browse(folder) } } ?: sftp(hostId, confirm, record = true) {
+        local(hostId) { rename(from, to); runCatching { browse(folder) } } ?: sftp(hostId, confirm, record = true, mutating = true) {
             // Servers with posix-rename replace an existing target silently, so check first.
             ensureMissing(to.literalPath())
             rename(from.literalPath(), to.literalPath())
@@ -448,7 +530,7 @@ class DeviceShellRepository(context: Context) : ShellRepository {
         }
 
     override suspend fun delete(hostId: String, folder: String, path: String, confirm: ConfirmHost) =
-        local(hostId) { delete(path); runCatching { browse(folder) } } ?: sftp(hostId, confirm, record = true) {
+        local(hostId) { delete(path); runCatching { browse(folder) } } ?: sftp(hostId, confirm, record = true, mutating = true) {
             require(path.trimEnd('/').isNotEmpty()) { "Shelly will not delete the root folder." }
             removeTree(path)
             runCatching { readDirectory(folder) }
@@ -534,36 +616,51 @@ class DeviceShellRepository(context: Context) : ShellRepository {
     override suspend fun forgetHost(endpoint: String) = runInterruptible(Dispatchers.IO) { store.forgetHost(endpoint) }
 
 
+    private class StaleListing(cause: Exception) : Exception(cause)
+
     internal suspend fun <T> sftp(
         hostId: String, confirm: ConfirmHost, record: Boolean = false,
-        expectedEndpoint: String? = null, block: ChannelSftp.() -> T,
+        expectedEndpoint: String? = null, mutating: Boolean = false, listing: Boolean = false, block: ChannelSftp.() -> T,
     ): T {
         require(hostId != LocalLinux.HostId) { "Files are not available for the local Linux terminal." }
         val version = fileConnections.generation
         val target = checkNotNull(host(hostId)) { "This host has been removed." }
         check(expectedEndpoint == null || expectedEndpoint == target.endpoint) { "The saved connection changed." }
         val cached = fileConnections.take(hostId, version)
-        val connection = if (cached != null && cached.sessions.all { it.isConnected }) cached else {
-            if (cached != null) withContext(NonCancellable + Dispatchers.IO) { cached.close() }
-            ssh.connect(hostId, confirm, target.endpoint)
+        val transport = if (cached != null && cached.chain.sessions.all { it.isConnected }) cached else {
+            if (cached != null) withContext(NonCancellable + Dispatchers.IO) { cached.chain.close() }
+            SftpConnections.Transport(ssh.connect(hostId, confirm, target.endpoint))
         }
+        val connection = transport.chain
         var successful = false
         try {
             val result = TransferWatchdog.watch(abort = { connection.session.disconnect() }) {
-                val channel = connection.session.openChannel("sftp") as ChannelSftp
+                val warm = transport.listing?.takeIf { listing && it.isConnected && !it.isClosed }
+                if (warm == null) transport.listing?.disconnect()
+                transport.listing = null
+                val channel = warm ?: (connection.session.openChannel("sftp") as ChannelSftp)
                 try {
-                    channel.connect(15_000)
+                    if (warm == null) channel.connect(15_000)
                     if (record) detector.request(target, connection.session)
-                    channel.block()
+                    if (mutating) snapshots.clear()
+                    try {
+                        channel.block().also { if (listing) transport.listing = channel }
+                    } catch (e: Exception) {
+                        if (warm != null && !mutating && (!channel.isConnected || channel.isClosed ||
+                            e is SftpException && e.id == ChannelSftp.SSH_FX_CONNECTION_LOST)) throw StaleListing(e)
+                        throw e
+                    } finally {
+                        if (mutating) snapshots.clear()
+                    }
                 } finally {
-                    channel.disconnect()
+                    if (transport.listing == null) channel.disconnect()
                 }
             }
             successful = true
             return result
         } finally {
             // Failed or cancelled writes must never be retried implicitly.
-            if (successful) fileConnections.release(hostId, version, connection)
+            if (successful) fileConnections.release(hostId, version, transport)
             else withContext(NonCancellable + Dispatchers.IO) { connection.close() }
         }
     }

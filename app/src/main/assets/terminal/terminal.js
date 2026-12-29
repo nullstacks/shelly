@@ -1,7 +1,7 @@
 (() => {
   const container = document.getElementById('terminal');
   const terminal = new Terminal({
-    fontFamily: 'monospace', cursorBlink: true, scrollback: 3000, theme: { background: '#10151d', foreground: '#dfe9fa', cursor: '#8bd9ff' },
+    fontFamily: 'monospace', cursorBlink: false, scrollback: 3000, theme: { background: '#10151d', foreground: '#dfe9fa', cursor: '#8bd9ff' },
     linkHandler: { activate() {} }
   });
   const fit = new FitAddon.FitAddon();
@@ -207,9 +207,10 @@
   terminal.onResize(scheduleSessionPreview);
   const loadedFonts = new Map();
   let configuration = 0;
-  window.shellyConfigure = async (fontSize, theme, fontFile, min = 8, max = 32, sessionPreviews = false) => {
+  window.shellyConfigure = async (fontSize, theme, fontFile, min = 8, max = 32, sessionPreviews = false, blink = true) => {
     const version = ++configuration;
     configuring = true;
+    terminal.options.cursorBlink = blink && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     terminal.options.theme = theme;
     document.body.style.backgroundColor = theme.background;
     let fontFamily = 'monospace';
