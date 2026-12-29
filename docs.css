@@ -14,6 +14,11 @@ html:not(.js) .js-only{display:none}
 .shore p{margin-top:14px;max-width:min(30em,54vw);font-size:1.1875rem}
 .shore .btn{margin-top:22px}
 .shore-crab{position:absolute;z-index:1;right:max(6%,calc(50% - 520px));bottom:14px;width:clamp(112px,16vw,190px)}
+:is(.privacy,.terms) .shore{padding-bottom:clamp(242px,34vw,268px)}
+.docs.privacy{--c:#a3efdd}
+.docs.terms{--c:#ffcaac}
+.privacy .shore{--sky:#103858;--sea-1:#0a465c;--sea-2:#098687;--sand-2:#284669;color:#fff}
+.terms .shore{--sky:#ffb69d;--sea-1:#cc79ae;--sea-2:#725eaa;--sand-2:#ffba78}
 .guide .shore-crab{width:clamp(104px,13vw,150px)}
 .shore .still{left:auto;right:16px}
 .shore.dark{color:var(--pale)}

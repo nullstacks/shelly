@@ -62,7 +62,7 @@ ${[['guide.html', 'Guide'], ['changelog.html', 'Changelog'], ['security.html', '
   </nav>
   <a class="btn small" href="https://github.com/nullstacks/shelly/releases/latest">Download</a>
 </header>
-<section class="shore" data-sky="${['privacy.html', 'terms.html'].includes(file) ? 'guide' : file.replace('.html', '')}"${night ? ' data-night' : ''}>
+<section class="shore" data-sky="${file.replace('.html', '')}"${night ? ' data-night' : ''}>
   <div class="scene" aria-hidden="true"></div>
   <div class="shore-copy">
     <h1>${head}</h1>
@@ -136,7 +136,7 @@ for (const [name, title, about, crab, size] of [
   const source = name.toUpperCase() + '.md', policyText = text('../' + source);
   const doc = D.guide(policyText);
   page({
-    file: name + '.html', title, head: title, about, crab, size,
+    file: name + '.html', title, head: title, about, crab, size, night: name === 'privacy',
     main: `<main id="main" class="read">
 <aside class="side"><details class="toc" open><summary>Contents${icon('ExpandMore')}</summary><ol id="toc">${doc.toc}</ol></details></aside>
 <div class="column">${status(source)}<div class="prose" id="content">${doc.body}</div></div>
