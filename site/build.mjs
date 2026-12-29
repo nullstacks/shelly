@@ -12,7 +12,7 @@ const guide = text('../docs/GUIDE.md'), log = text('../CHANGELOG.md'), policy = 
 
 let releases;
 try {
-  const r = await fetch('https://api.github.com/repos/nullstacks/shelly/releases?per_page=100', { headers: { 'User-Agent': 'docs-build' } });
+  const r = await fetch('https://api.github.com/repos/nullstacks/shelly/releases?per_page=100&v=' + encodeURIComponent(log.match(/^# Shelly ([\d.]+)/)?.[1] || ''), { headers: { 'User-Agent': 'docs-build' } });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   releases = D.slim(await r.json());
 } catch (e) {

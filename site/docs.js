@@ -52,13 +52,15 @@ async function get(url, type) {
   } finally { clearTimeout(t); }
 }
 async function liveReleases() {
+  const version = saved.releases?.[0]?.v || '';
+  const cacheKey = 'releases-' + version;
   try {
-    const kept = JSON.parse(localStorage.getItem('releases'));
+    const kept = JSON.parse(localStorage.getItem(cacheKey));
     if (kept && Date.now() - kept.at < 600000 && kept.list?.length) return kept.list;
   } catch { /* nothing kept */ }
-  const list = D.slim(await get('https://api.github.com/repos/nullstacks/shelly/releases?per_page=100', 'json'));
+  const list = D.slim(await get('https://api.github.com/repos/nullstacks/shelly/releases?per_page=100&v=' + encodeURIComponent(version), 'json'));
   if (!list.length) throw new Error('no releases');
-  try { localStorage.setItem('releases', JSON.stringify({ at: Date.now(), list })); } catch { /* private window */ }
+  try { localStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), list })); } catch { /* private window */ }
   return list;
 }
 let releasesLive = false;
