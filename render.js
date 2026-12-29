@@ -1,7 +1,7 @@
 // Turns the Markdown files on GitHub into page content. The browser and build.mjs both use this file.
 (root => {
   const REPO = 'https://github.com/nullstacks/shelly', RAW = 'https://raw.githubusercontent.com/nullstacks/shelly/main/';
-  const PAGES = { 'docs/GUIDE.md': 'guide.html', 'CHANGELOG.md': 'changelog.html', 'SECURITY.md': 'security.html' };
+  const PAGES = { 'docs/GUIDE.md': 'guide.html', 'CHANGELOG.md': 'changelog.html', 'SECURITY.md': 'security.html', 'PRIVACY.md': 'privacy.html', 'TERMS.md': 'terms.html' };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const plain = tokens => (tokens || []).map(t => (t.tokens ? plain(t.tokens) : t.type === 'html' ? '' : t.text ?? '')).join('')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");

@@ -1,4 +1,4 @@
-// Refreshes the saved copies inside guide.html, changelog.html and security.html.
+// Refreshes the saved copies inside the documentation and policy pages.
 // Run before publishing: node site/build.mjs
 import { readFileSync as read, writeFileSync as write } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ const guide = text('../docs/GUIDE.md'), log = text('../CHANGELOG.md'), policy = 
 
 let releases;
 try {
-  const r = await fetch('https://api.github.com/repos/nullstacks/shelly/releases?per_page=100', { headers: { 'User-Agent': 'docs-build' } });
+  const r = await fetch('https://api.github.com/repos/nullstacks/shelly/releases?per_page=100&v=' + encodeURIComponent(log.match(/^# Shelly ([\d.]+)/)?.[1] || ''), { headers: { 'User-Agent': 'docs-build' } });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   releases = D.slim(await r.json());
 } catch (e) {
@@ -62,7 +62,7 @@ ${[['guide.html', 'Guide'], ['changelog.html', 'Changelog'], ['security.html', '
   </nav>
   <a class="btn small" href="https://github.com/nullstacks/shelly/releases/latest">Download</a>
 </header>
-<section class="shore" data-sky="${file.replace('.html', '')}"${night ? ' data-night' : ''}>
+<section class="shore" data-sky="${['privacy.html', 'terms.html'].includes(file) ? 'guide' : file.replace('.html', '')}"${night ? ' data-night' : ''}>
   <div class="scene" aria-hidden="true"></div>
   <div class="shore-copy">
     <h1>${head}</h1>
@@ -78,6 +78,8 @@ ${main}
     <a href="guide.html">User guide</a>
     <a href="changelog.html">Changelog</a>
     <a href="security.html">Security</a>
+    <a href="privacy.html">Privacy Policy</a>
+    <a href="terms.html">Terms of Use</a>
     <a href="https://github.com/nullstacks/shelly">GitHub</a>
     <a href="https://github.com/nullstacks/shelly/issues/new/choose">Report a bug</a>
   </nav>
@@ -127,4 +129,19 @@ page({
 </main>`,
   saved: { date, md: { 'SECURITY.md': policy, 'docs/GUIDE.md': guide }, releases },
 });
-console.log(`Saved the guide, ${releases.length} releases and the security policy.`);
+for (const [name, title, about, crab, size] of [
+  ['privacy', 'Privacy Policy', 'What stays on your device and what you share when you connect.', 'access', [290, 269]],
+  ['terms', 'Terms of Use', 'Using Shelly, connecting to hosts and sharing the software.', 'about', [396, 388]],
+]) {
+  const source = name.toUpperCase() + '.md', policyText = text('../' + source);
+  const doc = D.guide(policyText);
+  page({
+    file: name + '.html', title, head: title, about, crab, size,
+    main: `<main id="main" class="read">
+<aside class="side"><details class="toc" open><summary>Contents${icon('ExpandMore')}</summary><ol id="toc">${doc.toc}</ol></details></aside>
+<div class="column">${status(source)}<div class="prose" id="content">${doc.body}</div></div>
+</main>`,
+    saved: { date, md: { [source]: policyText } },
+  });
+}
+console.log(`Saved the guide, ${releases.length} releases and the security, privacy and terms pages.`);
