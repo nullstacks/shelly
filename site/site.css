@@ -161,16 +161,16 @@ h1{font-size:clamp(2.9rem,7.4vw,6rem);line-height:.95;letter-spacing:-.035em}
 .tablet img{width:100%;border:7px solid var(--ink);border-radius:22px}
 
 /* privacy */
-.privacy{background:var(--purple);color:#fff}
+section.privacy{background:var(--purple);color:#fff}
 .privacy-in{max-width:1240px;margin:auto;padding:clamp(72px,9vw,120px) var(--gut)}
 .privacy-head{display:flex;align-items:center;gap:clamp(20px,4vw,48px)}
 .privacy-head img{width:clamp(110px,16vw,200px)}
-.privacy h2{font-size:clamp(2.3rem,5.6vw,4.75rem);max-width:10em}
-.privacy dl{display:grid;grid-template-columns:1fr 1fr;gap:36px clamp(32px,7vw,100px);margin-top:clamp(40px,5vw,64px)}
-.privacy dt{display:flex;align-items:center;gap:12px;font:700 1.375rem var(--display)}
-.privacy dt .i{color:var(--yellow)}
-.privacy dd{margin-top:6px;max-width:32em;color:var(--pale)}
-.privacy ::selection{color:var(--ink)}
+section.privacy h2{font-size:clamp(2.3rem,5.6vw,4.75rem);max-width:10em}
+section.privacy dl{display:grid;grid-template-columns:1fr 1fr;gap:36px clamp(32px,7vw,100px);margin-top:clamp(40px,5vw,64px)}
+section.privacy dt{display:flex;align-items:center;gap:12px;font:700 1.375rem var(--display)}
+section.privacy dt .i{color:var(--yellow)}
+section.privacy dd{margin-top:6px;max-width:32em;color:var(--pale)}
+section.privacy ::selection{color:var(--ink)}
 
 /* start */
 .start{max-width:1240px;margin:auto;padding:clamp(80px,11vw,150px) var(--gut) 0}
@@ -204,7 +204,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:cen
 footer nav{display:flex;flex-wrap:wrap;gap:0 24px}
 footer nav a{display:flex;align-items:center;min-height:44px;text-decoration:none}
 footer nav a:hover{text-decoration:underline}
-.night :focus-visible,footer :focus-visible,.privacy :focus-visible{outline-color:var(--yellow)}
+.night :focus-visible,footer :focus-visible,section.privacy :focus-visible{outline-color:var(--yellow)}
 
 /* trail */
 .trail{position:relative;height:84px;margin-top:28px}
@@ -245,7 +245,7 @@ footer nav a:hover{text-decoration:underline}
   .fonts{grid-template-columns:1fr}
   .more>div{height:auto}
   .more .looks,.more .backup{height:380px;gap:18px}
-  .privacy dl{grid-template-columns:1fr}
+  section.privacy dl{grid-template-columns:1fr}
   .privacy-head{flex-direction:column;align-items:flex-start}
 }
 

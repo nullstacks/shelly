@@ -19,6 +19,14 @@
   // Page headers keep the same coast under a different sky.
   const SEA = { sea: ['#86b4ff', '#6594f0', '#4d79d8'], ink: [['#6fa0f2', '#b5d1ff'], ['#4f7fdf', '#98bbff'], ['#3b66c4', '#83a8f5']] };
   const SKIES = {
+    privacy: { ...NIGHT, sky: '#102947', bands: ['#102947', '#103858', '#13516b', '#16667a'], dust: '#6ab8cd',
+      near: '#9bf7e3', cloud: '#1a4863', cloudInk: '#265b77', orb: '#defff7', orbInk: ['#b3ebed', '#91d7db', '#72becf'],
+      sea: ['#0a465c', '#0b6471', '#098687'], ink: [['#146384', '#53b9bb'], ['#0e7889', '#6cdfd0'], ['#126579', '#79e9cd']],
+      foam: '#c8fff1', glint: ['#dcfff5', '#79efdf'], wet: '#246183', sand: '#284669', grain: ['#41688a', '#417da3', '#8dbad6'] },
+    terms: { ...DAY, sky: '#ffb796', bands: ['#ffa6a4', '#ffb69d', '#ffca96', '#ffdb8b'], dusts: ['#e38492', '#f09889', '#f2ab80', '#eab468'],
+      cloud: '#ffdfc2', cloudInk: '#ffba9c', near: '#933f60', orb: '#fff4bf', orbInk: ['#ffe995', '#ffcc64', '#ffb654'],
+      sea: ['#cc79ae', '#996cb0', '#725eaa'], ink: [['#bb659e', '#ffd1c5'], ['#80549a', '#f39fb5'], ['#624b98', '#bf9cd6']],
+      foam: '#fff0ce', glint: ['#fff7ba', '#ffbd7d'], wet: '#ef8e72', sand: '#ffba78', grain: ['#df715f', '#f59c5d', '#ffebad'] },
     guide: { ...DAY, sky: '#ffd23f', dust: '#e3a90f', near: '#7a4e00', cloud: '#ffe996', cloudInk: '#eebd35', orb: '#ff8a66', orbInk: ['#ffb097', '#f07048', '#d9552e'], glint: ['#ffd9cb', '#ffb49c'] },
     changelog: { ...DAY, ...SEA, sky: '#8fe8cf', dust: '#4fbf9f', near: '#0c6b52', cloud: '#d8faef', cloudInk: '#86d6bf' },
     security: { ...NIGHT, sky: '#6426bd', dust: '#9c70e2', near: '#e3cfff', cloud: '#7335cd', cloudInk: '#9562de', sea: ['#4a2398', '#3b1b80', '#2d1469'], ink: [['#5d33b0', '#8a5fd8'], ['#4e2a9c', '#7a52c8'], ['#40207f', '#6b45b8']], wet: '#6d49b3', sand: '#8a63cf', grain: ['#a582e2', '#9871da', '#c4a8f2'] },
@@ -51,7 +59,7 @@
 
     canvas(parent) { const c = document.createElement('canvas'); parent.append(c); return c; }
 
-    theme(night) { this.night = night; this.pal = night ? NIGHT : SKIES[this.el.dataset.sky] || VIOLET; this.born = this.t; this.fit(); this.draw(); }
+    theme(night) { this.night = night || this.el.hasAttribute('data-night'); this.pal = night ? NIGHT : SKIES[this.el.dataset.sky] || VIOLET; this.born = this.t; this.fit(); this.draw(); }
 
     fit() {
       const w = this.el.clientWidth, h = this.el.clientHeight, d = min(2, devicePixelRatio || 1);
@@ -96,11 +104,21 @@
       this.orbY = this.sea - this.orbR * (hero ? (small ? 0.45 : 0.62) : 1.35);
       this.towerX = floor(this.cols * (hero ? 0.9 : small ? 0.12 : 0.13));
       if (this.strip) {
-        this.sea = max(h * 0.7, low + (small ? 44 : 26)); this.shore = max(h * 0.88, this.sea + 40);
+        const custom = this.pal === SKIES.privacy || this.pal === SKIES.terms;
+        // Leave room for the skyline even when the subtitle wraps or glyphs get larger.
+        const clearance = custom ? min(8 * this.ch + 12, h - low - 108) : small ? 44 : 26;
+        this.sea = max(h * 0.7, low + clearance);
+        this.shore = max(h * 0.88, this.sea + 40);
+        this.firstSceneryRow = Math.ceil((low + 10) / this.ch);
         const g = (this.shore - this.sea) / 3;
         this.tops = [this.sea, this.sea + g * 0.85, this.sea + g * 1.85];
         this.orbR = small ? 34 : min(84, w * 0.08); this.orbX = w * (small ? 0.2 : 0.63); this.orbY = this.sea - this.orbR * (small ? 0.2 : 0.75);
         this.towerX = floor(this.cols * 0.5);
+        if (custom) {
+          this.orbX = w * (small ? (this.night ? .28 : .72) : .66);
+          this.orbR = min(this.orbR, (this.sea - low - 12) / (this.night ? 2.16 : 1.45));
+          this.orbY = this.sea - this.orbR * (this.night ? 1.16 : .45);
+        }
       }
       this.paintSky();
       if (this.front) this.drawFront();
@@ -156,6 +174,57 @@
         const top = round(this.frontTop(c * this.cw) * d / 2) * 2;
         g.fillStyle = pal.front; g.fillRect(c * pw, top, pw, this.front.height - top);
         for (let r = Math.ceil(top / ph); r < this.rows; r++) this.grains(g, c, r, pal.frontGrain, r - top / ph);
+      }
+    }
+
+    // The headlands leave a channel of moonlight between them.
+    cove(horizon) {
+      const { cols, t } = this;
+      for (let c = 0; c < cols; c++) {
+        const edge = min(c, cols - 1 - c);
+        const height = floor((1 - edge / (cols * .28)) * (4 + sin(c * .38)) + hash(c, 3));
+        if (height < 1) continue;
+        this.cell('#092b42', c, horizon - height + 1, 1, height + 2);
+        this.at('^', '#59adac', c, horizon - height + 1);
+      }
+      // A sheltered cabin with a flickering window.
+      const x = floor(cols * .49) - 3, y = max(this.firstSceneryRow + 2, horizon - 3);
+      this.cell('#092b42', x - 3, y + 3, 13, 3);
+      this.cell('#123248', x, y, 7, 4);
+      for (let i = 0; i < 3; i++) {
+        this.cell('#54d5bd', x + 2 - i, y - 2 + i, 3 + 2 * i);
+        this.text(['='.repeat(3 + 2 * i)], '#148b8a', x + 2 - i, y - 2 + i);
+      }
+      this.cell('#092b42', x - 1, y, 9);
+      this.cell(sin(t * 2) > 0 ? '#ffce75' : '#ffe49d', x + 1, y + 1, 2);
+      this.text(['[]'], '#9b623c', x + 1, y + 1);
+      this.cell('#19536a', x + 4, y + 1, 2, 2);
+      for (const side of [-1, 1]) {
+        const trunk = x + 3 + side * 6;
+        for (let i = 0; i < 3; i++) {
+          this.cell('#093c48', trunk - i, y + i, 1 + 2 * i);
+          this.at('^', '#379c91', trunk - i, y + i);
+        }
+      }
+    }
+
+    // Timber jetty, striped posts and a pennant blowing out over the water.
+    pier(horizon) {
+      const { cols, t } = this;
+      const end = min(floor(cols * .38), 36), y = horizon - 2;
+      for (let c = end - 1; c >= 0; c -= 5) {
+        this.cell('#432b58', c, y - 1, 1, 6);
+        this.cell('#fff0cb', c, y - 1);
+        this.at('=', '#f79373', c, y - 1);
+      }
+      this.cell('#542c51', 0, y, end + 1);
+      this.text(['='.repeat(end + 1)], '#b06768', 0, y);
+      const mast = end - 2, top = max(this.firstSceneryRow, y - 5);
+      this.cell('#542c51', mast, top, 1, y - top);
+      for (let i = 0; i < 6; i++) {
+        const row = top + (i > 2 && sin(t * 2.3 - i * .45) > 0 ? 1 : 0);
+        this.cell('#d34555', mast + i + 1, row, 1, i < 3 ? 2 : 1);
+        this.at('>', '#ffbb80', mast + i + 1, row);
       }
     }
 
@@ -224,7 +293,11 @@
         }
       });
 
-      if (this.night && !(this.strip && this.w < 900)) {
+      if (pal === SKIES.privacy) {
+        this.cove(horizon);
+      } else if (pal === SKIES.terms) {
+        this.pier(horizon);
+      } else if (this.night && !(this.strip && this.w < 900)) {
         // Lighthouse beam
         const a = beamSide > 0 ? beam * 0.35 - 0.12 : PI - beam * 0.35 + 0.12, L = this.w * 0.75;
         ctx.save(); ctx.scale(d, d);
