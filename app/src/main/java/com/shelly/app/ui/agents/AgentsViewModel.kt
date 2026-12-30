@@ -397,6 +397,8 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
         private set
     /** Sent, but not in the conversation yet. */
     val pending = mutableStateListOf<String>()
+    private val queues = mutableMapOf<String, FollowUps>()
+    val followUps get() = queues.getOrPut(currentFile) { FollowUps() }
     private var sent = ""
     var reader by mutableStateOf<TranscriptReader?>(null)
         private set
@@ -419,6 +421,12 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
     var pulls by mutableStateOf<PullRequests?>(null)
     val viewed = mutableStateMapOf<String, Int>()
     val pictures = Pictures(link)
+    val position = ChatPosition()
+    var transcriptRevision by mutableLongStateOf(0L)
+        private set
+    var currentFile by mutableStateOf("")
+        private set
+    fun rememberPosition(key: String) = position.store(key, items, scope)
     private val transcript = TranscriptSubscription(scope)
     private var folder = ""
     private var gitJob: Job? = null
@@ -582,12 +590,14 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
 
     suspend fun follow(kind: AgentKind, path: String) = transcript.watch(kind, path) { different ->
         if (different) {
+            currentFile = path
             items = emptyList()
             reader = null
             loaded = false
         }
         link.conversation(kind, path, waiting = { loaded = true }) { next, all ->
             items = all
+            transcriptRevision++
             settle()
             mode = null
             reader = next
@@ -606,6 +616,18 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
     suspend fun send(pane: AgentPane): Boolean {
         if (!canSend) return false
         val text = message()
+        if (!sendText(pane, text)) return false
+        if (message() == text) {
+            draft = TextFieldValue()
+            quotes.clear()
+            uploads.removeAll { !it.typed }
+        }
+        return true
+    }
+
+    /** Sending a saved follow-up or a control must leave the current draft intact. */
+    suspend fun sendText(pane: AgentPane, text: String): Boolean {
+        if (sending || text.isBlank()) return false
         if (text.length > 60_000) { problem = "This message is too long. Shorten it, or attach it as a file."; return false }
         sending = true
         problem = null
@@ -614,7 +636,6 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
             if (problem == null) {
                 sent = text
                 if (!text.startsWith("/")) pending += text
-                draft = TextFieldValue(); quotes.clear(); uploads.removeAll { !it.typed }
             }
             return problem == null
         } catch (failure: Exception) {
@@ -737,21 +758,21 @@ internal suspend fun AgentLink.conversation(kind: AgentKind, path: String, insid
 /** [opensTerminal] commands show a menu that only the terminal can display. */
 internal data class SlashCommand(val name: String, val detail: String, val opensTerminal: Boolean = false) {
     companion object {
-        fun builtIn(kind: AgentKind): List<SlashCommand> = when (kind) {
+        fun builtIn(kind: AgentKind): List<SlashCommand> = controls(kind) + when (kind) {
             AgentKind.Claude -> listOf(SlashCommand("clear", "Start a new conversation"), SlashCommand("compact", "Summarize to free up context"),
                 SlashCommand("context", "Show context use", true), SlashCommand("init", "Write a CLAUDE.md for this project"),
-                SlashCommand("model", "Choose a model", true), SlashCommand("permissions", "Manage permission rules", true),
+                SlashCommand("permissions", "Manage permission rules", true),
                 SlashCommand("resume", "Return to a past conversation", true), SlashCommand("usage", "Show plan limits", true))
             AgentKind.Codex -> listOf(SlashCommand("new", "Start a new conversation"), SlashCommand("compact", "Summarize to free up context"),
-                SlashCommand("init", "Write an AGENTS.md for this project"), SlashCommand("model", "Choose a model", true),
+                SlashCommand("init", "Write an AGENTS.md for this project"),
                 SlashCommand("permissions", "Choose what Codex may do", true), SlashCommand("hooks", "Review and trust hooks", true),
                 SlashCommand("resume", "Return to a past conversation", true), SlashCommand("review", "Review changes", true),
                 SlashCommand("status", "Show session settings", true))
             AgentKind.Pi -> listOf(SlashCommand("new", "Start a new conversation"), SlashCommand("compact", "Summarize to free up context"), SlashCommand("reload", "Reload extensions and settings"),
-                SlashCommand("model", "Choose a model", true), SlashCommand("thinking", "Choose how long it thinks", true), SlashCommand("resume", "Return to a past conversation", true),
+                SlashCommand("resume", "Return to a past conversation", true),
                 SlashCommand("tree", "Go back to an earlier message", true), SlashCommand("session", "Show session details", true), SlashCommand("settings", "Open settings", true))
             AgentKind.OpenCode -> listOf(SlashCommand("new", "Start a new conversation"), SlashCommand("compact", "Summarize to free up context"), SlashCommand("undo", "Undo the last message and its edits"),
-                SlashCommand("redo", "Bring back what was undone"), SlashCommand("models", "Choose a model", true), SlashCommand("agents", "Choose an agent", true),
+                SlashCommand("redo", "Bring back what was undone"), SlashCommand("agents", "Choose an agent", true),
                 SlashCommand("sessions", "Return to a past conversation", true), SlashCommand("status", "Show status", true))
             else -> emptyList()
         }

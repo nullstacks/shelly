@@ -157,7 +157,7 @@ internal fun ProjectTree(desk: AgentDesk, session: AgentSession, open: (String) 
             }
         }
         problem?.let { item { StatusBanner(it, true, Modifier.padding(PageGutter)) } }
-        if (folders[root] == null && problem == null) item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { ShellyProgress(Modifier.size(28.dp)) } }
+        if (folders[root] == null && problem == null) item { ShellySkeleton("Loading project files", SkeletonKind.Files, Modifier.padding(horizontal = 16.dp)) }
         else if (rows.isEmpty() && problem == null) item { WorkspaceEmpty(ShellIcons.FolderOpen, "Empty folder", "Files the agent creates appear here.") }
         items(rows, key = { it.path }) { row ->
             var menu by remember { mutableStateOf(false) }
@@ -267,7 +267,7 @@ internal fun AgentFile(vm: SftpViewModel, link: AgentLink, session: AgentSession
         Surface(Modifier.fillMaxSize(), color = ShellColors.Ink) {
             BannerHost {
                 FilePreviewScreen(preview, vm::closePreview, { save.launch(preview.file.name) }, vm::saveEdit, vm::dismissSaveProblem,
-                    vm::closePreview, vm::closePreview, { vm.openPreview(preview.location, preview.file, preview.position) }, onStash = vm::stash)
+                    null, vm::closePreview, { vm.openPreview(preview.location, preview.file, preview.position) }, onStash = vm::stash)
             }
         }
     }

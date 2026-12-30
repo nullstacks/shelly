@@ -66,7 +66,10 @@ internal fun AgentInbox(vm: AgentsViewModel, hosts: List<Host>, segments: @Compo
         }
         if (shown.isEmpty() && sessions.isNotEmpty()) item(key = "none") { WorkspaceEmpty(ShellIcons.SearchOff, "No matches", "Try a project, host or agent name.") }
         else if (watched.isNotEmpty() && sessions.isEmpty()) item(key = "quiet") {
-            WorkspaceEmpty(Pose.Sessions, "No agents running", "Agents started in tmux or Herdr on these hosts appear here by themselves.")
+            val loading = watched.map { vm.link(it.id).state.collectAsState().value }
+                .any { it == LinkState.Connecting || it == LinkState.Idle }
+            if (loading) ShellySkeleton("Looking for agents", SkeletonKind.Agents, Modifier.padding(horizontal = PageGutter))
+            else WorkspaceEmpty(Pose.Sessions, "No agents running", "Agents started in tmux or Herdr on these hosts appear here by themselves.")
         }
         if (watched.isNotEmpty()) item(key = "watched") {
             ShellySection(title = "Hosts") {
@@ -128,9 +131,7 @@ internal fun TmuxMissing(herdrOld: Boolean, modifier: Modifier = Modifier) {
             color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
         for (command in listOf("sudo apt install tmux", "brew install tmux")) Row(verticalAlignment = Alignment.CenterVertically) {
             Text(command, Modifier.weight(1f), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium.leftToRight())
-            ShellyIconButton({ clipboard.setText(androidx.compose.ui.text.AnnotatedString(command)); banner("Command copied") }) {
-                ShellIcon(ShellIcons.ContentCopy, "Copy $command", Modifier.size(19.dp))
-            }
+            ShellyCopyButton("Copy $command") { clipboard.setText(androidx.compose.ui.text.AnnotatedString(command)); banner("Command copied") }
         }
     }
 }

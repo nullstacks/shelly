@@ -72,7 +72,7 @@ internal fun History(desk: AgentDesk, branch: Branch?, choose: (Branch?) -> Unit
     val list = commits
     val uncommitted = branch == null && git.files.isNotEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = FloatingTabsSpace)) {
-        if (checking && list != null) item { ShellyProgress(Modifier.fillMaxWidth()) }
+        if (checking && list != null) item { ShellyAfterDelay { ShellyProgress(Modifier.fillMaxWidth()) } }
         if (branches.size > 1 || branch != null) item {
             Box(Modifier.padding(horizontal = 6.dp)) {
                 ShellyTextButton({ menu = true }) {
@@ -86,7 +86,7 @@ internal fun History(desk: AgentDesk, branch: Branch?, choose: (Branch?) -> Unit
             }
         }
         if (failed) item { WorkspaceEmpty(ShellIcons.History, "Couldn’t load history", "Refresh to try again.") }
-        else if (list == null) item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { ShellyProgress(Modifier.size(28.dp)) } }
+        else if (list == null) item { ShellySkeleton("Loading history", SkeletonKind.History, Modifier.padding(horizontal = 16.dp)) }
         else if (list.isEmpty()) item { WorkspaceEmpty(ShellIcons.History, "No commits yet", "The first commit will appear here.") }
         else historyRows(list, uncommitted, showChanges) { chosen = it }
     }

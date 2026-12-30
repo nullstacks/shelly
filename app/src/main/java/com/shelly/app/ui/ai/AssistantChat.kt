@@ -220,9 +220,8 @@ internal fun Chat(
                                 notify = ::notify)
                         }
                         if (latest && chat.busy) {
-                            if (turn.answer.isEmpty()) Text("Waiting for the model…",
-                                style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
-                            ShellyProgress(Modifier.fillMaxWidth())
+                            if (turn.answer.isEmpty()) ShellySkeleton("Waiting for the model…", SkeletonKind.Reply)
+                            else ShellyProgress(Modifier.fillMaxWidth())
                         }
                         if (latest && !chat.busy) chat.error?.let { StatusBanner(it, failed = true) }
                         if (turn.complete || (latest && !chat.busy)) ReplyActions(turn,

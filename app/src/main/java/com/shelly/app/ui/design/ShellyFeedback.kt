@@ -1,5 +1,7 @@
 package com.shelly.app.ui.design
 
+import com.shelly.app.ui.components.ShellIcon
+import com.shelly.app.ui.components.ShellIcons
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -17,6 +19,23 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.shelly.app.ui.theme.*
 import kotlinx.coroutines.delay
+
+@Composable
+internal fun ShellyCopyButton(label: String, copy: () -> Unit) {
+    var copies by remember { mutableIntStateOf(0) }
+    LaunchedEffect(copies) {
+        if (copies != 0) { delay(1200); copies = 0 }
+    }
+    ShellyIconButton({ copy(); copies++ }, Modifier.semantics {
+        contentDescription = label
+        if (copies != 0) stateDescription = "Copied"
+    }) {
+        Crossfade(copies != 0, animationSpec = tween(150), label = "Copy") { copied ->
+            ShellIcon(if (copied) ShellIcons.Check else ShellIcons.ContentCopy, null, Modifier.size(20.dp),
+                if (copied) ShellColors.Online else ShellColors.Accent)
+        }
+    }
+}
 
 internal val LocalBanner = staticCompositionLocalOf<(String) -> Unit> { {} }
 

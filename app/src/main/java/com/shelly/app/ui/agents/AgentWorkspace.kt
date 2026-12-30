@@ -71,7 +71,10 @@ internal fun AgentWorkspace(vm: AgentsViewModel, hostId: String, key: String, te
                     ShellyButton(link::retry) { Text("Try again") }
                 }
                 LinkState.Online -> WorkspaceEmpty(ShellIcons.Terminal, "This session has ended", "It is no longer on ${vm.host(hostId)?.label ?: "the host"}.")
-                else -> { ShellyProgress(Modifier.size(32.dp)); Text("Connecting to ${vm.host(hostId)?.label ?: "the host"}…", Modifier.padding(16.dp), color = ShellColors.TextLo) }
+                else -> ShellyAfterDelay {
+                    com.shelly.app.ui.terminal.ShellyGlyphRain(ShellColors.Accent, ShellColors.TextHi, Modifier.size(204.dp, 146.dp), "{}/<>[]01")
+                    Text("Connecting to ${vm.host(hostId)?.label ?: "the host"}…", Modifier.padding(16.dp), color = ShellColors.TextLo)
+                }
             }
             Spacer(Modifier.weight(1.4f))
         }
@@ -219,7 +222,7 @@ private fun WorkspacePage(vm: AgentsViewModel, desk: AgentDesk, session: AgentSe
                 when {
                     session.state == AgentState.Ended && pane.other == null && desk.usingShell && inTerminal -> Unit
                     session.state == AgentState.Ended -> Ended(vm, desk, session, gone, !desk.nothingToResume && !(chatReady && desk.loaded && desk.items.isEmpty()), openSession) { desk.terminal = true; desk.usingShell = true }
-                    inTerminal -> Unit
+                    inTerminal && (chatReady || ask == null || !online) -> Unit
                     ask != null && online -> RequestCard(session, ask, cardHeight, { desk.stop(pane) }, { desk.terminal = true }) { desk.answer(ask, it) }
                     session.state == AgentState.NeedsYou && online -> TerminalAnswer(session) { desk.terminal = true }
                     else -> AgentComposer(desk, session, attach) { desk.terminal = true }

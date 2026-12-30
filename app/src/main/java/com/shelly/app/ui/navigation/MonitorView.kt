@@ -198,20 +198,8 @@ internal fun MonitorView(
                                 "Monitoring paused",
                                 "Tap refresh for one reading or resume live updates.",
                             )
-                        else
-                            SurfaceCard {
-                                Row(
-                                    Modifier.padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    com.shelly.app.ui.design.ShellyProgress(Modifier.size(20.dp))
-                                    Text(
-                                        "Fetching ${mode.lowercase()}…",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                }
-                            }
+                        else ShellySkeleton("Fetching ${mode.lowercase()}…",
+                            if (mode == "Health") SkeletonKind.Health else SkeletonKind.Rows)
                     }
                 val reviewable = review != null && shown.isNotBlank()
                 if (mode != "Health" && reading.output.isNotBlank() && (reviewable || (isList && reading.warning.isEmpty())))

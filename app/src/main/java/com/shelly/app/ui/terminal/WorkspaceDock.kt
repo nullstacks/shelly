@@ -7,6 +7,9 @@ import com.shelly.app.ui.design.*
 import com.shelly.app.ui.components.ShellIcon
 import com.shelly.app.ui.components.GlassSurface
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.*
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -70,7 +73,7 @@ internal fun WorkspaceDockTabs(
             items(entries, key = { it.key }) { item ->
                 val selected = item.key == active
                 val tint = if (selected) ShellColors.Accent else ShellColors.TextLo
-                Row(Modifier.heightIn(min = TerminalControlHeight)
+                Row(Modifier.animateItem(fadeInSpec = ShellyMotion.tabIn, fadeOutSpec = ShellyMotion.tabOut).heightIn(min = TerminalControlHeight)
                     .selectable(selected, role = Role.Tab) { onSelect(item) }
                     .semantics {
                         if (item.type == WorkspaceTabType.Files) contentDescription =
@@ -82,11 +85,7 @@ internal fun WorkspaceDockTabs(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (item.type == WorkspaceTabType.Files)
                         ShellIcon(ShellIcons.compact(ShellIcons.FolderOpen), null, Modifier.size(16.dp), tint = ShellColors.Sky)
-                    else Box(Modifier.size(8.dp).background(when {
-                        item.connected -> ShellColors.Online
-                        item.connecting -> ShellColors.Amber
-                        else -> ShellColors.Offline
-                    }, androidx.compose.foundation.shape.RoundedCornerShape(50)))
+                    else ConnectionDot(item)
                     val compact = item.compactTitle?.takeIf { title ->
                         entries.count { it.type == WorkspaceTabType.Files && it.compactTitle == title } == 1
                     }
@@ -102,6 +101,27 @@ internal fun WorkspaceDockTabs(
             }
         }
     }
+}
+
+@Composable
+private fun ConnectionDot(item: WorkspaceDockItem) {
+    val color by animateColorAsState(when {
+        item.connected -> ShellColors.Online
+        item.connecting -> ShellColors.Amber
+        else -> ShellColors.Offline
+    }, tween(150), label = "Connection")
+    var previous by remember { mutableStateOf(item.connected) }
+    val size = remember { Animatable(1f) }
+    LaunchedEffect(item.connected) {
+        val pulse = !previous && item.connected
+        previous = item.connected
+        if (pulse) {
+            size.animateTo(1.4f, tween(110))
+            size.animateTo(1f, tween(160))
+        } else size.snapTo(1f)
+    }
+    Box(Modifier.size(8.dp).graphicsLayer { scaleX = size.value; scaleY = size.value }
+        .background(color, androidx.compose.foundation.shape.CircleShape))
 }
 
 @Composable

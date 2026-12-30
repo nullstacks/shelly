@@ -66,6 +66,14 @@ internal fun summary(steps: List<ChatItem.Step>): String {
 
 @Composable
 internal fun AgentChat(desk: AgentDesk, session: AgentSession, padding: PaddingValues, modifier: Modifier = Modifier) {
+    var opened by remember(desk, session.pane.folder) { mutableStateOf<String?>(null) }
+    opened?.let { path ->
+        AgentFile(rememberAgentFiles(session.hostId), desk.link, session, path) {
+            opened = null
+            desk.refreshGit()
+        }
+    }
+    var catchUp by rememberCatchUp(desk, session)
     val blocks = remember(desk.items) { chatBlocks(desk.items).asReversed() }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -74,18 +82,35 @@ internal fun AgentChat(desk: AgentDesk, session: AgentSession, padding: PaddingV
         snapshotFlow { list.isScrollInProgress to (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 120) }
             .collect { (moving, bottom) -> if (moving || bottom) follow = bottom }
     }
-    LaunchedEffect(blocks, desk.pending.size) { if (follow) list.scrollToItem(0) }
+    LaunchedEffect(blocks, desk.pending.size, catchUp) { if (follow) list.scrollToItem(0) }
     Box(modifier) {
         if (blocks.isEmpty() && desk.pending.isEmpty()) Column(Modifier.align(Alignment.Center).padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
             if (!desk.loaded && session.state != AgentState.Ready && session.state != AgentState.Open) {
-                ShellyProgress(Modifier.size(28.dp))
-                Text("Loading the conversation…", Modifier.padding(top = 12.dp), color = ShellColors.TextLo)
+                ShellySkeleton("Loading the conversation…", SkeletonKind.Reply, Modifier.padding(horizontal = PageGutter))
             } else if (desk.loaded && (desk.reader?.rows ?: 0) > 20) WorkspaceEmpty(ShellIcons.SearchOff, "Can’t show this conversation",
                 "This version of ${session.kind.label} saves it in a way Shelly doesn’t know yet. Use the terminal instead.")
             else if (session.state == AgentState.Ended) WorkspaceEmpty(Pose.Home, "No messages yet", "${session.kind.label} ended before the conversation began.")
             else WorkspaceEmpty(Pose.Home, "Ready in ${session.pane.project}", "Tell ${session.kind.label} what to do.")
         }
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = padding, reverseLayout = true, verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom)) {
+            catchUp?.let { update ->
+                item(key = "catch-up") {
+                    SurfaceCard(Modifier.padding(horizontal = PageGutter)) {
+                        ShellyListRow("Since you left", update.label, Modifier.clickable(onClickLabel = "Jump to first update") {
+                            val block = blocks.indexOfFirst { it.id == update.first || it.steps.any { step -> step.id == update.first } }
+                            if (block >= 0) {
+                                follow = false
+                                scope.launch {
+                                    val offset = desk.pending.size + if (session.state == AgentState.Working) 1 else 0
+                                    list.scrollToItem(block + offset + 1)
+                                }
+                            }
+                        }) {
+                            ShellyIconButton({ catchUp = null }) { ShellIcon(ShellIcons.Close, "Dismiss summary") }
+                        }
+                    }
+                }
+            }
             if (session.state == AgentState.Working) item(key = "working") {
                 val time = elapsed(session.report?.at ?: 0)
                 val step = (desk.items.lastOrNull() as? ChatItem.Step)?.takeIf { !it.done }
@@ -99,7 +124,7 @@ internal fun AgentChat(desk: AgentDesk, session: AgentSession, padding: PaddingV
                 PromptBubble(text, emptyList(), if (session.state == AgentState.Working) "Queued" else "Sending…") }
             items(blocks, key = { it.id }, contentType = { it.item?.javaClass ?: ChatBlock::class.java }) { block ->
                 val live = block === blocks.firstOrNull() && session.state == AgentState.Working
-                ChatRow(block, live)
+                ChatRow(block, live) { opened = it }
             }
         }
         if (!follow && blocks.isNotEmpty()) ShellyFilledIconButton({ follow = true; scope.launch { list.scrollToItem(0) } },
@@ -108,7 +133,7 @@ internal fun AgentChat(desk: AgentDesk, session: AgentSession, padding: PaddingV
 }
 
 @Composable
-internal fun ChatRow(block: ChatBlock, live: Boolean) {
+internal fun ChatRow(block: ChatBlock, live: Boolean, openFile: ((String) -> Unit)? = null) {
     val banner = LocalBanner.current
     when (val item = block.item) {
         is ChatItem.Prompt -> PromptBubble(item.text, item.images, null)
@@ -125,6 +150,7 @@ internal fun ChatRow(block: ChatBlock, live: Boolean) {
                     }
                 }, null, null, banner)
             }
+            if (openFile != null) ReplyFiles(item.text, folder, openFile)
         }
         is ChatItem.Thought -> Quiet("Thought", item.text)
         is ChatItem.Shell -> ShellRow(item)

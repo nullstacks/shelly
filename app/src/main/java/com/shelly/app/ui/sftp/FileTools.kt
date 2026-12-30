@@ -168,7 +168,9 @@ internal fun TransferCard(t: Transfer) {
             // The close button carries its own touch padding, so its glyph sits as far in as the leading icon.
             Row(Modifier.padding(start = CardInset, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).background(tone.copy(alpha = .13f), CircleShape), contentAlignment = Alignment.Center) {
-                    ShellIcon(symbol, null, Modifier.size(21.dp), tint = tone)
+                    androidx.compose.animation.Crossfade(symbol, animationSpec = androidx.compose.animation.core.tween(150), label = "Transfer status") {
+                        ShellIcon(it, null, Modifier.size(21.dp), tint = tone)
+                    }
                 }
                 Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(if (t.active && !t.paused && value == 1f) "Finishing" else if (t.active && value != null) "$label · ${(value * 100).toInt()}%" else label,

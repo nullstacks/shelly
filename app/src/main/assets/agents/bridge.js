@@ -54,7 +54,6 @@ export function connect(agent) {
   const key = place()
   if (!key) return null
   const open = new Set()
-  let count = 0
   let swept = 0
 
   // Taking the helper away turns this off at once, even in an agent that is already running.
@@ -78,11 +77,17 @@ export function connect(agent) {
   /** Offers a question to the phone. The agent's own prompt stays open: [close] this once that one is answered. */
   function ask(payload, answered) {
     if (!ready()) return { close() {} }
-    const id = `${key}.${process.pid}.${++count}`
+    const id = `${key}.${process.pid}.${crypto.randomBytes(12).toString("hex")}`
     const files = [path.join(run, "ask", id), path.join(run, "answer", id)]
     const clear = () => files.forEach((file) => quiet(() => fs.unlinkSync(file)))
     const close = () => { clearInterval(timer); open.delete(clear); clear() }
+    let refreshed = Date.now()
     const timer = setInterval(() => quiet(() => {
+      if (Date.now() - refreshed > 60000) {
+        refreshed = Date.now()
+        const time = new Date(refreshed)
+        fs.utimesSync(files[0], time, time)
+      }
       if (!fs.existsSync(files[1])) return
       const text = fs.readFileSync(files[1], "utf8")
       close()

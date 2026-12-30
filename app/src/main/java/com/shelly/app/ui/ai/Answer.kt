@@ -96,9 +96,7 @@ internal fun Answer(
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     color = ShellColors.TextLo, style = MaterialTheme.typography.labelMedium)
                                 if (actions) {
-                                    ShellyIconButton({ clipboard.setText(AnnotatedString(code)); notify("Code copied") }) {
-                                        ShellIcon(ShellIcons.ContentCopy, "Copy code", Modifier.size(19.dp))
-                                    }
+                                    ShellyCopyButton("Copy code") { clipboard.setText(AnnotatedString(code)); notify("Code copied") }
                                     ShellyIconButton({ onSave(code) }, enabled = code.isNotBlank()) {
                                         ShellIcon(ShellIcons.BookmarkAdd, "Save as snippet", Modifier.size(21.dp))
                                     }

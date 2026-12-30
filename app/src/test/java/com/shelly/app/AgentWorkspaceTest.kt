@@ -21,6 +21,52 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AgentWorkspaceTest {
+    @Test fun heldFollowUpsAreEditableUntilSent() {
+        val queue = FollowUps()
+        assertFalse(queue.save("   "))
+        assertFalse(queue.save(" /fork"))
+        assertFalse(queue.save("!pwd"))
+        assertTrue(queue.save("Run tests"))
+        assertTrue(queue.save("Run tests"))
+        val (first, second) = queue.entries
+        queue.moveUp(second)
+        assertSame(second, queue.entries.first())
+        assertTrue(queue.save("Run Android tests", second))
+        assertFalse(queue.save("Stale change", second))
+        assertTrue(queue.remove(first))
+        assertEquals("Run Android tests", queue.entries.single().text)
+    }
+
+    @Test fun replyPathsAreProjectRelativeAndSkipCodeExamples() {
+        val examples = listOf("Generated [report](docs/test%20results.md) and `src/App.kt`.",
+            "[again](/project/src/App.kt#L9)", "![photo](media/proof.png)", "[remote](https://example.org/report.md)",
+            "[outside](/project2/private.txt)", "[up](src/../../x.txt)", "[network](//other/path.txt)",
+            "```sh", "cat `example.kt`", "```").joinToString("\n")
+        assertEquals(listOf("/project/docs/test results.md", "/project/src/App.kt"), replyFiles(examples, "/project/"))
+        assertTrue(replyFiles(examples, "").isEmpty())
+    }
+
+    @Test fun returnSummaryMatchesAcrossReaderRestarts() {
+        val original = ChatItem.Prompt("old", "Run the tests")
+        val mark = original.marker()!!
+        val step = ChatItem.Step("a", StepKind.Edit, "Updated", "screen.kt", done = true)
+        val items = listOf(original.copy(id = "another"), step, step.copy(id = "b"),
+            step.copy(id = "c", target = "other.kt", failed = true), ChatItem.Reply("d", "Done"))
+        assertEquals(CatchUp("a", "1 reply · 3 steps · 1 edited file · 1 failed"), catchUp(items, mark))
+        assertNull(catchUp(items.drop(1), mark))
+        assertNull(catchUp(items, items.last().marker()!!))
+        assertNull(catchUp(items, ""))
+    }
+
+    @Test fun chatControlsUseTheAgentsOwnCommands() {
+        assertEquals(listOf("model", "fork"), controls(AgentKind.Codex).map { it.name })
+        assertEquals(listOf("model", "effort", "branch"), controls(AgentKind.Claude).map { it.name })
+        for (kind in listOf(AgentKind.Claude, AgentKind.Codex, AgentKind.Pi, AgentKind.OpenCode)) {
+            val commands = SlashCommand.builtIn(kind)
+            for (option in controls(kind)) assertTrue(commands.single { it.name == option.name }.opensTerminal)
+        }
+    }
+
     private fun pane(id: Int, tty: String, title: String = "host", folder: String = "/home/dev/web app", command: String = "bash", mark: String = "", full: Int = 0) =
         "P//:42//:%$id//:web-$id//:/dev/$tty//:0//:$command//:box//:$mark//:$full//:$folder//:$title"
 
@@ -454,6 +500,14 @@ class AgentWorkspaceTest {
 }
 """
         val merged = AgentHelper.merge(AgentKind.Claude, before)
+        for (kind in listOf(AgentKind.Claude, AgentKind.Codex)) {
+            val updated = AgentHelper.merge(kind, before)
+            assertTrue(AgentHelper.persistent(updated))
+            val legacy = updated.replace("PermissionRequest persistent", "PermissionRequest").replace("604800", "150")
+            assertTrue(AgentHelper.installed(kind, legacy))
+            assertFalse(AgentHelper.persistent(legacy))
+            assertEquals(updated, AgentHelper.merge(kind, legacy))
+        }
         assertTrue(AgentHelper.installed(AgentKind.Claude, merged))
         assertFalse(AgentHelper.installed(AgentKind.Claude, before))
         assertTrue("say done" in merged && "https://example.com/a" in merged)

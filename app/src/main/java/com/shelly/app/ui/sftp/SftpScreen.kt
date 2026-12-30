@@ -299,11 +299,7 @@ internal fun SftpScreen(
         navigationIcon = {
             if (selecting) ShellyIconButton(stopSelecting) { ShellIcon(ShellIcons.Close, "Stop selecting") }
             else if (searching) ShellyIconButton({ closeSearch() }) { ShellIcon(ShellIcons.ArrowBack, "Close search") }
-            else if (s.path.isNotEmpty() && s.path != "/") {
-                ShellyIconButton({ focus.clearFocus(); vm.up() }, enabled = !busy) {
-                    ShellIcon(ShellIcons.ArrowUpward, "Up one folder")
-                }
-            } else if (!embeddedDock) WorkspaceBack(onBack)
+            else if (!embeddedDock) WorkspaceBack(onBack)
         },
         actions = {
             if (selecting) {
@@ -443,7 +439,13 @@ internal fun SftpScreen(
                     }
                 }
                 s.operation?.takeUnless { pulled }?.let { operation ->
-                    item { OperationProgress(operation, s.progress, s.cancelable, vm::cancelTransfer) }
+                    item {
+                        if (operation == "Opening folder…" && s.path.isEmpty() && s.files.isEmpty() && !s.cancelable)
+                            ShellySkeleton(operation, SkeletonKind.Files, Modifier.padding(horizontal = PageGutter))
+                        else if (operation == "Checking folder…" && !s.cancelable)
+                            ShellyAfterDelay { ShellyProgress(Modifier.fillMaxWidth()) }
+                        else OperationProgress(operation, s.progress, s.cancelable, vm::cancelTransfer)
+                    }
                 }
                 s.message?.let { message ->
                     item {

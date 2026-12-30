@@ -271,7 +271,7 @@ private fun CommandRow(record: CommandRecord, showHost: Boolean, copy: () -> Uni
                     if (record.source != CommandSource.TYPED) SourceTag(record.source)
                 }
             }
-            ShellyIconButton(copy) { ShellIcon(ShellIcons.ContentCopy, "Copy command", Modifier.size(20.dp)) }
+            ShellyCopyButton("Copy command", copy)
         }
     }
 }

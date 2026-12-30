@@ -33,6 +33,7 @@ internal fun AgentSetup(vm: AgentsViewModel, host: Host, first: AgentKind? = nul
     val installer = remember(host.id) { vm.installer(host.id) }
     DisposableEffect(host.id) { vm.link(host.id).start(); onDispose { vm.update() } }
     val installed = remember { mutableStateMapOf<AgentKind, Boolean>() }
+    val outdated = remember { mutableStateListOf<AgentKind>() }
     var missing by remember { mutableStateOf(emptySet<AgentKind>()) }
     var checking by remember { mutableStateOf(true) }
     /** The agent whose page is open, and whether it is being turned off. */
@@ -71,6 +72,7 @@ internal fun AgentSetup(vm: AgentsViewModel, host: Host, first: AgentKind? = nul
         try {
             installer.apply(now)
             installed[now.kind] = !now.remove
+            outdated.remove(now.kind)
             if (now.remove && kinds.none { installed[it] == true }) installer.removeScript()
             finished = (now.kind to !now.remove).takeIf { !now.remove || !now.kind.chat }
             page = null
@@ -87,7 +89,7 @@ internal fun AgentSetup(vm: AgentsViewModel, host: Host, first: AgentKind? = nul
         try {
             coroutineScope {
                 launch { offer(vm.link(host.id)).agents.let { missing = kinds.toSet() - it - running } }
-                for (kind in kinds + AgentKind.Hermes) launch { installed[kind] = installer.installed(kind) }
+                for (kind in kinds + AgentKind.Hermes) launch { installed[kind] = installer.installed(kind) { outdated.add(kind) } }
             }
         } catch (failure: CancellationException) { throw failure }
         catch (failure: Exception) { if (page == null) problem = failure.message ?: "Couldn’t check this host." }
@@ -111,6 +113,9 @@ internal fun AgentSetup(vm: AgentsViewModel, host: Host, first: AgentKind? = nul
                 }
                 Text("Shelly adds a small script or plugin to ${host.label}. Your agent tells it when it starts, finishes or needs an answer. " +
                     "It opens no ports, needs no account, and sends nothing anywhere else.", color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
+                for (agent in outdated) if (installed[agent] == true) {
+                    ShellyTextButton({ open(agent, false) }) { Text("Update ${agent.label} for offline approvals") }
+                }
                 SurfaceCard {
                     kinds.forEachIndexed { index, kind ->
                         if (index > 0) GroupDivider()
@@ -131,6 +136,7 @@ internal fun AgentSetup(vm: AgentsViewModel, host: Host, first: AgentKind? = nul
                     else -> "Shelly will save ~/.shelly/agent.sh and add these lines to ${kind.label}’s settings. A copy of the current file is kept next to it."
                 }, style = MaterialTheme.typography.bodyMedium)
                 if (!remove) when (kind) {
+                    AgentKind.Codex, AgentKind.Claude -> "Requests stay on this host while your phone is offline. The hook can wait up to seven days while the agent runs. Codex hides its terminal prompt while waiting."
                     AgentKind.Pi -> "Pi runs tools without asking, unless you install an extension that asks. Shelly doesn’t change that. It shows what such an extension asks."
                     AgentKind.OpenCode -> "Needs OpenCode 1.18.29 or later. The plugin keeps a copy of recent messages on the host, readable only by you, for a day after you last use them."
                     else -> null
@@ -169,7 +175,7 @@ internal fun AgentSetup(vm: AgentsViewModel, host: Host, first: AgentKind? = nul
                 ShellySecondaryButton(::close, Modifier.weight(1f), enabled = !saving) { Text("Not now") }
                 val now = proposal
                 if (now == null && !loading) ShellyButton({ open(kind, remove) }, Modifier.weight(1f)) { Text("Try again") }
-                else ShellyButton({ now?.let(::save) }, Modifier.weight(1f), enabled = now != null && !saving) { Text(if (saving) "Saving…" else if (remove) "Turn off" else "Turn on") }
+                else ShellyButton({ now?.let(::save) }, Modifier.weight(1f), enabled = now != null && !saving) { Text(if (saving) "Saving…" else if (remove) "Turn off" else if (kind in outdated) "Update" else "Turn on") }
             }
         }
     }

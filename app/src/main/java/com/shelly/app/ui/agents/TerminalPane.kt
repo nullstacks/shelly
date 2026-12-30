@@ -163,7 +163,10 @@ internal fun Cover(cover: TerminalCover, palette: TerminalPalette, busy: Boolean
             Text(cover.text, color = palette.foreground, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
             // Something may have gone wrong, and only the terminal can say what.
             Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                if (slow && uncover != null) ShellyButton(uncover) { Text("Show terminal") } else ShellyProgress(Modifier.size(20.dp))
+                if (slow && uncover != null) ShellyButton(uncover) { Text("Show terminal") }
+                else com.shelly.app.ui.design.ShellyAfterDelay {
+                    com.shelly.app.ui.terminal.ShellyGlyphRain(palette.cursor, palette.foreground, Modifier.size(140.dp, 96.dp), "{}/<>[]01")
+                }
             }
         }
     }

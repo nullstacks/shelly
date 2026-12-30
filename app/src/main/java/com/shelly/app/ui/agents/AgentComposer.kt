@@ -86,6 +86,7 @@ internal fun AgentComposer(desk: AgentDesk, session: AgentSession, choices: List
     val tactile = LocalTactile.current
     val speech = rememberSpeech(desk::insert)
     val dictation = speech?.dictation
+    var options by remember(desk) { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     val working = session.state == AgentState.Working
@@ -108,6 +109,7 @@ internal fun AgentComposer(desk: AgentDesk, session: AgentSession, choices: List
     }
     Column(Modifier.fillMaxWidth()) {
         DeskProblem(desk)
+        if (desk.followUps.entries.isNotEmpty()) FollowUpBar(desk, session, openTerminal)
         if (dictation?.listening != true) Suggestions(desk)
         Surface(Modifier.fillMaxWidth().padding(horizontal = PageGutter).padding(bottom = 10.dp),
             color = ShellColors.Surface, shape = RoundedCornerShape(26.dp), shadowElevation = 4.dp, border = BorderStroke(1.dp, CardBorder)) {
@@ -132,12 +134,14 @@ internal fun AgentComposer(desk: AgentDesk, session: AgentSession, choices: List
                             Text(label, Modifier.semantics { contentDescription = "Mode: $label. Tap for the next one" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     } }
+                    ShellyIconButton({ options = true }) { ShellIcon(ShellIcons.Tune, "Chat controls") }
                     mic()
                     sendButton()
                 }
             }
         }
     }
+    if (options) ChatControls(desk, session, openTerminal) { options = false }
     if (expanded) ShellySheet({ expanded = false }) {
         SheetHeader("Message", "Done") { expanded = false }
         ShellyDraftField(desk.draft, { desk.draft = it }, "Message ${session.kind.label}…", Modifier.fillMaxWidth().weight(1f).imePadding().padding(8.dp), maxLines = Int.MAX_VALUE)

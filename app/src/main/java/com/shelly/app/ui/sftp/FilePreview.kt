@@ -200,7 +200,7 @@ internal fun FilePreviewScreen(
     onDownload: () -> Unit,
     onSave: (text: String, overwrite: Boolean) -> Unit,
     onDismissProblem: () -> Unit,
-    onTerminal: () -> Unit,
+    onTerminal: (() -> Unit)?,
     onMinimize: () -> Unit,
     onReload: () -> Unit,
     assistant:com.shelly.app.ui.ai.AssistantViewModel?=null,
@@ -220,6 +220,10 @@ internal fun FilePreviewScreen(
     var more by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     val text = content as? PreviewContent.Text
+    var formatted by remember(position) { mutableStateOf(false) }
+    // The prose renderer lays out the whole document. Large files retain the lazy source viewer.
+    val markdown = text != null && !text.truncated && text.source.length <= 32_000 &&
+        text.lines.size <= 600 && file.extension() in setOf("md", "markdown")
     val dirty by remember(position, text) {
         derivedStateOf { position.nativeDirty || (position.seed?.text?.let { it != text?.source } == true) }
     }
@@ -250,108 +254,114 @@ internal fun FilePreviewScreen(
             containerColor = ShellColors.Ink, contentWindowInsets = WindowInsets(0),
             snackbarHost = { ShellySnackbarHost(snackbars) },
             topBar = {
-                TopAppBar(
-                    modifier = Modifier.testTag("file-toolbar"),
-                    expandedHeight = maxOf(48.dp, with(LocalDensity.current) { 33.sp.toDp() + 8.dp }),
-                    navigationIcon = {
-                        ShellyFloatingBar(Modifier.padding(start = 4.dp, end = 8.dp)) {
+                Box {
+                    TopAppBar(
+                        modifier = Modifier.testTag("file-toolbar"),
+                        expandedHeight = maxOf(48.dp, with(LocalDensity.current) { 33.sp.toDp() + 8.dp }),
+                        navigationIcon = {
                             ShellyIconButton(::back, enabled = !preview.saving) {
-                                ShellIcon(ShellIcons.Close, if (editing) "Stop editing" else "Close preview", Modifier.size(20.dp))
+                                ShellIcon(ShellIcons.Close, if (editing) "Stop editing" else "Close preview", Modifier.size(21.dp))
                             }
-                        }
-                    },
-                    title = {
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                com.shelly.app.ui.components.FileIcon(file, 16.dp)
+                        },
+                        title = {
+                            Column {
                                 Text((if (protectedHost) "PROD · " else "") + file.name,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 18.sp))
+                                    style = MaterialTheme.typography.titleMedium.copy(lineHeight = 19.sp))
+                                val meta = when {
+                                    preview.checking -> listOf("Cached · Checking server…")
+                                    editing -> listOf(if (preview.saving) "Saving…" else if (dirty) "Edited" else "Editing")
+                                    content is PreviewContent.Text -> listOf(
+                                        (if (content.truncated) "First " else "") + countLines(content.lines.size), file.sizeBytes.readableSize())
+                                    content is PreviewContent.Picture -> listOf("${content.width} × ${content.height}", file.sizeBytes.readableSize())
+                                    else -> listOf(file.sizeBytes.readableSize(), file.modified)
+                                }.filter(String::isNotBlank).joinToString("  ·  ")
+                                Text(meta, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = if (editing && dirty) ShellColors.Amber else ShellColors.TextLo,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 15.sp))
                             }
-                            val meta = when {
-                                preview.checking -> listOf("Cached · Checking server…")
-                                editing -> listOf(if (preview.saving) "Saving…" else if (dirty) "Edited" else "Editing")
-                                content is PreviewContent.Text -> listOf(
-                                    (if (content.truncated) "First " else "") + countLines(content.lines.size), file.sizeBytes.readableSize())
-                                content is PreviewContent.Picture -> listOf("${content.width} × ${content.height}", file.sizeBytes.readableSize())
-                                else -> listOf(file.sizeBytes.readableSize(), file.modified)
-                            }.filter(String::isNotBlank).joinToString("  ·  ")
-                            Text(meta, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = if (editing && dirty) ShellColors.Amber else ShellColors.TextLo,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 15.sp))
-                        }
-                    },
-                    actions = { ShellyFloatingBar(Modifier.padding(start = 8.dp, end = 4.dp)) {
-                        ShellyIconButton(onTerminal, enabled = !preview.saving) {
-                            ShellIcon(ShellIcons.Terminal, "Switch to terminal", Modifier.size(21.dp))
-                        }
-                        if (editing) {
-                            if (preview.saving) {
-                                com.shelly.app.ui.design.ShellyProgress(Modifier.padding(horizontal = 16.dp).size(22.dp))
-                            } else ShellyTextButton({ position.draft?.let { onSave(it.text, false) } }, enabled = dirty) { Text("Save") }
-                        } else {
-                            if (text?.editable == true && !preview.checking) {
-                                ShellyIconButton({ position.draft = TextFieldValue(text.source) }) {
-                                    ShellIcon(ShellIcons.Edit, "Edit file", Modifier.size(20.dp))
-                                }
+                        },
+                        actions = {
+                            if (onTerminal != null) ShellyIconButton(onTerminal, enabled = !preview.saving) {
+                                ShellIcon(ShellIcons.Terminal, "Switch to terminal", Modifier.size(21.dp))
                             }
-                        }
-                        Box {
-                            ShellyIconButton({ more = true }, enabled = !preview.saving && !preview.checking) { ShellIcon(ShellIcons.MoreVert, "File actions", Modifier.size(20.dp)) }
-                            ShellyMenu(more, { more = false }) {
-                                ShellyMenuItem({ Text("Minimize to Connections") }, { more = false; onMinimize() },
-                                    leadingIcon = { ShellIcon(ShellIcons.KeyboardArrowDown, null) })
-                                if(canAsk&&editing) ShellyMenuItem({Text("Edit selection with AI")},{more=false;aiEdit=true})
-                                ShellyMenuItem({Text("Keep open in file tabs")},{more=false;onStash()},enabled=!preview.saving)
-                                if (text != null) {
-                                    ShellyMenuItem({ Text(if (wrap) "Turn off line wrapping" else "Wrap long lines") },
-                                        { more = false; wrap = !wrap },
-                                        leadingIcon = { ShellIcon(ShellIcons.WrapText, null) })
-                                }
-                                if (text != null && !editing) {
-                                    if (text.source.length <= MaxCopyChars) {
-                                        ShellyMenuItem({ Text("Copy text") }, {
-                                            more = false
-                                            context.getSystemService(ClipboardManager::class.java)
-                                                .setPrimaryClip(ClipData.newPlainText((if(protectedHost)"PROD · " else "")+file.name, text.source))
-                                            scope.launch { snackbars.showSnackbar(if (text.truncated) "Copied the previewed part." else "Text copied.") }
-                                        }, leadingIcon = { ShellIcon(ShellIcons.ContentCopy, null) })
+                            if (editing) {
+                                if (preview.saving) {
+                                    com.shelly.app.ui.design.ShellyProgress(Modifier.padding(horizontal = 16.dp).size(22.dp))
+                                } else ShellyTextButton({ position.draft?.let { onSave(it.text, false) } }, enabled = dirty) { Text("Save") }
+                            } else {
+                                if (text?.editable == true && !preview.checking) {
+                                    ShellyIconButton({ position.draft = TextFieldValue(text.source) }) {
+                                        ShellIcon(ShellIcons.Edit, "Edit file", Modifier.size(20.dp))
                                     }
-                                    if (text.lines.size > 1 || text.lines.first().isNotEmpty()) {
-                                        ShellyMenuItem({ Text("Jump to bottom") }, {
-                                            more = false
-                                            scope.launch {
-                                                position.lines.scrollToItem(text.lines.size + if (text.truncated) 1 else 0)
-                                            }
-                                        }, leadingIcon = { ShellIcon(ShellIcons.VerticalAlignBottom, null) })
-                                        ShellyMenuItem({ Text("Jump to top") }, {
-                                            more = false
-                                            scope.launch { position.lines.scrollToItem(0) }
-                                        }, leadingIcon = { ShellIcon(ShellIcons.VerticalAlignTop, null) })
-                                    }
-                                    HorizontalDivider()
-                                }
-                                if (!editing) {
-                                    ShellyMenuItem({ Text("Reload from server") }, { more = false; onReload() },
-                                        leadingIcon = { ShellIcon(ShellIcons.Refresh, null) })
-                                    ShellyMenuItem({ Text("Download") }, { more = false; onDownload() },
-                                        leadingIcon = { ShellIcon(ShellIcons.FileDownload, null) })
                                 }
                             }
-                        }
-                    } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = ShellColors.Surface),
-                )
+                            Box {
+                                ShellyIconButton({ more = true }, enabled = !preview.saving && !preview.checking) { ShellIcon(ShellIcons.MoreHoriz, "File actions", Modifier.size(20.dp)) }
+                                ShellyMenu(more, { more = false }) {
+                                    ShellyMenuItem({ Text("Minimize to Connections") }, { more = false; onMinimize() },
+                                        leadingIcon = { ShellIcon(ShellIcons.KeyboardArrowDown, null) })
+                                    if(canAsk&&editing) ShellyMenuItem({Text("Edit selection with AI")},{more=false;aiEdit=true})
+                                    ShellyMenuItem({Text("Keep open in file tabs")},{more=false;onStash()},enabled=!preview.saving)
+                                    if (markdown && !editing) {
+                                        ShellyMenuItem({ Text(if (formatted) "Show source" else "Preview Markdown") },
+                                            { more = false; formatted = !formatted },
+                                            leadingIcon = { ShellIcon(if (formatted) ShellIcons.Code else ShellIcons.Description, null) })
+                                    }
+                                    if (text != null && (!formatted || editing || !markdown)) {
+                                        ShellyMenuItem({ Text(if (wrap) "Turn off line wrapping" else "Wrap long lines") },
+                                            { more = false; wrap = !wrap },
+                                            leadingIcon = { ShellIcon(ShellIcons.WrapText, null) })
+                                    }
+                                    if (text != null && !editing) {
+                                        if (text.source.length <= MaxCopyChars) {
+                                            ShellyMenuItem({ Text("Copy text") }, {
+                                                more = false
+                                                context.getSystemService(ClipboardManager::class.java)
+                                                    .setPrimaryClip(ClipData.newPlainText((if(protectedHost)"PROD · " else "")+file.name, text.source))
+                                                scope.launch { snackbars.showSnackbar(if (text.truncated) "Copied the previewed part." else "Text copied.") }
+                                            }, leadingIcon = { ShellIcon(ShellIcons.ContentCopy, null) })
+                                        }
+                                        if ((!markdown || !formatted) && (text.lines.size > 1 || text.lines.first().isNotEmpty())) {
+                                            ShellyMenuItem({ Text("Jump to bottom") }, {
+                                                more = false
+                                                scope.launch {
+                                                    position.lines.scrollToItem(text.lines.size + if (text.truncated) 1 else 0)
+                                                }
+                                            }, leadingIcon = { ShellIcon(ShellIcons.VerticalAlignBottom, null) })
+                                            ShellyMenuItem({ Text("Jump to top") }, {
+                                                more = false
+                                                scope.launch { position.lines.scrollToItem(0) }
+                                            }, leadingIcon = { ShellIcon(ShellIcons.VerticalAlignTop, null) })
+                                        }
+                                        HorizontalDivider()
+                                    }
+                                    if (!editing) {
+                                        ShellyMenuItem({ Text("Reload from server") }, { more = false; onReload() },
+                                            leadingIcon = { ShellIcon(ShellIcons.Refresh, null) })
+                                        ShellyMenuItem({ Text("Download") }, { more = false; onDownload() },
+                                            leadingIcon = { ShellIcon(ShellIcons.FileDownload, null) })
+                                    }
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = ShellColors.Ink),
+                    )
+                    HorizontalDivider(Modifier.align(Alignment.BottomCenter), thickness = androidx.compose.ui.unit.Dp.Hairline, color = ShellColors.Outline)
+                }
             },
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 when {
-                    content == null -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        com.shelly.app.ui.design.ShellyProgress()
-                        Spacer(Modifier.height(16.dp))
-                        Text("Loading preview…", color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
-                    }
+                    content == null -> com.shelly.app.ui.design.ShellySkeleton(
+                        "Loading preview…", com.shelly.app.ui.design.SkeletonKind.Reply, Modifier.padding(16.dp))
                     editing && text != null -> DraftEditor(preview, text, syntax, wrap, onDismissProblem)
+                    markdown && formatted && text != null -> Column(
+                        Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        com.shelly.app.ui.ai.Answer(text.source, false, {}, null, null) {}
+                    }
                     content is PreviewContent.Text -> TextPreview(syntax, content, wrap, position)
                     content is PreviewContent.Picture -> ImagePreview(content, position)
                     content is PreviewContent.Unavailable -> PreviewMessage(ShellIcons.VisibilityOff, content.title, content.reason, onDownload)

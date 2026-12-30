@@ -72,8 +72,16 @@ internal fun ShellyDiffLine(line: CodeLine, mark: IntRange?, syntax: Syntax, mod
         }
     }
     val fill = if (selected) palette.Accent.copy(alpha = .22f) else if (tint == Color.Transparent) tint else tint.copy(alpha = .12f)
+    val flash = if (onClick != null && tint != Color.Transparent) {
+        remember(line) { androidx.compose.animation.core.Animatable(.13f) }.also {
+            LaunchedEffect(it) { it.animateTo(0f, androidx.compose.animation.core.tween(300)) }
+        }
+    } else null
     val spoken = when (line.kind) { '+' -> "Added"; '-' -> "Removed"; else -> "" }
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Row(modifier.fillMaxWidth().background(fill).drawBehind { drawRect(tint, size = size.copy(width = 3.dp.toPx())) }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Row(modifier.fillMaxWidth().background(fill).drawBehind {
+            if (flash != null && flash.value > 0f) drawRect(tint, alpha = flash.value)
+            drawRect(tint, size = size.copy(width = 3.dp.toPx()))
+        }
         .then(if (onClick != null) Modifier.clickable(onClickLabel = "Select line", onClick = onClick) else Modifier)
         .semantics(mergeDescendants = true) {
             stateDescription = spoken

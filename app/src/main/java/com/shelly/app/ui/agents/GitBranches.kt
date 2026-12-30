@@ -53,7 +53,7 @@ internal fun Branches(desk: AgentDesk, show: (Branch) -> Unit) {
     val list = branches
     when {
         failed -> WorkspaceEmpty(ShellIcons.GitBranch, "Couldn’t load branches", "Refresh to try again.")
-        list == null -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { ShellyProgress(Modifier.size(28.dp)) }
+        list == null -> ShellySkeleton("Loading branches", SkeletonKind.Rows, Modifier.padding(horizontal = 16.dp))
         else -> BranchList(list, git.branch, desk.pulls, show)
     }
 }

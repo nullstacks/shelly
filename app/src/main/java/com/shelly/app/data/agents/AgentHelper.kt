@@ -13,13 +13,22 @@ internal object AgentHelper {
     fun settingsFile(kind: AgentKind) = if (kind == AgentKind.Codex) ".codex/hooks.json" else ".claude/settings.json"
     private fun events(kind: AgentKind) = if (kind == AgentKind.Codex) codexEvents else claudeEvents
 
+    // The helper has no deadline. Both CLIs impose their own command timeout, in seconds.
+    private const val HookSeconds = 7 * 24 * 60 * 60
     private fun handler(kind: AgentKind, event: String) = JSONObject().put("type", "command")
-        .put("command", "sh \"\$HOME/$Script\" hook ${kind.id} $event")
-        // Longer than the helper's own wait, so the helper always ends first.
-        .put("timeout", if (event != "PermissionRequest") 10 else if (kind == AgentKind.Codex) 150 else 1_830)
+        .put("command", "sh \"\$HOME/$Script\" hook ${kind.id} $event" + if (event == "PermissionRequest") " persistent" else "")
+        .put("timeout", if (event == "PermissionRequest") HookSeconds else 10)
         .apply { if (kind == AgentKind.Codex && event == "PermissionRequest") put("statusMessage", "Waiting for an answer from Shelly") }
 
     private fun ours(value: Any?) = value is JSONObject && Script in value.optString("command")
+
+    fun persistent(text: String): Boolean = JSONObject(text).optJSONObject("hooks")
+        ?.optJSONArray("PermissionRequest").items().any { group ->
+            (group as? JSONObject)?.optJSONArray("hooks").items().any {
+                it is JSONObject && ours(it) && it.optString("command").endsWith(" PermissionRequest persistent") &&
+                    it.optLong("timeout") >= HookSeconds
+            }
+        }
 
     fun installed(kind: AgentKind, text: String?): Boolean {
         val hooks = text?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONObject("hooks") ?: return false
@@ -197,7 +206,7 @@ internal class HelperInstaller(private val hostId: String, private val link: Age
     /** Chat for Hermes was part of an earlier Shelly. All that is left of it here is how to take it out of a host. */
     private val hermes = HermesRemoval(link)
 
-    suspend fun installed(kind: AgentKind): Boolean {
+    suspend fun installed(kind: AgentKind, needsUpdate: () -> Unit = {}): Boolean {
         if (kind == AgentKind.Hermes) return hermes.installed()
         val probe = link.run("test -f \"\$HOME/${AgentHelper.Script}\" && printf %s \"\$HOME\"", 20)
         if (probe.exit != 0) return false
@@ -209,7 +218,11 @@ internal class HelperInstaller(private val hostId: String, private val link: Age
             if (files.any { it.sum == null }) return false
             // From an older Shelly. Files someone changed stay as they are.
             if (files.any { !it.current && it.ours }) saveFiles(kind, files.filter { it.ours }.map { it.path to it.content })
-        } else if (!AgentHelper.installed(kind, load("$home/${AgentHelper.settingsFile(kind)}")?.bytes?.decodeToString())) return false
+        } else {
+            val text = load("$home/${AgentHelper.settingsFile(kind)}")?.bytes?.decodeToString() ?: return false
+            if (!AgentHelper.installed(kind, text)) return false
+            if (!AgentHelper.persistent(text)) needsUpdate()
+        }
         // Turned on by an older Shelly: keep its script in step with this app. If that fails, the old one still works.
         link.run("printf %s ${quote(script)} | cmp -s - ${quote(target)} || { ${save(home)}; }", 20)
         return true

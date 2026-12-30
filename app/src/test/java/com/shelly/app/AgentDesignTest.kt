@@ -31,6 +31,68 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w390dp-h844dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AgentDesignTest {
+    @Test fun markdownReportSwitchesBetweenPreviewAndSource() {
+        com.shelly.app.di.ServiceLocator.initialize(compose.activity)
+        val file = com.shelly.app.data.RemoteFile("report.md", false)
+        val sample = com.shelly.app.data.FileSample("# Results\n\nBuild passed".toByteArray(), false)
+        val state = com.shelly.app.ui.sftp.FilePreviewState(
+            com.shelly.app.ui.sftp.SftpLocation("h", "/project"), file,
+            com.shelly.app.ui.sftp.decodeText(sample, file.name))
+        show("Dim") {
+            com.shelly.app.ui.sftp.FilePreviewScreen(state, {}, {}, { _, _ -> }, {}, null, {}, {})
+        }
+        compose.onNodeWithContentDescription("Switch to terminal").assertDoesNotExist()
+        compose.onNodeWithContentDescription("File actions").performClick()
+        compose.onNodeWithText("Preview Markdown").performClick()
+        compose.onNodeWithText("Results", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("File actions").performClick()
+        compose.onNodeWithText("Show source").performClick()
+        compose.onNodeWithText("# Results", substring = true).assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "w320dp-h740dp-xhdpi") fun heldMessageControlsFitLargeText() {
+        val session = session("1", "Build", AgentState.Ready, AgentKind.Codex)
+        val desk = vm().desk("h", "42.1")
+        desk.draft = androidx.compose.ui.text.input.TextFieldValue("Run tests")
+        show("Dim", 1.3f) { ChatControls(desk, session, {}, {}) }
+        compose.onNodeWithText("Hold current draft").performClick()
+        compose.onNodeWithText("Run tests").assertIsDisplayed()
+        compose.onNodeWithText("Run tests").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Run unit tests")
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Run unit tests").assertIsDisplayed()
+        compose.onNodeWithText("Fork conversation").performScrollTo().performClick()
+        compose.onNodeWithText("Create fork").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Follow-up actions").performScrollTo().performClick()
+        compose.onNodeWithText("Remove follow-up").performClick()
+        compose.runOnIdle { assertTrue(desk.followUps.entries.isEmpty()); assertTrue(desk.draft.text.isEmpty()) }
+    }
+
+    @Test fun queueMenuMovesOnlyTheChosenMessage() {
+        val desk = vm().desk("h", "42.1")
+        desk.followUps.save("Review changes")
+        desk.followUps.save("Run tests")
+        val session = session("1", "Build", AgentState.Working, AgentKind.Codex)
+        show("Light") { ChatControls(desk, session, {}, {}) }
+        compose.onAllNodesWithContentDescription("Follow-up actions")[1].performClick()
+        compose.onNodeWithText("Move up").performClick()
+        compose.runOnIdle { assertEquals(listOf("Run tests", "Review changes"), desk.followUps.entries.map { it.text }) }
+        compose.onAllNodesWithContentDescription("Follow-up actions")[0].performClick()
+        compose.onNodeWithText("Edit follow-up").performClick()
+        compose.onNode(hasSetTextAction()).assertTextContains("Run tests")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(2, desk.followUps.entries.size) }
+    }
+
+    @Test fun replyFileOpensOnlyWhenTapped() {
+        var opened: String? = null
+        show("Light") { Column { ReplyFiles("[Report](docs/check.md)", "/work") { opened = it } } }
+        compose.onNodeWithText("check.md", useUnmergedTree = true).assertIsDisplayed()
+        assertNull(opened)
+        compose.onNodeWithText("check.md").performClick()
+        assertEquals("/work/docs/check.md", opened)
+    }
+
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @org.junit.After fun releaseRepository() {
         com.shelly.app.di.ServiceLocator::class.java.getDeclaredField("repo").apply { isAccessible = true }.set(null, null)

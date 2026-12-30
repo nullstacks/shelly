@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -119,7 +120,7 @@ fun ConnectionsScreen(
             }
         }
         items(rows, key = { "host-${it.id}" }, contentType = { "host" }) { host ->
-            ConnectionRow(host, { openMatch(host.id) }, { onFiles(host.id) }, { onEdit(host.id) }) {
+            ConnectionRow(host, Modifier.animateItem(), { openMatch(host.id) }, { onFiles(host.id) }, { onEdit(host.id) }) {
                 runCatching { onFavorite(host.id, !host.favorite) }
                     .onFailure { error = it.message ?: "Could not update the host." }
             }
@@ -315,7 +316,7 @@ private fun RowScope.Shortcut(label: String, icon: ImageVector, color: Color, ac
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
-private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, onEdit: () -> Unit, onPin: () -> Unit) {
+private fun ConnectionRow(host: Host, modifier: Modifier, onOpen: () -> Unit, onFiles: () -> Unit, onEdit: () -> Unit, onPin: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val pin by rememberUpdatedState(onPin)
     val files by rememberUpdatedState(onFiles)
@@ -327,7 +328,7 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
         }
         false
     })
-    SwipeToDismissBox(swipe, modifier = Modifier.clip(CardShape), backgroundContent = {
+    SwipeToDismissBox(swipe, modifier = modifier.clip(CardShape), backgroundContent = {
         val start = swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd
         Box(Modifier.fillMaxSize().background(ShellColors.AccentSurface).padding(horizontal = 20.dp),
             contentAlignment = if (start) Alignment.CenterStart else Alignment.CenterEnd) {
@@ -335,7 +336,9 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
                 !start -> ShellIcons.FolderOpen
                 host.favorite -> ShellIcons.Unpin
                 else -> ShellIcons.PushPin
-            }, null, tint = ShellColors.Accent)
+            }, null, Modifier.graphicsLayer {
+                rotationZ = if (start && !host.favorite) -30f * (1f - swipe.progress) else 0f
+            }, tint = ShellColors.Accent)
         }
     }) {
         ShellyHostRow(host.label, host.endpoint,

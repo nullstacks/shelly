@@ -103,15 +103,19 @@ internal fun ruleText(rule: JSONObject): String? {
 internal fun RequestCard(session: AgentSession, ask: AgentAsk, maxHeight: Dp, stop: () -> Unit, terminal: () -> Unit, decide: (String) -> Unit) {
     val input = ask.payload.optJSONObject("tool_input") ?: JSONObject()
     val tool = ask.payload.optString("tool_name")
+    val handoff = {
+        if (session.kind == AgentKind.Codex) decide("")
+        terminal()
+    }
     val asked = remember(ask.id) { if (tool == "AskUserQuestion") questions(input) else null }
     when {
         tool == "AskUserQuestion" -> if (asked != null) QuestionCard(ask.id, asked, maxHeight, stop, terminal) { all ->
             decide(if (session.kind.plugin) replies(all) else answers(input, asked.indices.associate { asked[it].text to spoken(asked[it], all[it]) }))
-        } else TerminalAnswer(session, terminal)
-        tool.isEmpty() -> TerminalAnswer(session, terminal)
+        } else TerminalAnswer(session, handoff)
+        tool.isEmpty() -> TerminalAnswer(session, handoff)
         tool == "Confirm" -> ConfirmCard(ask.id, input, maxHeight, stop, terminal, decide)
         tool == "ExitPlanMode" -> PlanCard(ask.id, input, maxHeight, stop, session.kind, decide)
-        else -> PermissionCard(session, ask, tool, input, maxHeight, stop, decide)
+        else -> PermissionCard(session, ask, tool, input, maxHeight, stop, terminal, decide)
     }
 }
 
@@ -154,7 +158,7 @@ private fun ConfirmCard(id: String, input: JSONObject, maxHeight: Dp, stop: () -
 }
 
 @Composable
-private fun PermissionCard(session: AgentSession, ask: AgentAsk, tool: String, input: JSONObject, maxHeight: Dp, stop: () -> Unit, decide: (String) -> Unit) {
+private fun PermissionCard(session: AgentSession, ask: AgentAsk, tool: String, input: JSONObject, maxHeight: Dp, stop: () -> Unit, terminal: () -> Unit, decide: (String) -> Unit) {
     val command = input.optString("command")
     val step = remember(ask.id) { when {
         session.kind == AgentKind.Codex -> codexStep(ask.id, tool, input.toString())
@@ -193,6 +197,10 @@ private fun PermissionCard(session: AgentSession, ask: AgentAsk, tool: String, i
             Text(shown, Modifier.fillMaxWidth().clip(ControlShape).background(ShellColors.Ink).padding(10.dp), fontFamily = Mono, style = MaterialTheme.typography.bodySmall.leftToRight())
         }
         if (step.diff.isNotEmpty()) ShellyDiffBox(step.diff, step.input)
+        if (session.kind == AgentKind.Codex) {
+            // An empty hook response hands the question to Codex without granting permission.
+            ShellyTextButton({ decide(""); terminal() }) { Text("Answer in terminal") }
+        }
         if (noting) ShellyField(note, { note = it.take(2_000) }, Modifier.fillMaxWidth(), label = { Text("What should it do instead?") }, maxLines = 4)
         else ShellyTextButton({ noting = true }) { Text("Decline with a note") }
         if (!danger && !production && !noting) for ((text, rule) in rules) ShellyListRow("Always allow", inOrder(text),

@@ -33,6 +33,10 @@ Back up `shelly-release.jks` and its password somewhere safe: every future updat
 
 For the bundled Mosh and PRoot executables, their licences (PRoot is GPL-2.0; its source is linked there), and native bridge build instructions, see [native/README.md](../native/README.md).
 
+## Agent approval checks
+
+Run `python3 app/src/test/agent_approval.py -v` on Linux or WSL. These checks use a temporary home and simulated agent processes to test reconnects, separate decisions, terminal handoff and cancellation.
+
 ## Check the optimized regular expressions
 
 Run `python3 app/src/test/icu_regex.py path/to/app-release.apk` with Linux ICU installed. This checks the patterns against ICU, including the exact command template inside the optimized APK. The JVM suite uses a different regex engine.

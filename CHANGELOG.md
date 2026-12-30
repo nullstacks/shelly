@@ -1,3 +1,11 @@
+# Shelly 0.35.0 · Overnight approvals and chat controls
+
+- Leave Codex or Claude Code running on your host and reconnect to review an approval in the morning. On existing hosts, open **Chat and approvals**, review the offline approvals update and restart the agent. Shelly requests a seven-day hook timeout. The agent or session can end the request sooner.
+- Open **Chat controls** to hold text drafts on your phone. Edit, reorder or remove them before sending. Choose a model or reasoning level where supported, or fork a Codex or Claude Code conversation.
+- **Since you left** summarizes recent replies and completed steps. Tap a project file in a reply to preview it, or switch between Markdown and source in **File actions**.
+- Files has a simpler toolbar. Use **Parent folder**, the path or Android Back to navigate up.
+- Connecting terminals show falling digits. Brief loads skip the animation, and longer waits show placeholders in Files, Monitor, Git, chat and Tailscale.
+
 # Shelly 0.34.0 · Agent workspaces and Git history
 
 - Tap an agent’s name to switch between agents and shells by project. The sidebar shows the current branch, uncommitted changes and which sessions need your attention.

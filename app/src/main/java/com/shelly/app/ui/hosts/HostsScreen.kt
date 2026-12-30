@@ -225,8 +225,9 @@ private fun LazyListScope.tailnetDevices(
     }
     net.error?.let { item(key = "tailnet-error") { StatusBanner(it, failed = true, Modifier.padding(horizontal = PageGutter, vertical = 4.dp)) } }
     if (devices.isEmpty() && net.error == null) item(key = "tailnet-empty") {
-        Text(when {
-            net.loading || net.loadedAt == 0L -> "Looking for devices…"
+        if (net.loading || net.loadedAt == 0L)
+            ShellySkeleton("Looking for devices…", SkeletonKind.Devices, Modifier.padding(horizontal = PageGutter + CardInset))
+        else Text(when {
             net.devices.isEmpty() -> "No servers found on this tailnet."
             else -> "All your tailnet devices are saved."
         }, Modifier.padding(horizontal = PageGutter + CardInset, vertical = 8.dp), color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)

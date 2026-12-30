@@ -31,6 +31,7 @@ data class TerminalStatus(
     val message: String = "Connecting…",
     /** [SystemClock.elapsedRealtime] when the shell opened, or 0 while it is not connected. */
     val connectedAt: Long = 0,
+    val retrying: Boolean = false,
 )
 data class TerminalSize(val columns: Int, val rows: Int, val width: Int, val height: Int)
 
@@ -260,7 +261,7 @@ class TerminalViewModel(
                 val retry=if(tab.status.value.connected) 0 else attempt
                 if(networkError(failure) && retry<retrySeconds.size && repo is DeviceShellRepository && runCatching { (repo.aiStore as com.shelly.app.data.LocalShellStore).note("retry")!="off" }.getOrDefault(false)){
                     val seconds=retrySeconds[retry]
-                    tab.status(TerminalStatus(message="Retrying in $seconds s · ${retry+1}/6"))
+                    tab.status(TerminalStatus(message="Retrying in $seconds s · ${retry+1}/6", retrying = true))
                     com.shelly.app.data.NetworkRecovery.waitForRetry(seconds * 1000L)
                     allTabs.value=allTabs.value.map { if(it===tab) start(id,key,mux,tab.title,false,retry+1) else it }
                     return@launch

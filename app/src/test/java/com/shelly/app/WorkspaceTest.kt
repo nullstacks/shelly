@@ -155,6 +155,72 @@ class WorkspaceTest {
         }
     }
 
+    @Test fun skeletonDoesNotDelayContentOrFlashOnFastLoads() {
+        var loading by mutableStateOf(true)
+        var kind by mutableStateOf(com.shelly.app.ui.design.SkeletonKind.Health)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            ShellyTheme("Sky", "Dim") {
+                Box(Modifier.fillMaxSize().background(com.shelly.app.ui.theme.ShellColors.Ink).padding(16.dp)) {
+                    if (loading) com.shelly.app.ui.design.ShellySkeleton("Checking", kind)
+                    else androidx.compose.material3.Text("Ready", Modifier.fillMaxSize())
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(80)
+        compose.onNodeWithContentDescription("Checking").assertDoesNotExist()
+        val beforeReady = compose.mainClock.currentTime
+        compose.runOnIdle { loading = false }
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("Ready").assertIsDisplayed()
+        assertTrue(compose.mainClock.currentTime - beforeReady < 180)
+        compose.runOnIdle { loading = true }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(300)
+        for (next in com.shelly.app.ui.design.SkeletonKind.entries) {
+            compose.runOnIdle { kind = next }
+            compose.mainClock.advanceTimeBy(80)
+            compose.onNodeWithContentDescription("Checking").assertExists().assertIsDisplayed()
+            capture("skeleton-" + next.name)
+        }
+        compose.runOnIdle { loading = false }
+        compose.onNodeWithContentDescription("Checking").assertDoesNotExist()
+        compose.onNodeWithText("Ready").assertIsDisplayed()
+    }
+
+    @Test fun terminalRainReleasesCancelBeforeFading() {
+        var current by mutableStateOf(TerminalStatus())
+        var canceled = false
+        val palette = com.shelly.app.ui.terminal.terminalPalette("Midnight")
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            ShellyTheme("Sky", "Dim") {
+                Box(Modifier.fillMaxSize().background(palette.background), contentAlignment = Alignment.Center) {
+                    com.shelly.app.ui.terminal.ShellyConnectionRain(current, palette) { canceled = true }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(120)
+        compose.onNodeWithTag("connection-rain").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithTag("connection-rain").assertIsDisplayed()
+        capture("connection-rain")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle {
+            assertTrue(canceled)
+            current = TerminalStatus(message = "Retrying in 2 s")
+        }
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("Retrying in 2 s").assertIsDisplayed()
+        capture("connection-retry")
+        compose.runOnIdle { current = TerminalStatus(connected = true, connecting = false) }
+        compose.mainClock.advanceTimeBy(32)
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        compose.onNodeWithTag("connection-rain").assertExists()
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithTag("connection-rain").assertDoesNotExist()
+    }
+
     @Test fun mascotFollowsConnectionStateWithoutBlockingActions() {
         var current by mutableStateOf(TerminalStatus())
         var actions = 0
@@ -2400,7 +2466,8 @@ eth0: 144632946688 0 0 0 0 0 0 0 59914793779
         compose.runOnIdle { browser.open("/home/child") }
         compose.onNodeWithText("inside.txt").assertIsDisplayed()
         inserted = true
-        compose.onNodeWithContentDescription("Up one folder").performClick()
+        compose.onNodeWithContentDescription("Up one folder").assertDoesNotExist()
+        compose.onNodeWithText("Parent folder").performClick()
         compose.waitForIdle()
         fun firstEntry() = compose.runOnIdle { browser.folderScroll.layoutInfo.visibleItemsInfo.first().key }
         assertEquals("entry:item-51", firstEntry())
@@ -3130,7 +3197,7 @@ sudo -n du -xh --max-depth=2 /var | sort -h | tail
         val store = LocalShellStore(compose.activity)
         val host = Host("demo", "Demo host", "demo.example", favorite = true)
         store.saveHosts(listOf(host))
-        store.saveSettings(AppSettings(appearance = "Dark", accent = "Mint", backgroundSessions = false))
+        store.saveSettings(AppSettings(appearance = "Dim", accent = "Sky", background = AppBackground.DottedGrid, backgroundSessions = false))
         ServiceLocator.initialize(compose.activity)
         val original = ServiceLocator.repo
         val opens = java.util.concurrent.atomic.AtomicInteger()
@@ -3172,6 +3239,7 @@ sudo -n du -xh --max-depth=2 /var | sort -h | tail
             compose.onNode(hasContentDescription("View options:", substring = true)).performClick()
             compose.onNodeWithText("Grid view").performClick()
             compose.onNodeWithContentDescription("More actions for reports").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Up one folder").assertDoesNotExist()
             capture("files-grid")
             compose.onNodeWithText("File tools").performClick()
             compose.onNodeWithText("Done").assertIsDisplayed()
@@ -3413,7 +3481,7 @@ sudo -n du -xh --max-depth=2 /var | sort -h | tail
         val store = LocalShellStore(compose.activity)
         val host = Host("preview", "Demo workspace", "demo.example", favorite = true)
         store.saveHosts(listOf(host))
-        store.saveSettings(AppSettings(appearance = "Dark", accent = "Mint", backgroundSessions = false))
+        store.saveSettings(AppSettings(appearance = "Dim", accent = "Sky", background = AppBackground.DottedGrid, backgroundSessions = false))
         ServiceLocator.initialize(compose.activity)
         val original = ServiceLocator.repo
         val opens = java.util.concurrent.atomic.AtomicInteger()

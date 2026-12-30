@@ -1,5 +1,5 @@
 #!/bin/sh
-# Shelly agent helper, version 1.
+# Shelly agent helper, version 2.
 #
 # Lets the Shelly app show what coding agents in tmux and Herdr are doing, and answer their questions.
 #   agent.sh hook AGENT EVENT   called by the agent, with the event as JSON on standard input
@@ -13,7 +13,7 @@ run="$base/run"
 
 now() { date +%s; }
 
-# A phone refreshes this once a second. Without a recent one, nothing here waits.
+# Kept for hosts that have not reviewed the new hook settings yet.
 phone() {
     seen=$(cat "$run/lease" 2>/dev/null) || return 1
     case $seen in ''|*[!0-9]*) return 1 ;; esac
@@ -34,11 +34,30 @@ transcript() {
 # Whether the call this request is about got its result after byte $3 of the record.
 # Agents ask about several calls at once, so another call's result says nothing about this one.
 settled() { # record, payload, size
+    case $2 in *'"tool_use_id":"'*)
+        use=${2#*'"tool_use_id":"'}
+        use=${use%%'"'*}
+        if [ -n "$use" ]; then
+            tail -c +$(($3 + 1)) "$1" | grep -qF "\"tool_use_id\":\"$use\""
+            return $?
+        fi ;;
+    esac
     tool=${2#*'"tool_name":"'}
     input=${2#*'"tool_input":'}
-    input=${input%',"permission_suggestions":'*}
     [ "$input" != "$2" ] || return 1
-    call="\"name\":\"${tool%%'"'*}\",\"input\":$(printf %s "$input" | LC_ALL=C cut -c1-1500 | sed 's/} *$//')"
+    # Older hooks lack a call ID. Match the input object, regardless of which fields follow it.
+    input=$(printf '%s\n' "$input" | LC_ALL=C awk '{
+        for (i=1; i<=length; i++) {
+            c=substr($0,i,1)
+            if (quoted && c=="\\") { i++; continue }
+            if (c=="\"") quoted=!quoted
+            if (quoted) continue
+            if (c=="{") depth++
+            if (c=="}" && --depth==0) { print substr($0,1,i); exit }
+        }
+    }')
+    [ -n "$input" ] || return 1
+    call="\"name\":\"${tool%%'"'*}\",\"input\":$input"
     line=$(tail -n 60 "$1" | LC_ALL=C grep -F -e "$call" | tail -n 1)
     [ -n "$line" ] || return 1
     line=${line%%"$call"*}
@@ -121,7 +140,7 @@ codex_pane() { # payload
 }
 
 hook() {
-    agent=$1 event=$2
+    agent=$1 event=$2 mode=$3
     # Read everything, even when ignoring it, so the agent never gets a broken pipe.
     case $agent$event in claudePostToolUse) cat > /dev/null; payload='{}' ;; *) payload=$(tr '\r\n' '  ') ;; esac
     if [ "$agent" = codex ]; then
@@ -143,41 +162,46 @@ hook() {
         *) put "$run/state/$pane.main" "E$tab$row$tab$payload" ;;
     esac
     [ "$event" = PermissionRequest ] || return 0
-    phone || return 0
-    # Herdr's names have a colon.
-    id="$pane.$$"
-    trap 'rm -f "$run/ask/$id" "$run/answer/$id"' EXIT
+    # Only an explicitly updated hook may hold a request while the phone is offline.
+    [ "$mode" = persistent ] || phone || return 0
+    # A delayed notification must never answer a new hook that reused this PID.
+    token=$(mktemp "$run/request.XXXXXXXXXX") || return 0
+    id="$pane.hook-$$.${token##*.}"
+    rm -f "$token"
+    request="$run/ask/$id"
+    answer="$run/answer/$id"
+    trap 'rm -f "$request" "$answer"' EXIT
     trap 'exit 0' HUP INT TERM
-    put "$run/ask/$id" "Q$tab$row$tab$id$tab$payload"
-    # Quarter seconds. Claude keeps its own prompt open meanwhile, so there is time to read a plan.
-    left=7200
-    # Codex hides its prompt while this waits. Don't keep someone at the terminal waiting long.
-    if [ "$agent" = codex ]; then
-        left=480
-        # Herdr doesn't tell who is looking.
-        case $server in herdr-*) left=160 ;; *) case $(tmux list-clients -t "$target" -F '#{?#{==:#{client_pid},#{@shelly}},phone,computer}' 2>/dev/null) in *computer*) left=80 ;; esac ;; esac
-    fi
     record=$(transcript "$payload")
-    size=$(wc -c < "$record" 2>/dev/null) || size=0
-    while [ $left -gt 0 ]; do
-        if [ -f "$run/answer/$id" ]; then
-            # First, because a declined agent may stop at once, and stopped() looks for what came later.
-            put "$run/state/$pane.main" "E$tab$agent${tab}Answered$tab$pane$tab$(now)$tab$payload"
-            cat "$run/answer/$id"
-            return 0
-        fi
-        # The agent went away, or the phone did. Leave the question to the terminal.
-        kill -0 "$PPID" 2>/dev/null || return 0
-        if [ $((left % 8)) -eq 0 ]; then
-            phone || return 0
-            # Answered in the terminal. The agent doesn't say so, but the call's result follows.
-            case $(cat "$run/state/$pane.main" 2>/dev/null) in *"${tab}PermissionRequest$tab"*) ;; *) return 0 ;; esac
-            if [ -f "$record" ] && settled "$record" "$payload" "$size"; then
+    size=0
+    if [ -f "$record" ]; then size=$(wc -c < "$record"); fi
+    put "$request" "Q$tab$row$tab$id$tab$payload" || return 0
+    tick=0
+    while [ -f "$request" ]; do
+        # Check the live request before consuming even an already delivered reply.
+        if [ $((tick % 8)) -eq 0 ] || [ -f "$answer" ]; then
+            [ "$PPID" -gt 1 ] && kill -0 "$PPID" 2>/dev/null || return 0
+            [ "$mode" = persistent ] || phone || return 0
+            case $(cat "$run/state/$pane.main" 2>/dev/null) in
+                *"${tab}PermissionRequest$tab"*|*"${tab}Answered$tab"*) ;;
+                *) return 0 ;;
+            esac
+            if [ -f "$record" ] && [ "$(wc -c < "$record")" -gt "$size" ] && settled "$record" "$payload" "$size"; then
                 put "$run/state/$pane.main" "E$tab$agent${tab}Answered$tab$pane$tab$(now)$tab$payload"
                 return 0
             fi
+            # Refresh live files before either helper's age-based cleanup can sweep them.
+            if [ $((tick % 240)) -eq 0 ]; then
+                touch -c "$request" "$run/state/$pane.main"
+            fi
+            if [ -f "$answer" ]; then
+                [ -s "$answer" ] || return 0  # explicitly handed back to the terminal
+                put "$run/state/$pane.main" "E$tab$agent${tab}Answered$tab$pane$tab$(now)$tab$payload"
+                cat "$answer"
+                return 0
+            fi
         fi
-        left=$((left - 1))
+        tick=$((tick + 1))
         sleep 0.25 2>/dev/null || sleep 1
     done
 }
@@ -259,6 +283,25 @@ ROW
     done
 }
 
+# A killed hook cannot run its EXIT trap. Never offer its abandoned decision.
+requests() {
+    for file in "$run"/ask/*; do
+        [ -f "$file" ] || continue
+        case $file in
+            *.tmp) continue ;;
+            *.hook-[0-9]*.*)
+                owner=${file%.*}
+                owner=${owner##*.hook-}
+                case $owner in ''|*[!0-9]*) continue ;; esac
+                if ! kill -0 "$owner" 2>/dev/null; then
+                    rm -f "$file" "$run/answer/${file##*/}"
+                    continue
+                fi ;;
+        esac
+        cat "$file"
+    done
+}
+
 watch() {
     # Stop when the app goes away: writing the heartbeat then fails.
     trap 'exit 0' HUP INT TERM PIPE
@@ -270,7 +313,7 @@ watch() {
         if [ -d "$run" ]; then
             put "$run/lease" "$(now)"
             [ $((tick % 2)) -ne 0 ] || stopped
-            events=$(cat "$run"/state/*.main "$run"/state/*.tool "$run"/ask/* 2>/dev/null)
+            events=$(cat "$run"/state/*.main "$run"/state/*.tool 2>/dev/null; requests 2>/dev/null)
         fi
         next="$list
 $events"
@@ -286,7 +329,7 @@ $events"
 }
 
 case $1 in
-    hook) hook "$2" "$3" ;;
+    hook) hook "$2" "$3" "$4" ;;
     watch) shift; wanted=$*; watch ;;
     *) echo "usage: agent.sh hook AGENT EVENT | watch NAMES" >&2; exit 2 ;;
 esac

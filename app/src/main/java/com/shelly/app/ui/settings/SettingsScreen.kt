@@ -35,8 +35,12 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
     val repo = ServiceLocator.repo
     val settings by repo.settings.collectAsStateWithLifecycle()
     var error by rememberSaveable { mutableStateOf<String?>(null) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     fun update(change: (AppSettings) -> AppSettings) {
         runCatching { repo.updateSettings(change(repo.settings.value)) }
+            .onSuccess {
+                if (repo.settings.value.haptics) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            }
             .onFailure { error = it.message ?: "Could not save settings." }
     }
     ConstrainedContent(Modifier.statusBarsPadding()) {

@@ -360,7 +360,7 @@ internal fun TerminalScreen(
                         .background(ShellColors.Danger.copy(alpha=.13f), TerminalKeyShape)
                         .padding(horizontal=12.dp,vertical=4.dp), color = ShellColors.Danger)
                 }
-                if (selectedStatus != null) {
+                if (selectedStatus != null && (!selectedStatus.connecting || activeBridge?.failed == true)) {
                     ConnectionBanner(selectedStatus) { if (selectedStatus.connecting) activeTab?.let(vm::cancel) else active?.let(vm::reconnect) }
                 }
             }
@@ -380,6 +380,11 @@ internal fun TerminalScreen(
                 }
                 for (bridge in bridges.values.reversed()) key(bridge) {
                     if (!bridge.failed) TerminalSurface(bridge, settings, bridge === activeBridge, Modifier.fillMaxSize())
+                }
+                if (activeTab != null && selectedStatus != null && activeBridge?.failed != true) key(activeTab) {
+                    ShellyConnectionRain(selectedStatus, terminalPalette(settings.scheme), Modifier.align(Alignment.Center), local = hostsById[activeTab.hostId]?.local == true) {
+                        vm.cancel(activeTab)
+                    }
                 }
                 if (thisUpload != null) UploadStatus(thisUpload, vm.uploads::cancel, vm.uploads::dismiss,
                     Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp, vertical = 7.dp))

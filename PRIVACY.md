@@ -6,12 +6,14 @@ Effective December 30, 2026. This policy covers the Shelly Android app and its [
 
 Shelly stores host profiles, fingerprints and preferences on your device. It encrypts saved passwords, private keys, passphrases, provider and Tailscale API keys, snippets, command history and saved AI chats using a key protected by Android Keystore. You can turn off command history and require device authentication in Settings.
 
+Held follow-ups stay in memory until sent, removed or cleared when the app closes. To show **Since you left**, Shelly saves an encrypted fingerprint of your position in the conversation on this device.
+
 Recent folder listings, small text previews and Git history may appear from memory while Shelly checks your host. These snapshots expire for display after 30 seconds. Sessions, terminals, local Linux files and drafts can contain sensitive information. If you enable alerts, project names and requests can appear in notifications. Use Android’s notification controls to manage lock screen visibility.
 
 ## Connections and optional services
 
 - **SSH, SFTP, Mosh and tunnels.** Your device contacts the hosts, proxies and jump servers you configure. Those systems can log connections and actions. Commands and files go to the destinations you choose.
-- **Agents and AI.** Remote agents run on your host. Their helpers can store activity and settings there. The AI Assistant sends prompts and selected context to the provider you configure. Agent tasks may include commands, files and results. Review provider settings and avoid sending secrets.
+- **Agents and AI.** Remote agents run on your host. Their helpers can store activity, pending requests and settings there. A pending approval can stay on the host while your phone is disconnected. The AI Assistant sends prompts and selected context to the provider you configure. Agent tasks may include commands, files and results. Review provider settings and avoid sending secrets.
 - **Pull requests.** To show pull requests and checks, Shelly runs the GitHub CLI on your SSH host. The CLI contacts GitHub using the account configured on that host. Shelly does not store that GitHub login.
 - **Tailscale and Local Linux.** Device discovery uses your API key to request devices from Tailscale. Installing Alpine Linux downloads files from Alpine’s distribution servers.
 - **Device features.** Camera, file picker and speech input features use Android or the apps you select. A speech recognition provider may process audio remotely. Files you attach can be sent to the selected host or provider.

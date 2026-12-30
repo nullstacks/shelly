@@ -96,7 +96,7 @@ internal fun WebPreview(desk: AgentDesk, folder: String, host: String, close: ()
             val list = servers
             when {
                 problem != null -> item { StatusBanner(problem.orEmpty(), true, Modifier.padding(horizontal = PageGutter)) }
-                list == null -> item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { ShellyProgress(Modifier.size(24.dp)) } }
+                list == null -> item { ShellySkeleton("Looking for servers", SkeletonKind.Rows, Modifier.padding(horizontal = 16.dp)) }
                 list.isEmpty() -> item { Text("No servers found. Start one, then look again.", Modifier.padding(PageGutter)) }
             }
             items(list.orEmpty(), key = { it.port }) { server ->
@@ -125,6 +125,7 @@ private fun PreviewPage(desk: AgentDesk, port: Int, host: String, added: () -> U
     var problem by remember { mutableStateOf<String?>(null) }
     var view by remember { mutableStateOf<WebView?>(null) }
     var path by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
     var canGoBack by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -179,7 +180,8 @@ private fun PreviewPage(desk: AgentDesk, port: Int, host: String, added: () -> U
                             }
                             // An error page also starts and finishes, after the error.
                             private var failed = false
-                            override fun onPageFinished(web: WebView, now: String?) { if (!failed) problem = null; failed = false }
+                            override fun onPageStarted(web: WebView, url: String?, favicon: android.graphics.Bitmap?) { loading = true }
+                            override fun onPageFinished(web: WebView, now: String?) { loading = false; if (!failed) problem = null; failed = false }
                             override fun onReceivedError(web: WebView, request: WebResourceRequest, error: WebResourceError) {
                                 if (!request.isForMainFrame) return
                                 failed = true
@@ -189,6 +191,8 @@ private fun PreviewPage(desk: AgentDesk, port: Int, host: String, added: () -> U
                         view = this
                     }
                 }, Modifier.fillMaxSize(), onRelease = { it.destroy() })
+                if (loading && problem == null && state !is LinkState.Offline)
+                    ShellySkeleton("Loading web preview", SkeletonKind.Scan)
                 // Covers the browser's own error page.
                 problem?.let { text ->
                     Column(Modifier.fillMaxSize().background(ShellColors.Ink), Arrangement.Center, Alignment.CenterHorizontally) {

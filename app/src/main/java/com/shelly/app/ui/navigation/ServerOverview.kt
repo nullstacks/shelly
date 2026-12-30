@@ -1,6 +1,8 @@
 package com.shelly.app.ui.navigation
 
 import com.shelly.app.ui.design.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -82,9 +84,11 @@ private fun Tile(
                 ShellIcon(ShellIcons.compact(icon), null, Modifier.size(18.dp), quiet)
                 Text(label, style = MaterialTheme.typography.labelLarge, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            val percent = if (unit == "%") value?.toFloatOrNull() else null
+            val shown = if (percent == null) value else animateFloatAsState(percent, tween(200), label = label).value.short()
             Text(
                 buildAnnotatedString {
-                    append(value ?: "—")
+                    append(shown ?: "—")
                     if (value != null) withStyle(SpanStyle(color = quiet, fontSize = MaterialTheme.typography.bodyMedium.fontSize,
                         fontWeight = FontWeight.Normal)) { append(" $unit") }
                 },
@@ -102,6 +106,7 @@ private fun Tile(
 private fun MiniBars(values: List<Float?>) {
     val older = ShellColors.TextLo.copy(alpha = .35f)
     val newest = ShellColors.ChartCpu
+    val latest = animateFloatAsState(values.lastOrNull() ?: 0f, tween(200), label = "Latest sample")
     Canvas(Modifier.fillMaxWidth().height(34.dp)) {
         val peak = values.maxOfOrNull { it ?: 0f }?.takeIf { it > 0f } ?: 1f
         val step = size.width / TileBars
@@ -109,7 +114,8 @@ private fun MiniBars(values: List<Float?>) {
         val floor = 2.5.dp.toPx()
         for (i in 0 until TileBars) {
             val value = values.getOrNull(values.size - TileBars + i)
-            val height = ((value ?: 0f) / peak * size.height).coerceIn(floor, size.height)
+            val amount = if (i == TileBars - 1 && value != null) latest.value else value ?: 0f
+            val height = (amount / peak * size.height).coerceIn(floor, size.height)
             drawRoundRect(if (i == TileBars - 1 && value != null) newest else older,
                 Offset(i * step + (step - width), size.height - height), Size(width, height), CornerRadius(width / 2))
         }

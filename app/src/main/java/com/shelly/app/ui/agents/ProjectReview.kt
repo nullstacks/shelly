@@ -65,12 +65,15 @@ internal fun ProjectReview(desk: AgentDesk, session: AgentSession, page: Int, se
             }
             ShellyIconButton({ desk.reloadProject(session.pane.folder) }) { ShellIcon(ShellIcons.Refresh, "Refresh") }
         }
+        val scroll = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         Box(Modifier.weight(1f)) {
-            when (page) {
-                0 -> ProjectTree(desk, session, open, close.takeIf { sheet })
-                1 -> Changes(desk, open, close.takeIf { sheet })
-                2 -> History(desk, branch, { branch = it }, { select(1) }, open, close.takeIf { sheet })
-                else -> Branches(desk) { branch = it.takeIf { one -> one.remote || one.name != desk.git?.branch }; select(2) }
+            scroll.SaveableStateProvider(page) {
+                when (page) {
+                    0 -> ProjectTree(desk, session, open, close.takeIf { sheet })
+                    1 -> Changes(desk, open, close.takeIf { sheet })
+                    2 -> History(desk, branch, { branch = it }, { select(1) }, open, close.takeIf { sheet })
+                    else -> Branches(desk) { branch = it.takeIf { one -> one.remote || one.name != desk.git?.branch }; select(2) }
+                }
             }
             ShellyFloatingTabs(ProjectPages, page, Modifier.align(Alignment.BottomCenter).padding(horizontal = PageGutter, vertical = 10.dp), select)
         }
@@ -83,7 +86,7 @@ internal fun NoRepository(desk: AgentDesk) {
     if (desk.gitProblem != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
         WorkspaceEmpty(ShellIcons.GitBranch, "Couldn’t read the project", desk.gitProblem.orEmpty())
         ShellyTextButton({ desk.refreshGit() }) { Text("Try again") }
-    } else if (!desk.gitChecked) Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { ShellyProgress(Modifier.size(28.dp)) }
+    } else if (!desk.gitChecked) ShellySkeleton("Checking project", SkeletonKind.Rows, Modifier.padding(horizontal = 16.dp))
     else WorkspaceEmpty(ShellIcons.GitBranch, "Not a git project", "Changes and history appear when this folder is in a git repository.")
 }
 
@@ -334,7 +337,7 @@ internal fun CommitPage(desk: AgentDesk, git: GitStatus, commit: Commit, open: (
                 }
             }
             if (failed) Text("Couldn’t load this commit.", Modifier.padding(PageGutter), color = ShellColors.TextLo)
-            else if (files == null) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { ShellyProgress(Modifier.size(24.dp)) }
+            else if (files == null) ShellySkeleton("Loading changed files", SkeletonKind.Files, Modifier.padding(horizontal = 16.dp))
             else if (files.orEmpty().isEmpty()) Text("No file changes. This may be a merge.", Modifier.padding(PageGutter), color = ShellColors.TextLo)
         }
     })

@@ -163,7 +163,7 @@ Turn on **Settings → Local Linux** to run a real Alpine Linux shell on the dev
 
 | Chat | Terminal | Changes |
 | --- | --- | --- |
-| <img src="workspace/agent-chat.png" width="240" alt="A coding agent asking to save an edit, with buttons to allow or decline"> | <img src="workspace/agent-terminal.png" width="240" alt="A coding agent filling the terminal, with one bar of keys below"> | <img src="workspace/agent-changes.png" width="240" alt="The changes an agent made, shown as a diff"> |
+| <img src="workspace/agent-chat.png" width="240" alt="A coding agent with a report, a return summary and held messages"> | <img src="workspace/agent-terminal.png" width="240" alt="A coding agent filling the terminal, with one bar of keys below"> | <img src="workspace/agent-changes.png" width="240" alt="The changes an agent made, shown as a diff"> |
 
 Shelly can follow coding agents that run in tmux or [Herdr](https://github.com/herdrdev/herdr) (the terminal version) on a Linux or macOS host. Open **Sessions → Agents** and tap **+**. Choose a host, a folder and an agent. Agents you started yourself in either one appear in the list too, once you have used **Find running agents** on that host.
 
@@ -219,9 +219,26 @@ OpenCode keeps conversations in a database, so its plugin writes a copy of recen
 The chat shows images, checklists and the agent's subagents. Tap an image to zoom or share it. Images on the web load only when you tap them. Tap **Open its conversation**, or the **agents** button under the header, to read what a subagent did. Start a message with `!` to run a command yourself.
 
 - **Allow once** and **Decline** answer the request. **Decline with a note** tells the agent what to do instead. Some agents also offer **Always allow** or **Allow for this session**, with the rule when there is one. Shelly leaves these out for risky commands.
-- You can still answer in the terminal. The card then closes by itself.
-- Codex hides its own prompt while it waits for your phone, so it waits two minutes at most, or 20 seconds when someone else has the session open. In Herdr it waits 40 seconds. After that, answer in **Terminal**.
-- If Shelly isn't connected, agents never wait for it.
+- If you answer in the terminal, the card closes. For Codex, tap **Answer in terminal** to return the prompt to Codex without granting permission.
+
+#### Chat controls
+
+Tap the sliders beside the message box to open **Chat controls**.
+
+- To set aside a text message, type it and tap **Hold current draft**. In **Up next**, tap a message to edit it, **…** to move it up or remove it, or its blue arrow to send it now. These drafts stay in memory on this phone for this conversation. Closing the app can clear them. The normal send arrow still delivers a message directly to the agent, which handles its own queue.
+- While the agent is idle, open its model or reasoning controls in Terminal. The commands available depend on the agent and version. With Codex or Claude Code, choose **Fork conversation** and confirm to try a different direction. Both conversations use the same project files.
+- Tap a project file listed under a reply to open it in Files. The file menu includes **Download**. For small Markdown reports, use **Preview Markdown** and **Show source** to switch views.
+- When you return, **Since you left** counts new replies, completed steps and edited files. Tap the summary to jump to the first update. Shelly saves a fingerprint of the previous position. If that position is missing from the recent conversation, Shelly skips the summary.
+
+| Chat controls | Edit a follow-up | Preview Markdown |
+| --- | --- | --- |
+| <img src="images/chat-controls.webp" width="240" alt="Model and fork controls above two held messages"> | <img src="images/chat-edit.webp" width="240" alt="Editing a follow-up before sending it"> | <img src="images/chat-report.webp" width="240" alt="A Markdown report opened from a chat reply"> |
+
+#### Leave an approval overnight
+
+New Codex and Claude Code setups keep requests on the host even if your phone disconnects. For an existing setup, open **Chat and approvals** in host setup, choose the offline approvals update for your agent, review and save the changes, then restart the agent and trust the updated hooks if prompted.
+
+Leave the host awake and the agent running in tmux or Herdr. Reconnect to the same session in the morning to review the command. While disconnected, Shelly cannot send you new alerts. Shelly configures a seven-day hook timeout. The agent can end the request sooner if the task stops, the session closes or the agent enforces its own limit. No command is automatically approved.
 
 ### When an agent ends
 
@@ -344,7 +361,7 @@ Choose **Settings → Appearance → App background** to switch between Default,
 
 Open **Settings → General → Animation speed** to choose **Off**, **Fast**, **Smooth** or **Relaxed**. The sample bar moves at the speed you choose, as the highlight in every navigation bar does. The preference applies across the Compose interface and respects Android's animation scale. Off also stops the terminal cursor from blinking.
 
-In Files, use the up arrow for the parent folder and the down chevron to leave the workspace. Returning to a folder restores your reading position when possible. If a transfer starts while you’re browsing farther down the list, tap **View** to reach the transfer cards.
+In Files, tap **Parent folder** or use Android Back to go up one level. Tap a folder in the path to jump straight to it. The down chevron leaves the workspace. Returning to a folder restores your reading position when possible. If a transfer starts while you’re browsing farther down the list, tap **View** to reach the transfer cards.
 
 Drag the scrollbar at the right edge of a text preview to move through long files. Transfer cards show the active file, speed, and progress. When the file size is available, the card also shows the percentage and estimated time remaining.
 
