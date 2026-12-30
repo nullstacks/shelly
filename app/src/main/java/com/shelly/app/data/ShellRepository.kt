@@ -6,7 +6,7 @@ import java.io.OutputStream
 
 
 
-enum class AppMotion(val scale: Float) { Off(0f), Fast(.56f), Smooth(1f) }
+enum class AppMotion(val scale: Float) { Off(0f), Fast(.56f), Smooth(1f), Relaxed(1.6f) }
 
 data class AppSettings(
     val biometric: Boolean = false,

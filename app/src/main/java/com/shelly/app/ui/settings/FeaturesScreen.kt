@@ -43,32 +43,17 @@ internal fun FeaturesScreen(onKeys:()->Unit,onAgentKeys:()->Unit,back: () -> Uni
     val positions = List(3) { rememberScrollState() }
     ConstrainedContent(Modifier.statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = PageGutter - 2.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WorkspaceBack(back)
                 Text("Features & navigation", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                ShellyIconButton({ reset = true }, enabled = prefs != WorkspaceSettings()) {
-                    ShellIcon(ShellIcons.Restart, "Reset feature settings")
+                ShellyFloatingBar {
+                    ShellyIconButton({ reset = true }, enabled = prefs != WorkspaceSettings()) {
+                        ShellIcon(ShellIcons.Restart, "Reset feature settings")
+                    }
                 }
             }
             Column(Modifier.padding(horizontal = PageGutter)) {
-                Row(
-                    Modifier.fillMaxWidth().selectableGroup().background(ShellColors.Surface, ControlShape).padding(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    listOf("Features", "Shortcuts", "Defaults").forEachIndexed { i, label ->
-                        val selected = i == page
-                        Box(
-                            Modifier.weight(1f).clip(ControlShape)
-                                .then(if (selected) Modifier.background(ShellColors.AccentSurface) else Modifier)
-                                .selectable(selected, role = Role.Tab) { page = i }
-                                .heightIn(min = 48.dp).padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
-                                color = if (selected) ShellColors.Accent else ShellColors.TextLo)
-                        }
-                    }
-                }
+                ShellySegments(listOf("Features", "Shortcuts", "Defaults"), page, role = Role.Tab) { page = it }
                 key(page) {
                     Column(Modifier.fillMaxWidth().padding(bottom = LocalDockInset.current).verticalScroll(positions[page])
                         .padding(top = 14.dp, bottom = 24.dp)) {

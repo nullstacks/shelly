@@ -134,14 +134,14 @@ internal fun ConnectionBarPositionPicker(
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Connection bar position", Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleSmall, color = ShellColors.TextHi)
+            val selection = rememberSelection(position)
             Row(Modifier.fillMaxWidth().selectableGroup().clip(TerminalKeyShape)
-                .background(ShellColors.Ink).padding(3.dp),
+                .background(ShellColors.Ink).padding(3.dp).slidingSelection(selection, ShellColors.AccentSurface, TerminalKeyShape),
                 horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 for (option in ConnectionBarPosition.entries) {
                     val active = option == position
                     Row(
-                        Modifier.weight(1f).heightIn(min = 44.dp).clip(TerminalKeyShape)
-                            .background(if (active) ShellColors.AccentSurface else Color.Transparent)
+                        Modifier.weight(1f).heightIn(min = 44.dp).selectionItem(selection, option).clip(TerminalKeyShape)
                             .selectable(active, role = Role.RadioButton, onClick = { onSelect(option) })
                             .padding(horizontal = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,

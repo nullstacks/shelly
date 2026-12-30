@@ -1,21 +1,28 @@
 package com.shelly.app.ui.agents
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.shelly.app.data.Host
 import com.shelly.app.data.agents.*
+import com.shelly.app.session.AlertAnswer
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.design.*
 import com.shelly.app.ui.navigation.LazyPage
@@ -49,7 +56,7 @@ internal fun AgentInbox(vm: AgentsViewModel, hosts: List<Host>, segments: @Compo
         if (sessions.size > 6) item(key = "search") { ShellySearchBar(search, { search = it }, "Search agents", compact = true) }
         for ((label, states) in listOf("Needs you" to setOf(AgentState.NeedsYou), "Working" to setOf(AgentState.Working),
             "Done" to setOf(AgentState.Done), "Open" to setOf(AgentState.Ready, AgentState.Open), "Ended" to setOf(AgentState.Ended))) {
-            val group = shown.filter { it.state in states }.sortedByDescending { it.at }
+            val group = shown.filter { it.state in states }.sortedWith(compareBy<AgentSession> { !vm.pinned(it) }.thenByDescending { it.at })
             if (group.isEmpty()) continue
             item(key = "label-$label") { SectionLabel(label, topPadding = 4.dp, bottomPadding = 0.dp) }
             items(group.size, key = { "agent-" + group[it].id }) { index ->
@@ -128,32 +135,87 @@ internal fun TmuxMissing(herdrOld: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/** What the card says first: the request while there is one, or the session's own name. */
+internal fun cardTitle(session: AgentSession): Pair<String, String> {
+    val ask = session.ask?.payload
+    if (session.state != AgentState.NeedsYou || session.activity.isBlank()) return session.title to session.activity.takeIf { it != session.title }.orEmpty()
+    val tool = ask?.optString("tool_name").orEmpty()
+    val permission = tool.isNotEmpty() && tool !in setOf("Confirm", "AskUserQuestion", "ExitPlanMode")
+    val reason = ask?.optString("message").orEmpty().ifBlank { ask?.optJSONObject("tool_input")?.optString("description").orEmpty() }.replace('\n', ' ').trim()
+    return session.activity + (if (permission) "?" else "") to reason.ifEmpty { session.title }
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun AgentCard(vm: AgentsViewModel, session: AgentSession, open: () -> Unit, openTerminal: () -> Unit) {
+internal fun AgentCard(vm: AgentsViewModel, session: AgentSession, open: () -> Unit, openTerminal: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    val ask = session.ask.takeIf { session.state == AgentState.NeedsYou && session.online }
+    // When it can't be told, the request is reviewed in full.
+    val production = remember(session.hostId) { runCatching { com.shelly.app.ui.library.production(session.hostId) }.getOrDefault(true) }
+    val plain = remember(ask?.id, production) { plainRequest(ask, production) }
+    var answering by remember(ask?.id) { mutableStateOf<AgentDesk?>(null) }
+    val banner = LocalBanner.current
+    LaunchedEffect(answering, answering?.problem) {
+        val problem = answering?.problem ?: return@LaunchedEffect
+        answering?.problem = null
+        answering = null
+        banner(problem)
+    }
+    fun answer(allow: Boolean) {
+        val id = ask?.id ?: return
+        answering = vm.desk(session.hostId, session.pane.key).also { it.problem = null }
+        vm.answer(AlertAnswer(session.hostId, session.pane.key, id, allow))
+    }
+    val command = ask?.payload?.optJSONObject("tool_input")?.optString("command").orEmpty().trim()
+    // A command has a place of its own, so the card keeps the name of the session.
+    val (title, detail) = cardTitle(session).let { if (command.isEmpty()) it else session.title to it.second.takeIf { reason -> reason != session.title }.orEmpty() }
+    val lines = if (LocalDensity.current.fontScale > 1.2f) 2 else 1
     Box {
-        SurfaceCard(Modifier.alpha(if (session.online) 1f else .6f)) {
-            Row(Modifier.fillMaxWidth().clip(CardShape).combinedClickable(onLongClickLabel = "Agent options", onLongClick = { menu = true }, onClick = open)
-                .padding(CardInset), horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
-                AgentMark(session.kind, CardIcon)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(session.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal)
-                        Text(ago(session.at), color = ShellColors.TextLo, style = MaterialTheme.typography.labelMedium)
+        val edge = if (session.state == AgentState.NeedsYou && session.online) BorderStroke(1.dp, ShellColors.Amber.copy(alpha = .45f)) else CardEdge
+        Surface(Modifier.fillMaxWidth().alpha(if (session.online) 1f else .6f), CardShape, ShellColors.Surface, border = edge) {
+            Column(Modifier.combinedClickable(onLongClickLabel = "Agent options", onLongClick = { menu = true }, onClick = open)) {
+                Column(Modifier.fillMaxWidth().padding(CardInset), verticalArrangement = Arrangement.spacedBy(ItemGap)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
+                        Box(Modifier.size(CardIcon).background(logoTint(session.kind).copy(alpha = .12f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                            AgentLogo(session.kind, 22.dp)
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(Modifier.weight(1f)) { StateMark(session.state, labelled = true) }
+                                if (vm.pinned(session)) ShellIcon(ShellIcons.PushPin, "Pinned", Modifier.size(14.dp), ShellColors.TextLo)
+                                Text(ago(session.at), color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text(title, maxLines = lines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal)
+                            if (detail.isNotBlank()) Text(detail, maxLines = lines, overflow = TextOverflow.Ellipsis, color = ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
-                    if (session.activity.isNotBlank() && session.activity != session.title) Text(session.activity, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        color = if (session.state == AgentState.NeedsYou) ShellColors.TextHi else ShellColors.TextLo, style = MaterialTheme.typography.bodyMedium)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(listOfNotNull(session.pane.project.takeIf { it != session.title }, session.host, session.pane.runtime.name.takeIf { session.pane.runtime == HerdrRuntime }).joinToString(" · "), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)
-                        StateMark(session.state)
+                    if (command.isNotEmpty()) Text(command, Modifier.fillMaxWidth().background(ShellColors.Ink, ControlShape).padding(horizontal = 12.dp, vertical = 10.dp),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, fontFamily = Mono, style = MaterialTheme.typography.bodySmall.leftToRight())
+                    if (ask != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (plain) {
+                            ShellySecondaryButton({ answer(false) }, Modifier.weight(1f), enabled = answering == null, neutral = true) { Text("Deny") }
+                            ShellyButton({ answer(true) }, Modifier.weight(1f), enabled = answering == null, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) { Text("Approve") }
+                        } else ShellySecondaryButton(open, Modifier.weight(1f)) { Text("Review") }
                     }
+                }
+                HorizontalDivider(Modifier.padding(horizontal = CardInset), thickness = Dp.Hairline, color = ShellColors.Outline)
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = CardInset, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CardFact(ShellIcons.Dns, "Host", session.host)
+                    CardFact(ShellIcons.Folder, "Project", session.pane.project)
+                    CardFact(ShellIcons.Terminal, "Runs in", session.pane.runtime.name)
+                    session.model?.let { CardFact(ShellIcons.Assistant, "Model", it.substringAfterLast('/').removePrefix("claude-")) }
                 }
             }
         }
         SessionMenu(vm, session, menu, { menu = false }, openTerminal)
+    }
+}
+
+@Composable
+private fun CardFact(icon: ImageVector, says: String, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        ShellIcon(icon, says, Modifier.size(15.dp), ShellColors.TextLo)
+        Text(text, color = ShellColors.TextLo, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -174,6 +236,7 @@ internal fun SessionMenu(vm: AgentsViewModel, session: AgentSession, open: Boole
     ShellyMenu(open, close) {
         more(close)
         if (openTerminal != null) ShellyMenuItem({ Text("Open terminal") }, { close(); openTerminal() }, leadingIcon = { ShellIcon(ShellIcons.Prompt, null) })
+        ShellyMenuItem({ Text(if (vm.pinned(session)) "Unpin" else "Pin") }, { close(); vm.pin(session) }, leadingIcon = { ShellIcon(if (vm.pinned(session)) ShellIcons.Unpin else ShellIcons.PushPin, null) })
         ShellyMenuItem({ Text("Rename session") }, { close(); renaming = true }, leadingIcon = { ShellIcon(ShellIcons.DriveFileRenameOutline, null) }, enabled = session.online)
         ShellyMenuItem({ Text("End session", color = ShellColors.Danger) }, { close(); ending = true },
             leadingIcon = { ShellIcon(ShellIcons.Power, null, tint = ShellColors.Danger) }, enabled = session.online)

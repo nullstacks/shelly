@@ -40,18 +40,18 @@ internal fun Page(
         Column(Modifier.fillMaxSize()) {
             if (back != null) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = PageGutter - 2.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     WorkspaceBack(back)
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     Spacer(Modifier.width(48.dp))
                 }
-                HorizontalDivider(color = CardBorder)
             }
             Column(
                 Modifier.fillMaxWidth()
                     .weight(1f)
+                    .then(if (back != null) Modifier.fadeUnderBar() else Modifier)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = PageGutter),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -121,8 +121,8 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, agents: Bool
     ConstrainedContent(Modifier.statusBarsPadding().navigationBarsPadding().imePadding()) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.padding(start = 4.dp, end = PageGutter, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.padding(start = PageGutter - 2.dp, end = PageGutter, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 WorkspaceBack(::close)
                 Text(
@@ -130,8 +130,10 @@ internal fun ShortcutEditor(onSaved: (ShortcutLayout) -> Unit = {}, agents: Bool
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge,
                 )
-                ShellyIconButton({ confirmReset = true }) {
-                    ShellIcon(ShellIcons.Restart, if (agents) "Reset agent keys" else "Reset shortcut keys")
+                ShellyFloatingBar {
+                    ShellyIconButton({ confirmReset = true }) {
+                        ShellIcon(ShellIcons.Restart, if (agents) "Reset agent keys" else "Reset shortcut keys")
+                    }
                 }
                 ShellyButton({
                     runCatching { storage.note(if (agents) AgentShortcutNote else ShortcutNote, draft.encode()) }

@@ -7,8 +7,6 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,11 +59,11 @@ internal fun AgentWorkspace(vm: AgentsViewModel, hostId: String, key: String, te
     var drawer by rememberSaveable { mutableStateOf(false) }
     DisposableEffect(hostId) { vm.enter(hostId); onDispose { vm.leave(hostId) } }
     val sidebar: @Composable (Boolean) -> Unit = { fixed ->
-        Sidebar(vm, sessions, "$hostId/$key", terminal, fixed, { drawer = false; if (it.id != "$hostId/$key") open(it) }, { drawer = false; newAgent() }, openShell)
+        ShellySidebar(vm, sessions, "$hostId/$key", terminal, fixed, fixed || drawer, { drawer = false; if (it.id != "$hostId/$key") open(it) }, { drawer = false; newAgent() }, openShell)
     }
     Surface(Modifier.fillMaxSize(), color = ShellColors.Ink) {
         if (session == null) return@Surface Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth().padding(4.dp)) { WorkspaceBack(back) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = PageGutter - 2.dp, vertical = 6.dp)) { WorkspaceBack(back) }
             Spacer(Modifier.weight(1f))
             when (val now = state) {
                 is LinkState.Offline -> {
@@ -240,7 +238,7 @@ private fun WorkspacePage(vm: AgentsViewModel, desk: AgentDesk, session: AgentSe
     if (setup && host != null) AgentSetup(vm, host, session.kind.takeIf { (it.chat || it == AgentKind.Hermes) && desk.chatInstalled == !it.chat }, { desk.chatInstalled = null }) { setup = false }
     val file = transcript
     if (agents && file != null) SubagentSheet(desk, session, file, agent) { agents = false; agent = null }
-    if (preview) WebPreview(desk.link, session.pane.folder, session.host) { preview = false }
+    if (preview) WebPreview(desk, session.pane.folder, session.host) { preview = false }
 }
 
 /** The agent isn't there any more: what is left of its session, and how to go on. [gone] means the session was closed too. */
@@ -368,6 +366,7 @@ private fun Header(vm: AgentsViewModel, desk: AgentDesk, session: AgentSession, 
                             leadingIcon = { ShellIcon(agentIcon(session.kind), null, Modifier.size(20.dp)) })
                         ShellyMenuItem({ Text("Files") }, { close(); review(0) }, leadingIcon = { ShellIcon(ShellIcons.FileTree, null) })
                         if (git != null) ShellyMenuItem({ Text("History") }, { close(); review(2) }, leadingIcon = { ShellIcon(ShellIcons.History, null) })
+                        if (git != null) ShellyMenuItem({ Text("Branches") }, { close(); review(3) }, leadingIcon = { ShellIcon(ShellIcons.GitBranch, null) })
                         ShellyMenuItem({ Text("Web preview") }, { close(); preview() }, leadingIcon = { ShellIcon(ShellIcons.Compass, null) }, enabled = session.online)
                         if (session.kind.chat) ShellyMenuItem({ Text("Resume a past session") }, {
                             close()
@@ -377,46 +376,6 @@ private fun Header(vm: AgentsViewModel, desk: AgentDesk, session: AgentSession, 
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun Sidebar(vm: AgentsViewModel, sessions: List<AgentSession>, current: String, terminal: TerminalViewModel, fixed: Boolean,
-    open: (AgentSession) -> Unit, newAgent: () -> Unit, openShell: (String) -> Unit) {
-    var search by remember { mutableStateOf("") }
-    val tabs by terminal.tabs.collectAsStateWithLifecycle()
-    val shown = sessions.filter { search.isBlank() || listOf(it.title, it.pane.project, it.host).any { text -> text.contains(search.trim(), true) } }
-    val shells = tabs.filter { tab -> tab.mux == null || sessions.none { it.hostId == tab.hostId && it.pane.mux == tab.mux } }
-    Column(Modifier.fillMaxSize().background(ShellColors.Surface).then(if (fixed) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)) {
-        ShellySearchBar(search, { search = it }, "Search sessions", Modifier.padding(12.dp), compact = true)
-        LazyColumn(Modifier.weight(1f)) {
-            for ((project, group) in shown.groupBy { it.pane.project + " · " + it.host }) {
-                item(key = "p-$project") { SectionLabel(project, topPadding = 8.dp, bottomPadding = 4.dp) }
-                items(group, key = { it.id }) { session ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(ControlShape)
-                        .background(if (session.id == current) ShellColors.AccentSurface else androidx.compose.ui.graphics.Color.Transparent)
-                        .clickable { open(session) }.heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AgentMark(session.kind, 28.dp)
-                        Text(session.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                        StateMark(session.state)
-                    }
-                }
-            }
-            if (shells.isNotEmpty() && search.isBlank()) {
-                item(key = "shells") { SectionLabel("Shells", topPadding = 8.dp, bottomPadding = 4.dp) }
-                items(shells, key = { it.id }) { tab ->
-                    Row(Modifier.fillMaxWidth().clickable { openShell(tab.id) }.heightIn(min = 48.dp).padding(horizontal = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ShellIcon(ShellIcons.Prompt, null, Modifier.size(20.dp), ShellColors.TextLo)
-                        Text(((vm.host(tab.hostId)?.label ?: "Shell") + " " + tab.title).trim(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-        }
-        ShellySecondaryButton(newAgent, Modifier.fillMaxWidth().padding(12.dp)) {
-            ShellIcon(ShellIcons.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("New agent")
         }
     }
 }

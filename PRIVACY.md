@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Effective December 29, 2026. This policy covers the Shelly Android app and its [website](https://nullstacks.github.io/shelly/). Pushkar maintains Shelly. You can use the app without creating a Shelly account. Shelly does not include advertising or analytics SDKs.
+Effective December 30, 2026. This policy covers the Shelly Android app and its [website](https://nullstacks.github.io/shelly/). Pushkar maintains Shelly. You can use the app without creating a Shelly account. Shelly does not include advertising or analytics SDKs.
 
 ## On your device
 
@@ -12,6 +12,7 @@ Recent folder listings, small text previews and Git history may appear from memo
 
 - **SSH, SFTP, Mosh and tunnels.** Your device contacts the hosts, proxies and jump servers you configure. Those systems can log connections and actions. Commands and files go to the destinations you choose.
 - **Agents and AI.** Remote agents run on your host. Their helpers can store activity and settings there. The AI Assistant sends prompts and selected context to the provider you configure. Agent tasks may include commands, files and results. Review provider settings and avoid sending secrets.
+- **Pull requests.** To show pull requests and checks, Shelly runs the GitHub CLI on your SSH host. The CLI contacts GitHub using the account configured on that host. Shelly does not store that GitHub login.
 - **Tailscale and Local Linux.** Device discovery uses your API key to request devices from Tailscale. Installing Alpine Linux downloads files from Alpine’s distribution servers.
 - **Device features.** Camera, file picker and speech input features use Android or the apps you select. A speech recognition provider may process audio remotely. Files you attach can be sent to the selected host or provider.
 

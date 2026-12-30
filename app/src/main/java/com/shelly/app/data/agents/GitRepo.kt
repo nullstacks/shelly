@@ -24,7 +24,21 @@ internal data class GitStatus(
     val removed get() = files.sumOf { it.removed }
 }
 
-internal data class Commit(val id: String, val author: String, val at: Long, val subject: String)
+internal data class Commit(val id: String, val author: String, val at: Long, val subject: String, val parents: List<String> = emptyList())
+
+/** [name] of a remote branch starts with its remote, as in "origin/main". [ahead] and [behind] compare with [upstream]. */
+internal data class Branch(val name: String, val remote: Boolean, val upstream: String? = null, val ahead: Int = 0, val behind: Int = 0, val at: Long = 0, val subject: String = "") {
+    val ref get() = (if (remote) "refs/remotes/" else "refs/heads/") + name
+}
+
+internal enum class Checks(val label: String) { Passed("Checks passed"), Running("Checks running"), Failed("Checks failed"), None("") }
+internal data class PullRequest(val number: Int, val title: String, val from: String, val to: String, val author: String, val url: String, val fork: Boolean, val checks: Checks)
+
+/** [note] says why there is no [list]. Both are empty when the project isn't on GitHub. */
+internal data class PullRequests(val list: List<PullRequest> = emptyList(), val note: String? = null)
+
+/** What the sidebar shows next to a project. */
+internal data class ProjectBrief(val branch: String, val ahead: Int, val behind: Int, val dirty: Boolean)
 internal data class FileChanges(val lines: List<CodeLine>, val binary: Boolean = false, val cut: Boolean = false)
 
 private const val DiffBytes = 1_000_000
@@ -85,14 +99,33 @@ internal class GitRepo(private val folder: String, private val run: suspend (Str
     }
 
     /** [branch] is shown without switching to it. */
-    suspend fun log(root: String, branch: String? = null, count: Int = 60): List<Commit> =
-        run(git(root, "log -n $count --format='%H%x1f%an%x1f%at%x1f%s%x1e'" + (branch?.let { " ${quote("refs/heads/$it")} --" } ?: "")) + " 2>/dev/null", 30).output.split('\u001e').mapNotNull { row ->
+    suspend fun log(root: String, branch: Branch? = null, count: Int = 60): List<Commit> =
+        run(git(root, "log --topo-order -n $count --format='%H%x1f%an%x1f%at%x1f%s%x1f%P%x1e'" + (branch?.let { " ${quote(it.ref)} --" } ?: "")) + " 2>/dev/null", 30).output.split('\u001e').mapNotNull { row ->
             val part = row.trim('\n').split('\u001f')
-            if (part.size < 4) null else Commit(part[0], part[1], part[2].toLongOrNull() ?: 0, part[3])
+            if (part.size < 4) null else Commit(part[0], part[1], part[2].toLongOrNull() ?: 0, part[3], part.getOrElse(4) { "" }.split(' ').filter(String::isNotEmpty))
         }
 
-    suspend fun branches(root: String): List<String> =
-        run(git(root, "for-each-ref --sort=-committerdate --count=100 --format='%(refname:short)' refs/heads"), 20).output.lines().filter(String::isNotBlank)
+    /** As of the host's last fetch. Asks no server. */
+    suspend fun branches(root: String): List<Branch> {
+        val fields = listOf("refname", "upstream:short", "upstream:track,nobracket", "committerdate:unix", "symref", "contents:subject").joinToString("%1f") { "%($it)" }
+        // Each kind has its own limit, so many remote branches can't push out the local ones.
+        val result = run(listOf("refs/heads", "refs/remotes").joinToString("; ") { git(root, "for-each-ref --sort=-committerdate --count=100 --format='$fields' $it") }, 30)
+        check(result.exit == 0) { "Couldn’t list branches." }
+        return parseBranches(result.output)
+    }
+
+    /** Asks GitHub through the host's own gh, so Shelly needs no login for it. */
+    suspend fun pullRequests(root: String): PullRequests {
+        val result = run("command -v gh >/dev/null 2>&1 || exit 93; cd ${quote(root)} && GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 NO_COLOR=1 gh pr list --state open --limit 50 " +
+            "--json number,title,headRefName,baseRefName,author,url,isCrossRepository,statusCheckRollup --jq ${quote(PullFields)} 2>&1", 40)
+        if (result.exit == 93) return PullRequests(note = "Install GitHub’s gh tool on this host to see pull requests here.")
+        if (result.exit == 0) return PullRequests(parsePulls(result.output))
+        return when {
+            listOf("no git remotes", "none of the git remotes", "known GitHub host").any { it in result.output } -> PullRequests()
+            "gh auth login" in result.output || "HTTP 401" in result.output -> PullRequests(note = "Run gh auth login on this host to see pull requests here.")
+            else -> PullRequests(note = "Couldn’t load pull requests.")
+        }
+    }
 
     suspend fun files(root: String): List<String> =
         withContext(Dispatchers.Default) {
@@ -117,6 +150,87 @@ internal class GitRepo(private val folder: String, private val run: suspend (Str
     }
 
     private fun commitId(value: String) = value.also { require(Regex("[0-9a-f]{7,64}").matches(it)) }
+}
+
+/** One line of JSON per pull request, with each check cut down to its result. */
+private const val PullFields = ".[] | {number, title, from: .headRefName, to: .baseRefName, author: .author.login, url, fork: .isCrossRepository, " +
+    "checks: ([.statusCheckRollup[]? | if (.conclusion // \"\") != \"\" then .conclusion else (.state // .status // \"\") end] | unique)} | tojson"
+
+internal fun parsePulls(text: String): List<PullRequest> = text.lines().filter { it.startsWith("{") }.mapNotNull { line ->
+    runCatching {
+        val row = org.json.JSONObject(line)
+        val checks = row.optJSONArray("checks").let { all -> if (all == null) emptyList() else (0 until all.length()).map { all.optString(it) } }
+        PullRequest(row.getInt("number"), row.optString("title"), row.getString("from"), row.optString("to"), row.optString("author"), row.optString("url"), row.optBoolean("fork"), checksOf(checks))
+    }.getOrNull()
+}
+
+private fun checksOf(results: List<String>) = when {
+    results.isEmpty() -> Checks.None
+    results.any { it in setOf("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE") } -> Checks.Failed
+    results.all { it in setOf("SUCCESS", "NEUTRAL", "SKIPPED", "STALE") } -> Checks.Passed
+    else -> Checks.Running
+}
+
+internal fun parseBranches(text: String): List<Branch> = text.lines().mapNotNull { line ->
+    val part = line.split('\u001f', limit = 6)
+    val remote = part[0].startsWith("refs/remotes/")
+    // origin/HEAD only points at another branch.
+    if (part.size < 6 || part[4].isNotEmpty() || !remote && !part[0].startsWith("refs/heads/")) return@mapNotNull null
+    fun count(word: String) = Regex("$word (\\d+)").find(part[2])?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    Branch(part[0].removePrefix(if (remote) "refs/remotes/" else "refs/heads/"), remote, part[1].ifEmpty { null }, count("ahead"), count("behind"), part[3].toLongOrNull() ?: 0, part[5])
+}
+
+/** Remote branches that no local one follows or shares its name with. */
+internal fun List<Branch>.remoteOnly(): List<Branch> {
+    val local = filter { !it.remote }
+    val known = local.mapNotNull { it.upstream }.toSet()
+    val names = local.map { it.name }.toSet()
+    return filter { it.remote && it.name !in known && it.name.substringAfter('/') !in names }
+}
+
+/** The open pull request made from [branch]. A fork may use the same name for something else. */
+internal fun List<PullRequest>.of(branch: Branch) = firstOrNull { !it.fork && it.from == (branch.upstream?.substringAfter('/') ?: branch.name) }
+
+private const val BriefMark = "==shelly-project=="
+
+/** Asks about all [folders] in one command. It takes no locks, so it never gets in an agent's way. */
+internal fun briefCommand(folders: List<String>) = folders.joinToString("; ") {
+    "printf '\\n$BriefMark\\n'; GIT_OPTIONAL_LOCKS=0 git -C ${quote(it)} status --porcelain=v2 --branch --untracked-files=normal 2>/dev/null | head -n 12"
+}
+
+/** In the order of [folders]. One that isn't in a repository has no entry. */
+internal fun parseBriefs(folders: List<String>, text: String): Map<String, ProjectBrief> =
+    folders.zip(text.split("\n$BriefMark\n").drop(1)).mapNotNull { (folder, part) ->
+        val status = parseStatus(folder, part.lines().filter { it.startsWith("# ") }.joinToString("\u0000"), emptyMap(), emptyMap())
+        if (status.branch.isEmpty()) null else folder to ProjectBrief(status.branch, status.ahead, status.behind, part.lines().any { it.isNotBlank() && !it.startsWith("# ") })
+    }.toMap()
+
+/**
+ * How one commit is drawn. [into] are the lanes that end at its dot from above, [out] the lanes that leave it below,
+ * and [past] the lanes that only pass by.
+ */
+internal data class GraphRow(val lane: Int, val into: List<Int>, val out: List<Int>, val past: List<Int>) {
+    val width get() = (into + out + past + lane).max() + 1
+}
+
+/** Gives each commit a lane. [commits] list children before their parents. */
+internal fun graphLanes(commits: List<Commit>): List<GraphRow> {
+    // The commit that each lane leads to.
+    val lanes = mutableListOf<String?>()
+    fun free(): Int = lanes.indexOf(null).takeIf { it >= 0 } ?: lanes.size.also { lanes += null }
+    return commits.map { commit ->
+        val into = lanes.indices.filter { lanes[it] == commit.id }
+        val lane = into.firstOrNull() ?: free()
+        into.forEach { lanes[it] = null }
+        val past = lanes.indices.filter { lanes[it] != null }
+        val out = commit.parents.distinct().mapIndexed { index, parent ->
+            // The first parent goes straight on, so a branch stays in its lane until it was started.
+            val next = if (index == 0) lane else lanes.indexOf(parent).takeIf { it >= 0 } ?: free()
+            lanes[next] = parent
+            next
+        }
+        GraphRow(lane, into, out, past)
+    }
 }
 
 /** Added, removed, and whether git calls it binary. */

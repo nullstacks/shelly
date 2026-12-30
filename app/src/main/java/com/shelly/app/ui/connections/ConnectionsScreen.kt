@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -236,7 +237,7 @@ private fun FileSessionCard(host: Host, browser: SftpViewModel, resume: () -> Un
     val busy = preview?.saving == true || state.operation != null
     var confirm by remember { mutableStateOf(false) }
     Surface(resume, Modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
-        border = BorderStroke(1.dp, CardBorder)) {
+        border = CardEdge) {
         Row(Modifier.heightIn(min = 56.dp).padding(start = CardInset, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
             IconTile(if (preview != null) ShellIcons.Description else ShellIcons.FolderOpen, ShellColors.Accent, CardIcon)
@@ -338,7 +339,7 @@ private fun ConnectionRow(host: Host, onOpen: () -> Unit, onFiles: () -> Unit, o
         }
     }) {
         ShellyHostRow(host.label, host.endpoint,
-            Modifier.fillMaxWidth().clip(CardShape).background(ShellColors.Surface)
+            Modifier.fillMaxWidth().clip(CardShape).background(ShellColors.Surface).border(CardEdge, CardShape)
                 .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "Host options")
                 .heightIn(min = 72.dp).padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
             compact = true,
@@ -408,7 +409,7 @@ private fun SessionCard(host: Host, status: TerminalStatus, scheme: String, onOp
 @Composable
 private fun LocalLinuxCard(host: Host, onOpen: () -> Unit, onFiles: () -> Unit) {
     Surface(onOpen, Modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface,
-        border = BorderStroke(1.dp, CardBorder)) {
+        border = CardEdge) {
         ShellyHostRow(host.label, "",
             Modifier.heightIn(min = 72.dp).padding(start = CardInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
             compact = true,

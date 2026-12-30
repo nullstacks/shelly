@@ -87,15 +87,11 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
         containerColor = Color.Transparent,
         contentColor = ShellColors.TextHi,
         topBar = {
-            // The divider has to share a Column with the bar: Scaffold places every topBar child at the same origin.
-            Column {
-                CenterAlignedTopAppBar(
-                    title = { Text(if (hostId == null) "New host" else "Edit host") },
-                    navigationIcon = { WorkspaceBack(onBack) },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                )
-                HorizontalDivider(color = CardBorder)
-            }
+            CenterAlignedTopAppBar(
+                title = { Text(if (hostId == null) "New host" else "Edit host") },
+                navigationIcon = { Box(Modifier.padding(start = PageGutter - 6.dp)) { WorkspaceBack(onBack) } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+            )
         },
         bottomBar = {
             TestBar(vm.currentTest, signIn && !vm.saving, valid && !vm.saving && vm.savedHostId == null,
@@ -110,7 +106,7 @@ fun HostEditScreen(hostId: String?, target: SshTarget?, onKeys: () -> Unit, onSa
         val direction = LocalLayoutDirection.current
         val bar = pad.calculateBottomPadding()
         ConstrainedContent(Modifier.padding(pad.calculateStartPadding(direction), pad.calculateTopPadding(),
-            pad.calculateEndPadding(direction), if (typing) bar else 0.dp).consumeWindowInsets(pad)) {
+            pad.calculateEndPadding(direction), if (typing) bar else 0.dp).consumeWindowInsets(pad).fadeUnderBar()) {
             Column(
                 Modifier.fillMaxSize().onGloballyPositioned { place.page = it }.verticalScroll(scroll).padding(horizontal = PageGutter),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

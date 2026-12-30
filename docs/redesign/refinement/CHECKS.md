@@ -2,6 +2,12 @@
 
 [Open the six before-and-after comparisons](index.html). Each image opens the original PNG. The captures use an isolated Android 13 emulator at 420 dpi and a demo host. The debug app used a separate package from the installed release. The screenshots use demo data. The separate [remote checks](index.html#remote) used a user-provided Instabox host.
 
+## 0.34.0 follow-up
+
+The debug suite ran 355 tests with 352 passing and three optional integration checks skipped (LoopbackTest, RemoteSmokeTest and TransferFixtureTest). The six Tailscale login tests ran against the local AsyncSSH fixture. The emulator used Windows’ Tailscale route to open a WSL2 shell from Library → Hosts. The browser-console filter was added after that session and tested with simulated API responses for online and offline consoles and an offline Linux server.
+
+The agent UI tests capture cards, the sidebar, history and branches in Dark and Light at 390 dp and Dim at 320 dp with 130% text. Public screenshots use sample data. The website’s agent tabs were checked at 360 and 1280 pixels.
+
 ## 0.33.0 follow-up
 
 Monitor Health and the terminal bars were checked with Compose captures in Light, Dark and Dim at 320, 390 and 840 dp, and at 130% text. The Health commands ran against a user-provided Instabox host and returned every section. `terminalBarsAreSlim` checks the bar heights. The bars now use 40 dp tap areas, below the recommended 48 dp, to keep the spacing even. The full Android run had 327 tests with no failures and 9 skipped. A live agent session was not checked.

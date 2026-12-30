@@ -65,6 +65,14 @@ When a 48dp icon button ends a card row, use 4dp of end padding so its glyph als
 
 `ShellyField` always fills its width. In a form, use `ShellyToggleField` for an on or off choice. Use `ShellyCheckRow` for checks with a label, so the whole row can be tapped. The terminal key bar, tray and tabs keep their own tighter spacing. `DockIcon` uses a 38 by 40dp slot around a 34dp shape in both terminal bars and the Files tab bar, which leaves 3dp on every side. The bars use `TerminalBarShape`. Search and selection buttons use `BarButton` so the bar keeps its height. Rows that scroll behind fixed buttons use `edgeFade`.
 
+## Floating controls
+
+Buttons that belong to a page float over it: a circle for one, a pill for more. Use `WorkspaceBack` for going back and `ShellyFloatingBar` for other buttons. `ScreenScaffold` wraps its own `navigationIcon` and `actions`. Headers have no divider. Inside a sheet or panel, buttons stay plain: provide `LocalOnGlass`. `fadeUnderBar` softens the line where the page scrolls away.
+
+`GlassSurface` is slightly transparent and has no blur. **Reduce transparency** makes it solid. Keep content cards solid.
+
+Every bar that holds a selection has one highlight that slides. Call `rememberSelection`, put `slidingSelection` on the bar and `selectionItem` on each item. It handles unequal widths, wrapped rows, lists and right-to-left layouts, and moves only for a new choice. Its speed follows **Animation speed**, so don't set a duration.
+
 ## Monitor Health
 
 `parseHealth` turns the raw reading into a `HealthReading`. Anything the server does not report stays null and its row is left out. `healthHistory` keeps 15 minutes of samples per host and endpoint until the app closes. Charts leave a gap where Shelly was not reading. Use the `ChartCpu`, `ChartMemory` and `ChartDisk` colors, which do not follow the accent.
@@ -92,6 +100,11 @@ Every agent with `chat = true` uses the same rows. A reader for its log turns li
 - `Subagents.kt` has the button under the header and the sheet. Anything that floats over the chat needs a solid background.
 - `AgentRequests.kt` draws approvals, questions and plans. When Shelly can't answer safely, show **Terminal** instead of guessing keys.
 - `AgentWorkspace.kt` paints the terminal's own background from edge to edge in **Terminal**, and `SystemBars` keeps the status and navigation icons readable on it. An agent has ended only when its pane is dead or a shell is in front.
+- `AgentCard` in `AgentInbox.kt` names its state in words, shows a requested command in its own block, and always says whether the agent runs in tmux or Herdr. `plainRequest` decides what may be approved without opening the agent. Cards and notifications share it, so never add a second rule.
+- `ShellySidebar.kt` groups agents and shells by project. `sidebarGroups` sets the order. Branches come from one read-only command per host, and only while the sidebar is visible.
+- `GitHistory.kt` draws the lanes that `graphLanes` assigns. `GitBranches.kt` lists branches and pull requests. Neither changes the repository.
+- `ShellyFloatingTabs` switches pages of a panel. End every list under it with `FloatingTabsSpace`, and keep fixed bars above it.
+- `PreviewButtons` stay dark in every theme because they float over someone else's page.
 - `AgentKinds.kt` lists every agent. One without chat needs only a name, a command and a logo. Agents the user adds are `AgentKind`s too, so never compare an agent with a fixed list.
 - `AgentBar.kt` has what Chat and Terminal share, such as attaching and dictation, and the ends of the terminal's one bar. The bar itself is `TerminalKeyBar` with `leading` and `trailing`. Text for the agent goes through `AgentDesk.insert`, which types it in Terminal and adds it to the draft in Chat.
 - `AgentRuntimes.kt` has everything that differs between tmux and Herdr. Screens ask `pane.runtime` and never run either one directly.

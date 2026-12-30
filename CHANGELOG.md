@@ -1,3 +1,11 @@
+# Shelly 0.34.0 · Agent workspaces and Git history
+
+- Tap an agent’s name to switch between agents and shells by project. The sidebar shows the current branch, uncommitted changes and which sessions need your attention.
+- Approve or deny routine requests from **Sessions → Agents**. Open **Review** for questions, plans, risky commands and requests on production hosts.
+- Follow the commit graph in **History**. Open **Branches** to compare local and remote branches and see open pull requests and checks through the host’s GitHub CLI.
+- Try the new **Relaxed** animation speed in **Settings → General**. The preview shows how fast the selection moves between tabs.
+- **Library → Hosts** now hides Tailscale’s browser SSH consoles while keeping offline servers in the list.
+
 # Shelly 0.33.0 · New Monitor and slimmer terminal bars
 
 - **Monitor → Health** has a new layout with CPU, memory, disk and network tiles, and a chart of the last 5 minutes. Switch the chart between **Resources** and **Network**.

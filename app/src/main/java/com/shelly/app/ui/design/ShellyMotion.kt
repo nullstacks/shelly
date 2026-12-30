@@ -14,5 +14,4 @@ internal object ShellyMotion {
     val panel = tween<Float>(240, easing = CubicBezierEasing(.2f, .1f, .1f, 1f))
     val press = spring<Float>(.76f, 620f)
     val thumb = spring<Dp>(.8f, 600f)
-    val selection = spring<Dp>(.86f, 580f)
 }

@@ -41,12 +41,11 @@ internal fun LibraryAssistant(vm: AssistantViewModel, hosts: List<Host>, onSetti
         return
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = PageGutter - 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WorkspaceBack(onBack)
             AssistantHeading(listOfNotNull(host?.label, vm.forHost(vm.monitorHost).model).joinToString(" · "))
-            ChatActions(vm, null, { history = true }, onSettings)
+            ShellyFloatingBar { ChatActions(vm, null, { history = true }, onSettings) }
         }
-        HorizontalDivider(color = CardBorder)
         ConstrainedContent {
             key(chat) {
                 Chat(chat, outputReview = vm.review,

@@ -139,7 +139,7 @@ private fun EmptyWorkspaceContent(title: String, description: String, modifier: 
 
 @Composable
 fun WorkspaceBack(onBack: () -> Unit) {
-    ShellyIconButton(onBack) { ShellIcon(ShellIcons.ArrowBack, "Back", tint = ShellColors.Accent) }
+    ShellyFloatingBar { ShellyIconButton(onBack) { ShellIcon(ShellIcons.ArrowBack, "Back", tint = ShellColors.Accent) } }
 }
 
 /** Entry point for workspaces that need a saved host. */

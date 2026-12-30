@@ -50,6 +50,18 @@ internal fun agentIcon(kind: AgentKind) = when (kind.id) {
     else -> ShellIcons.Prompt
 }
 
+/** The agent's own color where it has a known one. */
+@Composable
+internal fun logoTint(kind: AgentKind) = when (kind.id) {
+    "claude" -> agentTint(kind)
+    "codex" -> if (ShellColors.dark) androidx.compose.ui.graphics.Color(0xFF19B38A) else androidx.compose.ui.graphics.Color(0xFF0B7A5E)
+    else -> ShellColors.TextHi
+}
+
+/** The bare logo, for rows and cards that name the agent's work instead of the agent. */
+@Composable
+internal fun AgentLogo(kind: AgentKind, size: Dp) = ShellIcon(agentIcon(kind), kind.label, Modifier.size(size), logoTint(kind))
+
 @Composable
 internal fun AgentMark(kind: AgentKind, size: Dp = RowIcon) {
     Box(Modifier.size(size).background(ShellColors.Raised, RoundedCornerShape(size * .28f)), contentAlignment = Alignment.Center) {
@@ -72,7 +84,7 @@ internal fun StateMark(state: AgentState, labelled: Boolean = false) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (state == AgentState.Working) ShellyProgress(Modifier.size(14.dp))
         else Box(Modifier.size(8.dp).background(stateTint(state), CircleShape))
-        if (labelled) Text(state.label, color = stateTint(state), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        if (labelled) Text(state.label, color = stateTint(state), style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, maxLines = 1)
     }
 }
 

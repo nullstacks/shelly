@@ -46,6 +46,8 @@ import com.shelly.app.ui.theme.*
 val LocalDockInset = compositionLocalOf { 0.dp }
 
 val CardBorder: Color @Composable get() = ShellColors.Outline.copy(alpha = .56f)
+/** The edge of every card. */
+val CardEdge: BorderStroke @Composable get() = BorderStroke(1.dp, CardBorder)
 
 // region Status & identity
 
@@ -141,13 +143,13 @@ fun ScreenScaffold(
             val heading: @Composable () -> Unit = titleContent ?: {
                 Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            // Android insets both by 4.dp. This lines their edges up with the page.
+            val floatingIcon: @Composable () -> Unit = { ShellyFloatingBar(Modifier.padding(start = PageGutter - 6.dp)) { navigationIcon() } }
+            val floatingActions: @Composable RowScope.() -> Unit = { ShellyFloatingBar(Modifier.padding(end = PageGutter - 6.dp), actions) }
             if (compact) {
-                Column {
-                    CenterAlignedTopAppBar(title = heading, navigationIcon = navigationIcon, actions = actions, colors = colors)
-                    HorizontalDivider(color = CardBorder)
-                }
+                CenterAlignedTopAppBar(title = heading, navigationIcon = floatingIcon, actions = floatingActions, colors = colors)
             } else {
-                LargeTopAppBar(title = heading, navigationIcon = navigationIcon, actions = actions, colors = colors, scrollBehavior = scroll)
+                LargeTopAppBar(title = heading, navigationIcon = floatingIcon, actions = floatingActions, colors = colors, scrollBehavior = scroll)
             }
         },
         // This empty slot positions the FAB and snackbar above the floating navigation.
@@ -156,7 +158,7 @@ fun ScreenScaffold(
         snackbarHost = snackbarHost,
     ) { padding ->
         val top = PaddingValues(top = padding.calculateTopPadding())
-        ConstrainedContent(Modifier.padding(top).consumeWindowInsets(top), content)
+        ConstrainedContent(Modifier.padding(top).consumeWindowInsets(top).fadeUnderBar(), content)
     }
 }
 
@@ -173,7 +175,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, topPadding: Dp = 2
 
 @Composable
 fun SurfaceCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface, border = BorderStroke(Dp.Hairline, CardBorder)) {
+    Surface(modifier.fillMaxWidth(), shape = CardShape, color = ShellColors.Surface, border = CardEdge) {
         Column(content = content)
     }
 }

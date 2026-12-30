@@ -139,8 +139,8 @@ internal data class TailnetDevice(
         username = username, authType = AuthType.TAILSCALE)
 }
 
-/** Phones, tablets and TVs cannot be SSH servers. */
-private val clientsOnly = setOf("android", "ios", "ipados", "tvos")
+/** Tailscale reports browser SSH consoles as "js". They only initiate connections. */
+private val clientsOnly = setOf("android", "ios", "ipados", "tvos", "js")
 
 internal fun parseTailnet(body: String): List<TailnetDevice> {
     val list = try { JSONObject(body).getJSONArray("devices") }

@@ -254,8 +254,10 @@ internal fun FilePreviewScreen(
                     modifier = Modifier.testTag("file-toolbar"),
                     expandedHeight = maxOf(48.dp, with(LocalDensity.current) { 33.sp.toDp() + 8.dp }),
                     navigationIcon = {
-                        ShellyIconButton(::back, enabled = !preview.saving) {
-                            ShellIcon(ShellIcons.Close, if (editing) "Stop editing" else "Close preview", Modifier.size(20.dp))
+                        ShellyFloatingBar(Modifier.padding(start = 4.dp, end = 8.dp)) {
+                            ShellyIconButton(::back, enabled = !preview.saving) {
+                                ShellIcon(ShellIcons.Close, if (editing) "Stop editing" else "Close preview", Modifier.size(20.dp))
+                            }
                         }
                     },
                     title = {
@@ -279,7 +281,7 @@ internal fun FilePreviewScreen(
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 15.sp))
                         }
                     },
-                    actions = {
+                    actions = { ShellyFloatingBar(Modifier.padding(start = 8.dp, end = 4.dp)) {
                         ShellyIconButton(onTerminal, enabled = !preview.saving) {
                             ShellIcon(ShellIcons.Terminal, "Switch to terminal", Modifier.size(21.dp))
                         }
@@ -337,7 +339,7 @@ internal fun FilePreviewScreen(
                                 }
                             }
                         }
-                    },
+                    } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = ShellColors.Surface),
                 )
             },

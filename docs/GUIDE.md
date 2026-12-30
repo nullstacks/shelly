@@ -138,9 +138,17 @@ Shelly signs in over your tailnet but does not include a VPN. Keep the Tailscale
 2. In a host, choose **Tailscale** under **Authentication**. Use port 22 and the server's 100.x address or tailnet name.
 3. If your tailnet uses check mode, tap the button in **Approve sign-in**, approve the login in your browser and return to Shelly. It waits up to three minutes.
 
-To find your devices, open **Hosts → Connect your tailnet** and paste an API access token from the Tailscale admin console. Tap a device to save it and connect. A device without Tailscale SSH opens the host form, where you can use a key or password. Phones, tablets and devices that block incoming connections are left out.
+### Find devices with an API key
+
+Open **Library → Hosts → Connect your tailnet**. Paste an API access token from the Tailscale admin console, enter the SSH username on your server, then tap **Connect**. For example, to reach Ubuntu in WSL, enter your Ubuntu username. Keep the distribution running while you connect.
+
+Under **On your tailnet**, tap **Connect** to save a host and open a session. **Set up** opens the host form for devices that need a key or password. Shelly hides phones, tablets, TVs, browser SSH consoles and devices that block incoming connections. Offline servers stay visible.
 
 The API key can do whatever your Tailscale account can do, so treat it like a password. Shelly uses it only to list devices, stores it encrypted and includes it in a backup only if you include API keys. **Disconnect tailnet** removes it from the phone. To stop it working everywhere, revoke it in the admin console.
+
+| Connect your tailnet | Choose a server |
+| --- | --- |
+| <img src="images/tailnet-connect.webp" width="240" alt="Tailnet setup with a masked API key and SSH username"> | <img src="images/tailnet.webp" width="240" alt="A Windows host that needs setup and a Linux host ready to connect"> |
 
 ## Local Linux
 
@@ -171,7 +179,7 @@ Every coding agent that runs in a terminal works. The list shows the ones instal
 
 ### tmux or Herdr
 
-If a host has both, **New agent** asks which one to use under **Run in**, and remembers it for that host. Agents in Herdr show **Herdr** in the list and work like the ones in tmux, with a few differences:
+If a host has both, **New agent** asks which one to use under **Run in**, and remembers it for that host. Each card in the list says **tmux** or **Herdr**. Agents in Herdr work like the ones in tmux, with a few differences:
 
 - Shelly starts Herdr in the background if it isn't running. A new agent opens in the folder's Herdr workspace, as a new tab.
 - Shelly shows only the agent, without Herdr's sidebar. While it is open on your phone, that pane has your phone's size on your computer too.
@@ -219,6 +227,12 @@ The chat shows images, checklists and the agent's subagents. Tap an image to zoo
 
 The session stays open. **Use shell** gives you its shell in the same folder, and **Resume** continues the conversation. Agents that can't do that show **Start again**. If the session was closed too, **Start again** opens a new one in the same folder.
 
+### Cards and the sidebar
+
+Each card in **Sessions → Agents** names the task, the host, the project and, when Shelly knows it, the model. When an agent asks to do something ordinary, answer with **Approve** or **Deny** on the card. Questions, plans, risky commands and anything on a production host show **Review** instead.
+
+In an agent, tap its name to open the sidebar. It groups agents and shells by project, with the branch, commits to push or pull, and `*` for uncommitted changes. Agents that need you come first. Tap a project to fold it. Hold an agent, there or in the list, to pin, rename or end it.
+
 ### The message box in Chat
 
 Type `/` for commands and `@` for project files. **+** adds photos, files, terminal output or a snippet. Files are uploaded to a temporary folder on the host. While an agent works, a message you send is queued, and with an empty draft the button becomes **Stop**.
@@ -227,9 +241,17 @@ The microphone types what you say into the draft. It never sends it. Shelly uses
 
 ### Files, changes and web preview
 
-The changes button opens the project. **Browse** is a file tree. **Changes** shows the diff, where you can stage, discard, commit and push. Tap a line, and a second one for a range, then **Comment** to quote it in your message, or in the terminal if that is open. **History** lists commits. Shelly doesn't switch branches.
+The changes button opens the project. The four icons at the bottom switch between its pages. **Files** is a file tree. **Changes** shows the diff, where you can stage, discard, commit and push. Tap a line, and a second one for a range, then **Comment** to quote it in your message, or in the terminal if that is open. **History** draws commits as a graph, with each branch in its own lane. Work that isn't committed yet is the ring at the top. Tap a commit to see its changes.
 
-**More → Web preview** opens a development server that runs on the host, through the SSH connection.
+**Branches** lists local branches, open pull requests and branches that exist only on the remote. Tap a branch to see its history. **↑** counts commits to push and **↓** commits to pull, as of the host's last fetch. Shelly doesn't fetch or switch branches, because an agent may be working in the folder.
+
+Pull requests and their checks come from [GitHub's `gh` tool](https://cli.github.com) on the host. Install it there and run `gh auth login`. Shelly doesn't store a GitHub login. Tap a pull request to open it in your browser.
+
+| Project sidebar | History | Branches |
+| --- | --- | --- |
+| <img src="images/agent-sidebar.webp" width="240" alt="Agents and shells grouped by project"> | <img src="images/agent-history.webp" width="240" alt="A merge in the commit graph"> | <img src="images/agent-branches.webp" width="240" alt="Local and remote branches and open pull requests"> |
+
+**More → Web preview** opens a development server that runs on the host, through the SSH connection. The page fills the screen, with **Back**, **Add to chat**, **Reload**, **Open in browser** and **Close** floating over it. **Add to chat** puts a picture of the page and its address in your message, or types them in the terminal if that is open. It doesn't send them. Hold the compass to copy the page's address.
 
 ### Alerts
 
@@ -320,7 +342,7 @@ Choose **Settings → Appearance → App background** to switch between Default,
 
 ## Animations and transfers
 
-Open **Settings → General → Animations** to choose **Smooth**, **Fast**, or **Off**. The preference applies across the Compose interface and respects Android's animation scale. Off also stops the terminal cursor from blinking.
+Open **Settings → General → Animation speed** to choose **Off**, **Fast**, **Smooth** or **Relaxed**. The sample bar moves at the speed you choose, as the highlight in every navigation bar does. The preference applies across the Compose interface and respects Android's animation scale. Off also stops the terminal cursor from blinking.
 
 In Files, use the up arrow for the parent folder and the down chevron to leave the workspace. Returning to a folder restores your reading position when possible. If a transfer starts while you’re browsing farther down the list, tap **View** to reach the transfer cards.
 
@@ -328,7 +350,7 @@ Drag the scrollbar at the right edge of a text preview to move through long file
 
 | Animation settings | Transfers | File preview |
 | --- | --- | --- |
-| <img src="workspace/app-motion.png" width="240" alt="Animations in General settings"> | <img src="workspace/transfer-cards.png" width="240" alt="An upload and a paused download"> | <img src="workspace/code-preview.png" width="240" alt="Python file with a draggable scrollbar"> |
+| <img src="workspace/app-motion.png" width="240" alt="Animation speed in General settings"> | <img src="workspace/transfer-cards.png" width="240" alt="An upload and a paused download"> | <img src="workspace/code-preview.png" width="240" alt="Python file with a draggable scrollbar"> |
 
 ## Tabs, tools and defaults
 

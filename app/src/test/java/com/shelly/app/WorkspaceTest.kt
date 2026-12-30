@@ -2207,12 +2207,13 @@ eth0: 144632946688 0 0 0 0 0 0 0 59914793779
     @Test fun appMotionPersists() {
         launchApp()
         compose.onNodeWithText("Settings").performClick()
-        for (motion in listOf(AppMotion.Fast, AppMotion.Off, AppMotion.Smooth)) {
+        for (motion in listOf(AppMotion.Fast, AppMotion.Off, AppMotion.Relaxed, AppMotion.Smooth)) {
             compose.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
-            compose.onNodeWithText("Animations").performClick()
-            compose.onNode(hasText(motion.name) and hasAnyAncestor(isPopup())).performClick()
+            compose.onNodeWithText("Animation speed").performClick()
+            compose.onNode(hasText(motion.name) and hasClickAction() and isSelectable()).performClick()
             compose.runOnIdle { assertEquals(motion, LocalShellStore(compose.activity).settings().appMotion) }
             if (motion == AppMotion.Fast) capture("app-motion")
+            compose.onNodeWithText("Done").performClick()
             compose.onNodeWithText("Home").performClick()
             compose.onNodeWithText("Settings").performClick()
         }

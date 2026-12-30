@@ -1,6 +1,5 @@
 package com.shelly.app.ui.library
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -95,7 +94,7 @@ private fun countLabel(count: Int, noun: String) = "$count $noun" + if (count ==
 private fun LibraryTile(title: String, count: Int, icon: ImageVector, tint: Color, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick, modifier.fillMaxHeight(), shape = CardShape, color = ShellColors.Surface,
-        border = BorderStroke(androidx.compose.ui.unit.Dp.Hairline, CardBorder),
+        border = CardEdge,
     ) {
         Column(
             Modifier.fillMaxSize().padding(CardInset),

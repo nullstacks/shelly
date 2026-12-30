@@ -18,7 +18,7 @@ import java.io.InputStream
 
 internal data class AgentSession(
     val kind: AgentKind, val hostId: String, val host: String, val pane: AgentPane, val state: AgentState, val title: String,
-    val activity: String, val at: Long, val report: AgentReport?, val ask: AgentAsk?, val online: Boolean,
+    val activity: String, val at: Long, val report: AgentReport?, val ask: AgentAsk?, val online: Boolean, val model: String? = null,
 ) {
     val id get() = "$hostId/${pane.key}"
 }
@@ -71,7 +71,34 @@ internal class AgentsViewModel(
         if (!visible && alert.id != viewing) cards += alert
     }
 
+    /** Sessions kept at the top of their group. */
+    private val pins = mutableStateListOf<String>()
+    fun pinned(session: AgentSession) = session.id in pins
+    fun pin(session: AgentSession) {
+        if (!pins.remove(session.id)) pins += session.id
+        // Sessions end without a word, so only the latest pins are kept.
+        while (pins.size > 50) pins.removeAt(0)
+        writeNote("agents.pins", JSONArray(pins.toList()).toString())
+    }
+
+    /** Projects folded away in the sidebar, until the app closes. */
+    val folded = mutableStateListOf<String>()
+    private val briefs = mutableStateMapOf<String, Map<String, ProjectBrief>>()
+    fun brief(hostId: String, folder: String) = briefs[hostId]?.get(folder)
+    fun showBriefs(hostId: String, found: Map<String, ProjectBrief>) { briefs[hostId] = found }
+
+    /** Reads the branch of every project with an agent, with one command per host. */
+    suspend fun refreshBriefs() = coroutineScope {
+        for ((hostId, all) in current().filter { it.online }.groupBy { it.hostId }) launch {
+            val folders = all.map { it.pane.folder }.filter { it.startsWith("/") }.distinct().take(30)
+            if (folders.isEmpty()) return@launch
+            try { showBriefs(hostId, parseBriefs(folders, link(hostId).run(briefCommand(folders), 25).output)) }
+            catch (_: Exception) { currentCoroutineContext().ensureActive() }
+        }
+    }
+
     init {
+        runCatching { JSONArray(readNote("agents.pins")) }.getOrNull()?.let { list -> repeat(list.length()) { pins += list.getString(it) } }
         runCatching { JSONArray(readNote("agents.hosts")) }.getOrNull()?.let { list -> repeat(list.length()) { watched += list.getString(it) } }
         viewModelScope.launch {
             snapshotFlow { links.values.toList() }.flatMapLatest { all -> all.map { it.snapshot }.merge() }.collect { notice() }
@@ -288,7 +315,9 @@ internal fun describe(host: Host, pane: AgentPane, snapshot: HostSnapshot, onlin
         "Stop" -> report.payload.optString("last_assistant_message")
         else -> ""
     }.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().replace(emphasis, "").take(160)
-    return AgentSession(kind, host.id, host.label, pane, state, title, activity, maxOf(report?.at ?: 0, snapshot.tools[pane.key] ?: 0), report, ask, online)
+    return AgentSession(kind, host.id, host.label, pane, state, title, activity, maxOf(report?.at ?: 0, snapshot.tools[pane.key] ?: 0), report, ask, online,
+        // Some agents name their model in each report. The conversation knows it for the others, once it was open.
+        desk?.reader?.model ?: report?.payload?.optString("model")?.takeIf { it.isNotBlank() && !it.startsWith("{") })
 }
 
 internal fun askSummary(payload: JSONObject): String {
@@ -386,6 +415,8 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
         private set
     var commands by mutableStateOf(emptyList<SlashCommand>())
         private set
+    /** Null until the host was asked. */
+    var pulls by mutableStateOf<PullRequests?>(null)
     val viewed = mutableStateMapOf<String, Int>()
     val pictures = Pictures(link)
     private val transcript = TranscriptSubscription(scope)
@@ -494,6 +525,7 @@ internal class AgentDesk(val hostId: String, val key: String, val link: AgentLin
             gitChecked = false
             gitProblem = null
             filesFor = null
+            pulls = null
             projectFiles = emptyList()
         }
         checkedFolder = at

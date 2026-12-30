@@ -84,16 +84,18 @@ internal fun ToolPage(
     ConstrainedContent(Modifier.statusBarsPadding().imePadding()) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().padding(horizontal = PageGutter - 2.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 WorkspaceBack(back)
                 Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                ShellyIconButton({
-                    focus.clearFocus()
-                    help = true
-                }) {
-                    ShellIcon(ShellIcons.Info, "How $title works", tint = ShellColors.Accent)
+                ShellyFloatingBar {
+                    ShellyIconButton({
+                        focus.clearFocus()
+                        help = true
+                    }) {
+                        ShellIcon(ShellIcons.Info, "How $title works", tint = ShellColors.Accent)
+                    }
                 }
             }
             Box(Modifier.padding(horizontal = PageGutter)) {

@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -282,25 +284,28 @@ private fun ReviewButton(onClick: () -> Unit) {
 private fun SectionPicker(active: String, choose: (String) -> Unit) {
     val containers = LocalWorkspace.current.shows(Feature.Containers)
     val visible = if (containers) sections else sections.filterNot { it == "Docker" || it == "Podman" }
+    val selection = rememberSelection(active)
     Row(
         Modifier.layout { measurable, constraints ->
             val gutter = PageGutter.roundToPx()
             val width = constraints.maxWidth + gutter * 2
             val row = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
             layout(constraints.maxWidth, row.height) { row.placeRelative(-gutter, 0) }
-        }.horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = PageGutter),
+        }.horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = PageGutter)
+            .slidingSelection(selection, ShellColors.Accent, rest = ShellColors.Raised),
         horizontalArrangement = Arrangement.spacedBy(ListGap),
     ) {
         for (name in visible) {
             val view = remember { BringIntoViewRequester() }
             val selected = name == active
             LaunchedEffect(selected) { if (selected) view.bringIntoView() }
-            ShellyFilter(
-                selected,
-                { choose(name) },
-                { Text(name) },
-                Modifier.bringIntoViewRequester(view).semantics { role = Role.Tab },
-            )
+            val ink by animateColorAsState(if (selected) MaterialTheme.colorScheme.onPrimary else ShellColors.TextHi, label = "Section")
+            Box(
+                Modifier.bringIntoViewRequester(view).heightIn(min = 48.dp)
+                    .selectable(selected, role = Role.Tab) { choose(name) }
+                    .padding(vertical = 6.dp).heightIn(min = 36.dp).selectionItem(selection, name).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(name, color = ink, style = MaterialTheme.typography.labelLarge) }
         }
     }
 }

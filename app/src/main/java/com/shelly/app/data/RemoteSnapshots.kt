@@ -1,12 +1,13 @@
 package com.shelly.app.data
 
+import com.shelly.app.data.agents.Branch
 import com.shelly.app.data.agents.Commit
 
 /** Display hints only. Never use these entries for authorization, writes or conflict detection. */
 internal class RemoteSnapshots(private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private data class Key(val host: String, val path: String, val branch: String? = null)
     private data class Timed<T>(val value: T, val time: Long)
-    data class History(val commits: List<Commit>, val branches: List<String>)
+    data class History(val commits: List<Commit>, val branches: List<Branch>)
 
     private inner class Recent<T>(val capacity: Int) {
         val items = LinkedHashMap<Key, Timed<T>>(capacity, .75f, true)
@@ -57,7 +58,7 @@ internal class RemoteSnapshots(private val now: () -> Long = { System.nanoTime()
 
     @Synchronized fun rememberHistory(version: Long, host: String, root: String, branch: String?, value: History?) {
         if (version == generation) histories.put(Key(host, root, branch), value?.takeIf {
-            it.commits.sumOf { c -> c.subject.length + c.author.length } + it.branches.sumOf(String::length) <= 64 * 1024
+            it.commits.sumOf { c -> c.subject.length + c.author.length } + it.branches.sumOf { b -> b.name.length + b.subject.length } <= 64 * 1024
         })
     }
 }

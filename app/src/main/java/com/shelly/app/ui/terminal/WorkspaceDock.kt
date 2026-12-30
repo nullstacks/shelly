@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -60,7 +61,10 @@ internal fun WorkspaceDockTabs(
     BoxWithConstraints(modifier.heightIn(min = TerminalControlHeight)) {
         val closeFits = maxWidth >= 154.dp
         val labelWidth = (maxWidth - if (closeFits) 66.dp else 36.dp).coerceIn(27.dp, 138.dp)
-        LazyRow(Modifier.fillMaxWidth().edgeFade(list).selectableGroup().testTag("connection-tabs"), state = list,
+        // An item that is scrolled away has no place, so the highlight fades in where it belongs instead.
+        val selection = rememberSelection(active)
+        LazyRow(Modifier.fillMaxWidth().edgeFade(list).clipToBounds()
+            .slidingSelection(selection, ShellColors.AccentSurface, rest = ShellColors.Raised).selectableGroup().testTag("connection-tabs"), state = list,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             contentPadding = PaddingValues(end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             items(entries, key = { it.key }) { item ->
@@ -72,8 +76,7 @@ internal fun WorkspaceDockTabs(
                         if (item.type == WorkspaceTabType.Files) contentDescription =
                             listOf("Files tab", item.title, item.subtitle).filter { it.isNotEmpty() }.joinToString(", ")
                     }
-                    .padding(vertical = 3.dp).heightIn(min = 34.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(if (selected) ShellColors.AccentSurface else ShellColors.Raised)
+                    .padding(vertical = 3.dp).heightIn(min = 34.dp).selectionItem(selection, item.key).clip(androidx.compose.foundation.shape.CircleShape)
                     .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {

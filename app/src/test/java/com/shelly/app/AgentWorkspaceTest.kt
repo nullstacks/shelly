@@ -504,6 +504,86 @@ class AgentWorkspaceTest {
         assertTrue(runCatching { repo.commitFiles("/w", "HEAD; ls") }.isFailure)
     }
 
+    private fun commits(vararg rows: String) = rows.map { it.split(' ').let { part -> Commit(part[0], "", 0, "", part.drop(1)) } }
+
+    @Test fun historyLanesFollowBranches() {
+        // One line of work stays in one lane.
+        assertEquals(listOf(GraphRow(0, listOf(), listOf(0), listOf()), GraphRow(0, listOf(0), listOf(), listOf())), graphLanes(commits("b a", "a")))
+        // A merge opens a lane that ends where its branch began.
+        val merged = graphLanes(commits("m b s", "s a", "b a", "a"))
+        assertEquals(GraphRow(0, listOf(), listOf(0, 1), listOf()), merged[0])
+        assertEquals(GraphRow(1, listOf(1), listOf(1), listOf(0)), merged[1])
+        assertEquals(GraphRow(0, listOf(0), listOf(0), listOf(1)), merged[2])
+        assertEquals(GraphRow(0, listOf(0, 1), listOf(), listOf()), merged[3])
+        // Two branches that merged each other, and three parents at once.
+        val crossed = graphLanes(commits("x a b", "y b a", "b r", "a r", "r"))
+        assertEquals(1, crossed.last().into.size.coerceAtMost(1))
+        assertTrue(crossed.last().out.isEmpty())
+        assertEquals(3, graphLanes(commits("o a b c", "a", "b", "c"))[0].width)
+        // Every line that leaves a row arrives in the next.
+        for (rows in listOf(merged, crossed)) rows.zipWithNext().forEach { (one, next) -> assertEquals((one.out + one.past).toSet(), (next.into + next.past).toSet()) }
+        assertTrue(graphLanes(emptyList()).isEmpty())
+    }
+
+    @Test fun readsBranchesAndTheirDistance() {
+        fun row(vararg part: String) = part.joinToString("\u001f")
+        val all = parseBranches(listOf(row("refs/heads/main", "origin/main", "ahead 2, behind 12", "100", "", "Say: hi"), row("refs/heads/feat/a'b", "", "", "90", "", ""),
+            row("refs/heads/old", "origin/gone", "gone", "80", "", "x"), row("refs/remotes/origin/HEAD", "", "", "100", "refs/remotes/origin/main", "y"),
+            row("refs/remotes/origin/main", "", "", "100", "", "y"), row("refs/remotes/origin/fix/keys", "", "", "70", "", "Sync"), "", "garbage").joinToString("\n"))
+        assertEquals(listOf("main", "feat/a'b", "old", "origin/main", "origin/fix/keys"), all.map { it.name })
+        assertEquals(2 to 12, all[0].ahead to all[0].behind)
+        assertEquals(0 to 0, all[2].ahead to all[2].behind)
+        assertEquals(listOf("origin/fix/keys"), all.remoteOnly().map { it.name })
+        assertEquals("refs/remotes/origin/fix/keys", all.last().ref)
+    }
+
+    @Test fun readsPullRequestsFromTheHost() = runBlocking {
+        fun row(number: Int, from: String, checks: String, fork: Boolean = false) = """{"number":$number,"title":"T","from":"$from","to":"main","author":"a","url":"https://github.com/a/b/pull/$number","fork":$fork,"checks":$checks}"""
+        val pulls = parsePulls(listOf(row(1, "main", """["SUCCESS"]""", true), row(2, "a", """["SKIPPED","SUCCESS"]"""), row(3, "b", """["IN_PROGRESS","SUCCESS"]"""), row(4, "c", """["FAILURE","IN_PROGRESS"]"""), row(5, "d", "[]"), "{broken").joinToString("\n"))
+        assertEquals(listOf(Checks.Passed, Checks.Passed, Checks.Running, Checks.Failed, Checks.None), pulls.map { it.checks })
+        // A fork's main isn't this project's.
+        assertNull(pulls.of(Branch("main", false)))
+        assertEquals(2, pulls.of(Branch("local-name", false, "origin/a"))?.number)
+        suspend fun answer(exit: Int, text: String) = GitRepo("/w") { _, _ -> ResultText(text, exit) }.pullRequests("/w")
+        assertTrue("Install" in answer(93, "").note!!)
+        assertTrue("gh auth login" in answer(4, "To get started with GitHub CLI, please run:  gh auth login").note!!)
+        assertEquals(PullRequests(), answer(1, "no git remotes found"))
+        assertEquals("Couldn’t load pull requests.", answer(1, "timeout").note)
+    }
+
+    @Test fun projectBriefsMatchTheirFolders() = runBlocking {
+        val folders = listOf("/w/it's", "/plain", "/w/b")
+        assertTrue("'/w/it'\\''s'" in briefCommand(folders))
+        val text = "\n==shelly-project==\n# branch.oid abc\n# branch.head rel/4\n# branch.upstream origin/rel/4\n# branch.ab +2 -1\n? new\n\n==shelly-project==\n\n==shelly-project==\n# branch.oid abc\n# branch.head main\n"
+        assertEquals(mapOf("/w/it's" to ProjectBrief("rel/4", 2, 1, true), "/w/b" to ProjectBrief("main", 0, 0, false)), parseBriefs(folders, text))
+        val commands = mutableListOf<String>()
+        val repo = GitRepo("/w") { command, _ -> commands += command; ResultText("", 0) }
+        repo.log("/w", Branch("a'b", true)); repo.pullRequests("/it's")
+        assertTrue("'refs/remotes/a'\\''b' --" in commands[0])
+        assertTrue("cd '/it'\\''s'" in commands[1])
+    }
+
+    @Test fun sidebarSortsAgentsAndPlacesShells() {
+        fun agent(id: String, folder: String, state: AgentState, at: Long) = AgentSession(AgentKind.Claude, "h", "home", AgentPane("42", "%$id", "s", "", false, folder, "", AgentKind.Claude), state, id, "", at, null, null, true)
+        val sessions = listOf(agent("1", "/w/api", AgentState.Done, 9), agent("2", "/w/web", AgentState.Working, 5), agent("3", "/w/web", AgentState.NeedsYou, 1), agent("4", "/w/web", AgentState.Working, 7), agent("5", "/w/web", AgentState.Ready, 9))
+        val shells = listOf(SidebarShell("a", "h", "/w/web/src", "tests"), SidebarShell("b", "h", "", "zsh"), SidebarShell("c", "h", "/w/website", "zsh"), SidebarShell("d", "k", "/w/web", "other"))
+        val groups = sidebarGroups(sessions, shells, { it.title == "5" }) { "host-$it" }
+        assertEquals(listOf("api", "web", "host-h", "host-k"), groups.map { it.name })
+        assertEquals(listOf("5", "3", "4", "2"), groups[1].agents.map { it.title })
+        assertEquals(listOf(listOf(), listOf("a"), listOf("b", "c"), listOf("d")), groups.map { g -> g.shells.map { it.id } })
+    }
+
+    @Test fun pinsAreSaved() {
+        val notes = mutableMapOf<String, String>()
+        fun vm() = AgentsViewModel({ "" }, { error("offline") }, readNote = { notes[it].orEmpty() }, writeNote = { name, value -> notes[name] = value })
+        val session = AgentSession(AgentKind.Claude, "h", "home", AgentPane("42", "%1", "s", "", false, "/w", "", AgentKind.Claude), AgentState.Done, "", "", 0, null, null, true)
+        vm().pin(session)
+        val next = vm()
+        assertTrue(next.pinned(session))
+        next.pin(session)
+        assertFalse(vm().pinned(session))
+    }
+
     @Test fun marksOnlyTheChangedPart() {
         val lines = listOf(CodeLine('-', "val a = 1", 1, null), CodeLine('+', "val a = 2", null, 1), CodeLine('+', "extra", null, 2))
         assertEquals(mapOf(0 to 8..8, 1 to 8..8), changeMarks(lines))

@@ -88,12 +88,12 @@ internal fun BackgroundScreen(
     ConstrainedContent(Modifier.statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().padding(horizontal = PageGutter - 2.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 WorkspaceBack(back)
                 Text("App background", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                ShellyIconButton({ preview = true }) { ShellIcon(ShellIcons.Fullscreen, "Preview background") }
+                ShellyFloatingBar { ShellyIconButton({ preview = true }) { ShellIcon(ShellIcons.Fullscreen, "Preview background") } }
             }
             Column(
                 Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding()

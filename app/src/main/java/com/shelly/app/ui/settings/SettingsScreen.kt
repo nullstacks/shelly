@@ -4,6 +4,8 @@ import com.shelly.app.ui.design.*
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -61,33 +63,9 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                     )
                     GroupDivider()
                     var showMotion by remember { mutableStateOf(false) }
-                    Box {
-                        GroupRow("Animations", settings.appMotion.name, ShellIcons.Bolt,
-                            tint = ShellColors.Lilac, onClick = { showMotion = true })
-                        ShellyMenu(showMotion, { showMotion = false }) {
-                            AppMotion.entries.forEach { mode ->
-                                ShellyMenuItem(
-                                    text = {
-                                        Column {
-                                            Text(mode.name)
-                                            Text(when (mode) {
-                                                AppMotion.Smooth -> "Gentle transitions"
-                                                AppMotion.Fast -> "Shorter transitions"
-                                                AppMotion.Off -> "Instant changes"
-                                            }, style = MaterialTheme.typography.bodySmall, color = ShellColors.TextLo)
-                                        }
-                                    },
-                                    trailingIcon = {
-                                        if (settings.appMotion == mode) ShellIcon(ShellIcons.Check, "Selected")
-                                    },
-                                    onClick = {
-                                        showMotion = false
-                                        update { it.copy(appMotion = mode) }
-                                    },
-                                )
-                            }
-                        }
-                    }
+                    GroupRow("Animation speed", settings.appMotion.name, ShellIcons.Bolt,
+                        tint = ShellColors.Lilac, onClick = { showMotion = true })
+                    if (showMotion) AnimationSpeed(settings.appMotion, { showMotion = false }) { mode -> update { it.copy(appMotion = mode) } }
                     GroupDivider()
                     GroupRow(
                         "Terminal appearance", "${terminalPalette(settings.scheme).label} · ${terminalFont(settings.fontId).label}",
@@ -111,7 +89,7 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
                     GroupRow("Backup & restore", "Encrypted archives and recovery", ShellIcons.Backup,
                         tint = ShellColors.Amber, onClick = onBackup)
                     GroupDivider(16.dp)
-                    SwitchRow("Reduce transparency", "Use solid navigation controls", settings.reduceTransparency,
+                    SwitchRow("Reduce transparency", "Use solid bars and buttons", settings.reduceTransparency,
                         { value -> update { it.copy(reduceTransparency = value) } })
                 }
             }
@@ -177,6 +155,32 @@ fun SettingsScreen(enableBiometric: ((Boolean, String?) -> Unit) -> Unit, aiStat
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+/** Each choice moves the sample at its own speed. */
+@Composable
+private fun AnimationSpeed(current: AppMotion, close: () -> Unit, choose: (AppMotion) -> Unit) {
+    var sample by remember { mutableIntStateOf(0) }
+    ShellySheet(close) {
+        SheetHeader("Animation speed", "Done", close)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+            Box(Modifier.fillMaxWidth().padding(PageGutter), contentAlignment = Alignment.Center) {
+                ShellyFloatingTabs(listOf(ShellIcons.Terminal to "Sample 1", ShellIcons.FolderOpen to "Sample 2",
+                    ShellIcons.History to "Sample 3", ShellIcons.Tune to "Sample 4"), sample) { sample = it }
+            }
+            Column(Modifier.selectableGroup()) {
+                for (mode in AppMotion.entries) ShellyListRow(mode.name, when (mode) {
+                    AppMotion.Off -> "Instant changes"
+                    AppMotion.Fast -> "Shorter transitions"
+                    AppMotion.Smooth -> "Gentle transitions"
+                    AppMotion.Relaxed -> "Slower, easy to follow"
+                }, Modifier.selectable(current == mode, role = Role.RadioButton) { choose(mode); sample = (sample + 1) % 4 }) {
+                    if (current == mode) ShellIcon(ShellIcons.Check, null, tint = ShellColors.Accent)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     ShellySection(title = title, content = content)
@@ -199,16 +203,17 @@ private fun AppearancePicker(settings: AppSettings, onBackground: () -> Unit, on
             BoxWithConstraints {
                 val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 val large = maxWidth < 276.dp * scale
+                val selection = rememberSelection(settings.appearance)
                 FlowRow(
-                    Modifier.fillMaxWidth().background(palette.Ink, ControlShape).padding(4.dp).selectableGroup(),
+                    Modifier.fillMaxWidth().background(palette.Ink, ControlShape).padding(4.dp)
+                        .slidingSelection(selection, shape = MaterialTheme.shapes.extraSmall).selectableGroup(),
                     maxItemsInEachRow = if (maxWidth < 192.dp * scale) 1 else if (large) 2 else 4,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     for ((label, icon) in listOf("System" to ShellIcons.System, "Light" to ShellIcons.LightMode, "Dim" to ShellIcons.Moon, "Dark" to ShellIcons.Moon)) {
                         val active = label == settings.appearance
                         val tint = if (active) palette.TextHi else palette.TextLo
-                        val item = Modifier.weight(1f).heightIn(min = 48.dp).clip(MaterialTheme.shapes.extraSmall)
-                            .background(if (active) palette.Raised else androidx.compose.ui.graphics.Color.Transparent)
+                        val item = Modifier.weight(1f).heightIn(min = 48.dp).selectionItem(selection, label).clip(MaterialTheme.shapes.extraSmall)
                             .selectable(active, role = Role.RadioButton) { onTheme(label) }
                         Column(item.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {

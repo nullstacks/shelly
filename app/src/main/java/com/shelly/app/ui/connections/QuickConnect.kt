@@ -4,7 +4,6 @@ import com.shelly.app.ui.design.*
 
 import com.shelly.app.ui.components.ShellIcon
 import com.shelly.app.ui.components.ShellIcons
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -41,7 +40,7 @@ internal fun QuickConnect(
     val message = if (pasteError) "Copy an SSH command or host address first." else error
     Surface(
         shape = CardShape, color = ShellColors.Surface,
-        border = BorderStroke(androidx.compose.ui.unit.Dp.Hairline, com.shelly.app.ui.components.CardBorder),
+        border = com.shelly.app.ui.components.CardEdge,
     ) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = CardInset, vertical = 12.dp),

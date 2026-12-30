@@ -20,9 +20,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shelly.app.data.agents.*
-import com.shelly.app.data.DeviceShellRepository
-import com.shelly.app.data.RemoteSnapshots
-import com.shelly.app.di.ServiceLocator
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.design.*
 import com.shelly.app.ui.sftp.Syntax
@@ -44,6 +41,8 @@ internal fun quoteLines(pick: LinePick, lines: List<CodeLine>): AgentDesk.Quote 
     return AgentDesk.Quote(pick.path + where, "```\n" + chosen.joinToString("\n") { (if (it.kind == ' ') "  " else "${it.kind} ") + it.text } + "\n```")
 }
 
+private val ProjectPages = listOf(ShellIcons.FileTree to "Files", ShellIcons.FileDiff to "Changes", ShellIcons.History to "History", ShellIcons.GitBranch to "Branches")
+
 private class LoadedDiff(val changes: FileChanges?, val problem: String?)
 
 @Composable
@@ -52,6 +51,8 @@ internal fun ProjectReview(desk: AgentDesk, session: AgentSession, page: Int, se
     var opened by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(desk, session.pane.folder) { desk.showProject(session.pane.folder) }
     val open: (String) -> Unit = { path -> opened = path }
+    // Which branch History shows. Null is the one that is checked out.
+    var branch by remember(desk, desk.git?.root) { mutableStateOf<Branch?>(null) }
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             ShellyIconButton(close) { ShellIcon(ShellIcons.Close, "Close project") }
@@ -68,16 +69,17 @@ internal fun ProjectReview(desk: AgentDesk, session: AgentSession, page: Int, se
             when (page) {
                 0 -> ProjectTree(desk, session, open, close.takeIf { sheet })
                 1 -> Changes(desk, open, close.takeIf { sheet })
-                else -> History(desk, open, close.takeIf { sheet })
+                2 -> History(desk, branch, { branch = it }, { select(1) }, open, close.takeIf { sheet })
+                else -> Branches(desk) { branch = it.takeIf { one -> one.remote || one.name != desk.git?.branch }; select(2) }
             }
+            ShellyFloatingTabs(ProjectPages, page, Modifier.align(Alignment.BottomCenter).padding(horizontal = PageGutter, vertical = 10.dp), select)
         }
-        Box(Modifier.padding(horizontal = PageGutter, vertical = 10.dp)) { ShellySegments(listOf("Browse", "Changes", "History"), page, select = select) }
     }
     opened?.let { path -> AgentFile(files, desk.link, session, path) { opened = null; desk.refreshGit() } }
 }
 
 @Composable
-private fun NoRepository(desk: AgentDesk) {
+internal fun NoRepository(desk: AgentDesk) {
     if (desk.gitProblem != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
         WorkspaceEmpty(ShellIcons.GitBranch, "Couldn’t read the project", desk.gitProblem.orEmpty())
         ShellyTextButton({ desk.refreshGit() }) { Text("Try again") }
@@ -106,7 +108,7 @@ private fun Changes(desk: AgentDesk, open: (String) -> Unit, afterComment: (() -
         }
     }
     DiffList(desk, git.files, load = { file, whole -> desk.repo.changes(git.root, file, if (whole) 100_000 else 3) }, open = { open(git.root + "/" + it) }, afterComment = afterComment,
-        groups = true, version = git, footer = { CommitBar(desk, git) }, actions = { file, dismiss ->
+        groups = true, version = git, footed = git.files.any { it.area == ChangeArea.Staged } || canPush(git), footer = { CommitBar(desk, git) }, actions = { file, dismiss ->
             if (file.area == ChangeArea.Staged) ShellyMenuItem({ Text("Unstage") }, { dismiss(); act { desk.repo.unstage(git.root, file) } }, enabled = !busy)
             else {
                 ShellyMenuItem({ Text("Stage") }, { dismiss(); act { desk.repo.stage(git.root, file) } }, enabled = !busy)
@@ -124,6 +126,8 @@ private fun Changes(desk: AgentDesk, open: (String) -> Unit, afterComment: (() -
             { discarding = null }, if (new) "Delete" else "Discard", Presentation.Destructive) { act { desk.repo.discard(git.root, file) } }
     }
 }
+
+private fun canPush(git: GitStatus) = git.branch != "Detached" && (git.ahead > 0 || git.upstream == null)
 
 @Composable
 private fun CommitBar(desk: AgentDesk, git: GitStatus) {
@@ -143,7 +147,7 @@ private fun CommitBar(desk: AgentDesk, git: GitStatus) {
             desk.refreshGit()
         }
     }
-    val canPush = git.branch != "Detached" && (git.ahead > 0 || git.upstream == null)
+    val canPush = canPush(git)
     problem?.let {
         SurfaceCard(Modifier.padding(PageGutter)) {
             Column(Modifier.padding(CardInset)) {
@@ -172,7 +176,7 @@ private fun CommitBar(desk: AgentDesk, git: GitStatus) {
 /** All files in one scroll. Each file's lines load when it comes into view. */
 @Composable
 private fun DiffList(desk: AgentDesk, files: List<ChangedFile>, load: suspend (ChangedFile, Boolean) -> FileChanges, open: (String) -> Unit, afterComment: (() -> Unit)?,
-    groups: Boolean, version: Any, footer: @Composable () -> Unit = {}, actions: @Composable ColumnScope.(ChangedFile, () -> Unit) -> Unit = { _, _ -> },
+    groups: Boolean, version: Any, footed: Boolean = false, footer: @Composable () -> Unit = {}, actions: @Composable ColumnScope.(ChangedFile, () -> Unit) -> Unit = { _, _ -> },
     quick: @Composable (ChangedFile) -> Unit = {}, header: (LazyListScope.() -> Unit)? = null) {
     val loaded = remember(version) { mutableStateMapOf<String, LoadedDiff>() }
     val whole = remember { mutableStateMapOf<String, Boolean>() }
@@ -182,7 +186,8 @@ private fun DiffList(desk: AgentDesk, files: List<ChangedFile>, load: suspend (C
     val banner = LocalBanner.current
     fun closed(file: ChangedFile) = folded[file.key] ?: (desk.viewed[file.key] == file.added * 31 + file.removed || file.added + file.removed > 600)
     Column(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.weight(1f)) {
+        // What stands below the list keeps clear of the floating tabs itself.
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = if (footed || pick != null) 0.dp else FloatingTabsSpace)) {
             header?.invoke(this)
             if (groups) item(key = "total") {
                 Row(Modifier.padding(horizontal = PageGutter, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -236,7 +241,7 @@ private fun DiffList(desk: AgentDesk, files: List<ChangedFile>, load: suspend (C
             }
         }
         val now = pick
-        if (now == null) footer() else {
+        if (now == null) { footer(); if (footed) Spacer(Modifier.height(FloatingTabsSpace)) } else {
             val lines = loaded[now.key]?.changes?.lines.orEmpty()
             HorizontalDivider(color = CardBorder)
             Column(Modifier.fillMaxWidth().background(ShellColors.Surface).padding(start = PageGutter, end = 4.dp)) {
@@ -250,6 +255,7 @@ private fun DiffList(desk: AgentDesk, files: List<ChangedFile>, load: suspend (C
                     ShellyTextButton({ pick = null }) { Text("Cancel") }
                 }
             }
+            Spacer(Modifier.height(FloatingTabsSpace))
         }
     }
 }
@@ -310,69 +316,7 @@ internal fun statusName(status: Char) = when (status) { 'A' -> "Added"; 'D' -> "
 internal fun statusTint(status: Char) = when (status) { 'A' -> ShellColors.Online; 'D', 'U' -> ShellColors.Danger; 'R', 'C' -> ShellColors.Sky; else -> ShellColors.Amber }
 
 @Composable
-private fun History(desk: AgentDesk, open: (String) -> Unit, afterComment: (() -> Unit)?) {
-    val git = desk.git ?: return NoRepository(desk)
-    val cache = (ServiceLocator.repo as? DeviceShellRepository)?.snapshots
-    var branch by remember(desk, git.root) { mutableStateOf<String?>(null) }
-    val ref = branch ?: git.branch
-    val hint = remember(desk, git.root, ref) { cache?.history(desk.hostId, git.root, ref) }
-    var branches by remember(desk, git.root) { mutableStateOf(hint?.branches.orEmpty()) }
-    var commits by remember(desk, git.root, ref) { mutableStateOf(hint?.commits) }
-    var failed by remember { mutableStateOf(false) }
-    var checking by remember { mutableStateOf(true) }
-    var chosen by remember(desk, git.root) { mutableStateOf<Commit?>(null) }
-    var menu by remember { mutableStateOf(false) }
-    LaunchedEffect(desk, git, branch, desk.projectRefresh) {
-        val version = cache?.generation ?: 0
-        failed = false
-        checking = true
-        try {
-            val repo = desk.repo
-            commits = repo.log(git.root, branch)
-            checking = false
-            branches = repo.branches(git.root)
-            cache?.rememberHistory(version, desk.hostId, git.root, ref, RemoteSnapshots.History(commits.orEmpty(), branches))
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (_: Exception) {
-            cache?.rememberHistory(version, desk.hostId, git.root, ref, null)
-            if (checking) {
-                commits = null
-                failed = true
-            }
-            checking = false
-        }
-    }
-    chosen?.let { commit -> return CommitPage(desk, git, commit, open, afterComment) { chosen = null } }
-    val list = commits
-    LazyColumn(Modifier.fillMaxSize()) {
-        if (checking && list != null) item { ShellyProgress(Modifier.fillMaxWidth()) }
-        if (branches.size > 1) item {
-            Box(Modifier.padding(horizontal = 8.dp)) {
-                ShellyTextButton({ menu = true }) {
-                    ShellIcon(ShellIcons.GitBranch, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                    Text(branch ?: git.branch, maxLines = 1); ShellIcon(ShellIcons.ExpandMore, "Show another branch", Modifier.size(18.dp))
-                }
-                ShellyMenu(menu, { menu = false }, Modifier.heightIn(max = 420.dp)) {
-                    for (name in branches.take(40)) ShellyMenuItem({ Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, { menu = false; branch = name.takeIf { it != git.branch } },
-                        trailingIcon = { if (name == (branch ?: git.branch)) ShellIcon(ShellIcons.Check, "Selected") })
-                }
-            }
-        }
-        if (failed) item { WorkspaceEmpty(ShellIcons.History, "Couldn’t load history", "Refresh to try again.") }
-        else if (list == null) item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { ShellyProgress(Modifier.size(28.dp)) } }
-        else if (list.isEmpty()) item { WorkspaceEmpty(ShellIcons.History, "No commits yet", "The first commit will appear here.") }
-        items(list.orEmpty(), key = { it.id }) { commit ->
-            ShellyListRow(commit.subject.ifBlank { "No message" }, "${commit.author} · ${ago(commit.at)} · ${commit.id.take(7)}", Modifier.clickable { chosen = commit }) {
-                ShellIcon(ShellIcons.KeyboardArrowRight, null, Modifier.size(20.dp), ShellColors.TextLo)
-            }
-            GroupDivider(CardInset)
-        }
-    }
-}
-
-@Composable
-private fun CommitPage(desk: AgentDesk, git: GitStatus, commit: Commit, open: (String) -> Unit, afterComment: (() -> Unit)?, back: () -> Unit) {
+internal fun CommitPage(desk: AgentDesk, git: GitStatus, commit: Commit, open: (String) -> Unit, afterComment: (() -> Unit)?, back: () -> Unit) {
     var files by remember(commit) { mutableStateOf<List<ChangedFile>?>(null) }
     var failed by remember(commit) { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(onBack = back)
@@ -381,8 +325,9 @@ private fun CommitPage(desk: AgentDesk, git: GitStatus, commit: Commit, open: (S
     }
     DiffList(desk, files.orEmpty(), { file, _ -> desk.repo.commitChanges(git.root, commit.id, file.path) }, { open(git.root + "/" + it) }, afterComment, false, commit, header = {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                WorkspaceBack(back)
+            // Plain, and in line with the panel's own close button.
+            Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                CompositionLocalProvider(LocalOnGlass provides true) { WorkspaceBack(back) }
                 Column(Modifier.weight(1f).padding(end = PageGutter, top = 6.dp, bottom = 6.dp)) {
                     Text(commit.subject, style = MaterialTheme.typography.titleSmall)
                     Text("${commit.author} · ${historyTime(commit.at * 1000)} · ${commit.id.take(7)}", color = ShellColors.TextLo, style = MaterialTheme.typography.bodySmall)

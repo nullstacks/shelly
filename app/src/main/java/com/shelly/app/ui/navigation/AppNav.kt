@@ -18,7 +18,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -667,12 +666,13 @@ private fun ShellDock(current: Tab, sessions: Int, destinations: List<Tab>, sele
                 // Reflow before the longer labels are cut off at accessibility font sizes.
                 val columns = if (maxWidth >= 53.dp * destinations.size * LocalDensity.current.fontScale)
                     destinations.size else if (destinations.size == 4) 2 else 3
-                Column {
+                val selection = rememberSelection(current)
+                Column(Modifier.slidingSelection(selection, ShellColors.Accent.copy(alpha = .14f), shape = RoundedCornerShape(30.dp))) {
                     for (tabs in destinations.chunked(columns)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             for (tab in tabs) {
                                 val weight = if (columns == 3 && destinations.size == 5 && tab == Tab.Connections) .78f else 1f
-                                DockItem(tab, current, sessions, Modifier.weight(weight), select)
+                                DockItem(tab, current, sessions, Modifier.weight(weight).selectionItem(selection, tab), select)
                             }
                         }
                     }
@@ -692,14 +692,15 @@ private fun ShellySidebar(current: Tab, sessions: Int, destinations: List<Tab>, 
     Row(Modifier.fillMaxHeight().background(ShellColors.Surface)) {
         BoxWithConstraints(Modifier.windowInsetsPadding(insets).width(if (expanded) 220.dp else 88.dp).fillMaxHeight()) {
             // Settings rests at the bottom when there is room and scrolls after the other items when there is not.
+            val selection = rememberSelection(current)
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
-                    .selectableGroup().padding(horizontal = if (expanded) 12.dp else 4.dp, vertical = if (expanded) 20.dp else 12.dp),
+                    .slidingSelection(selection, ShellColors.Accent.copy(alpha = .14f), shape = if (expanded) ControlShape else CircleShape).selectableGroup().padding(horizontal = if (expanded) 12.dp else 4.dp, vertical = if (expanded) 20.dp else 12.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 val item: @Composable (Tab) -> Unit = { tab ->
-                    if (expanded) SidebarRow(tab, tab == current, sessions, select)
-                    else RailItem(tab, tab == current, sessions, select)
+                    if (expanded) SidebarRow(tab, tab == current, sessions, selection, select)
+                    else RailItem(tab, tab == current, sessions, selection, select)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     destinations.filter { it != Tab.Settings }.forEach { item(it) }
@@ -712,10 +713,9 @@ private fun ShellySidebar(current: Tab, sessions: Int, destinations: List<Tab>, 
 }
 
 @Composable
-private fun SidebarRow(tab: Tab, selected: Boolean, sessions: Int, select: (Tab) -> Unit) {
-    val fill by tabFill(selected)
+private fun SidebarRow(tab: Tab, selected: Boolean, sessions: Int, selection: SlidingSelection, select: (Tab) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(ControlShape).background(fill)
+        Modifier.fillMaxWidth().selectionItem(selection, tab).clip(ControlShape)
             .selectable(selected, role = Role.Tab, onClick = { select(tab) })
             .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ItemGap),
@@ -729,8 +729,7 @@ private fun SidebarRow(tab: Tab, selected: Boolean, sessions: Int, select: (Tab)
 }
 
 @Composable
-private fun RailItem(tab: Tab, selected: Boolean, sessions: Int, select: (Tab) -> Unit) {
-    val fill by tabFill(selected)
+private fun RailItem(tab: Tab, selected: Boolean, sessions: Int, selection: SlidingSelection, select: (Tab) -> Unit) {
     val tint = if (selected) ShellColors.Accent else ShellColors.TextLo
     Column(
         Modifier.fillMaxWidth().clip(ControlShape)
@@ -742,7 +741,7 @@ private fun RailItem(tab: Tab, selected: Boolean, sessions: Int, select: (Tab) -
         BadgedBox(badge = {
             if (tab == Tab.Sessions && (sessions > 0 || LocalWaiting.current > 0)) SessionBadge(sessions, Modifier.offset(x = (-12).dp, y = 4.dp))
         }) {
-            Box(Modifier.size(56.dp, 32.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp, 32.dp).selectionItem(selection, tab), contentAlignment = Alignment.Center) {
                 Icon(painterResource(tab.artwork(selected)), null, Modifier.size(23.dp), tint = tint)
             }
         }
@@ -750,12 +749,6 @@ private fun RailItem(tab: Tab, selected: Boolean, sessions: Int, select: (Tab) -
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, textAlign = TextAlign.Center)
     }
 }
-
-@Composable
-private fun tabFill(selected: Boolean) = animateColorAsState(
-    if (selected) ShellColors.Accent.copy(alpha = .14f) else Color.Transparent,
-    androidx.compose.animation.core.spring(stiffness = 520f), label = "Tab surface",
-)
 
 @Composable
 private fun SessionBadge(sessions: Int, modifier: Modifier = Modifier) {
@@ -770,10 +763,9 @@ private fun SessionBadge(sessions: Int, modifier: Modifier = Modifier) {
 @Composable
 private fun DockItem(tab: Tab, current: Tab, sessions: Int, modifier: Modifier, select: (Tab) -> Unit) {
     val selected = tab == current
-    val background by tabFill(selected)
     val tint = if (selected) ShellColors.Accent else ShellColors.TextLo
     Column(
-        modifier.clip(RoundedCornerShape(30.dp)).background(background)
+        modifier.clip(RoundedCornerShape(30.dp))
             .selectable(selected, role = Role.Tab, onClick = { select(tab) })
             .heightIn(min = 60.dp).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

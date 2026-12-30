@@ -6,6 +6,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.shelly.app.data.AppSettings
+import com.shelly.app.data.agents.AgentAsk
 import com.shelly.app.data.agents.AgentState
 import com.shelly.app.session.AgentAlert
 import com.shelly.app.session.AgentAlerts
@@ -34,13 +35,18 @@ internal fun AgentAlertsEffect(vm: AgentsViewModel, settings: AppSettings, viewi
     LaunchedEffect(vm, viewing) { vm.viewing = viewing }
 }
 
-/** What may be decided from the notification: plain requests only. Anything risky is reviewed in full first. */
+/** What may be decided from a card or notification: plain requests only. Anything risky is reviewed in full first. */
+internal fun plainRequest(ask: AgentAsk?, production: Boolean): Boolean {
+    val tool = ask?.payload?.optString("tool_name").orEmpty()
+    val command = ask?.payload?.optJSONObject("tool_input")?.optString("command").orEmpty()
+    return ask != null && !production && tool !in setOf("", "Confirm", "AskUserQuestion", "ExitPlanMode") &&
+        (command.isEmpty() || command.length <= 200 && '\n' !in command && judgeCommand(command).let { it.effect != Effect.Danger && !it.secret })
+}
+
 internal fun alertFor(session: AgentSession, locked: Boolean, production: Boolean, model: String? = null): AgentAlert {
     val ask = session.ask
     val tool = ask?.payload?.optString("tool_name").orEmpty()
-    val command = ask?.payload?.optJSONObject("tool_input")?.optString("command").orEmpty()
-    val plain = ask != null && !locked && !production && tool !in setOf("", "Confirm", "AskUserQuestion", "ExitPlanMode") &&
-        (command.isEmpty() || command.length <= 200 && '\n' !in command && judgeCommand(command).let { it.effect != Effect.Danger && !it.secret })
+    val plain = !locked && plainRequest(ask, production)
     val done = session.state == AgentState.Done
     val question = session.activity.takeIf { tool == "AskUserQuestion" && !done && it.isNotBlank() }
     return AgentAlert(session.hostId, session.pane.key, session.kind, "${session.kind.label} " + if (done) "finished" else "needs you",

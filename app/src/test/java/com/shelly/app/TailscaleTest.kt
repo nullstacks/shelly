@@ -46,6 +46,15 @@ class TailscaleTest {
         assertThrows(TailscaleError::class.java) { parseTailnet("<html>") }
     }
 
+    @Test fun hidesBrowserSshConsolesButKeepsOfflineServers() {
+        val devices = parseTailnet("""{"devices":[
+            {"name":"tailscale-ssh-console-a","addresses":["100.64.0.10"],"os":"js","connectedToControl":false},
+            {"name":"tailscale-ssh-console-b","addresses":["100.64.0.11"],"os":"JS","connectedToControl":true},
+            {"name":"wsl-pc","addresses":["100.64.0.12"],"os":"linux","connectedToControl":false}
+        ]}""")
+        assertEquals(listOf("wsl-pc"), devices.map { it.name })
+    }
+
     @Test fun connectsThenRefreshesOnlyWhenStale() = runBlocking {
         server.enqueue(MockResponse().setBody(list))
         tailnet.connect(" tskey-api-secret ", TailnetConfig("alex", ""))

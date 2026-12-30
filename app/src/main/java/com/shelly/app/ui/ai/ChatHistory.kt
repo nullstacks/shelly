@@ -80,12 +80,14 @@ internal fun ChatHistory(vm: AssistantViewModel, tab: TerminalTab?, close: () ->
     val current = vm.chatIn(tab).id
     fun show(chat: ChatSummary) { scope.launch { if (vm.open(chat.id, tab)) close() else banner("Could not open this chat.") } }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            WorkspaceBack(close)
+        // With a [tab] this is inside the terminal's panel.
+        val panel = tab != null
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = if (panel) 4.dp else PageGutter - 2.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (panel) 0.dp else 8.dp)) {
+            CompositionLocalProvider(LocalOnGlass provides panel) { WorkspaceBack(close) }
             Text("Chat history", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-            if (tab == null && !chats.isNullOrEmpty()) ShellyIconButton({ clearing = true }) { ShellIcon(ShellIcons.DeleteSweep, "Delete all chats") }
+            if (tab == null && !chats.isNullOrEmpty()) ShellyFloatingBar { ShellyIconButton({ clearing = true }) { ShellIcon(ShellIcons.DeleteSweep, "Delete all chats") } }
         }
-        HorizontalDivider(color = CardBorder)
         ConstrainedContent {
             val list = chats ?: return@ConstrainedContent
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = PageGutter, vertical = 16.dp),

@@ -4,13 +4,18 @@ package com.shelly.app.ui.agents
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceError
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,13 +27,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.shelly.app.data.agents.AgentLink
 import com.shelly.app.data.agents.LinkState
 import com.shelly.app.ui.components.*
 import com.shelly.app.ui.design.*
@@ -68,7 +76,8 @@ internal fun parseServers(text: String, project: String): List<DevServer> = text
 private fun inside(folder: String, project: String) = folder == project || folder.startsWith(project.trimEnd('/') + "/")
 
 @Composable
-internal fun WebPreview(link: AgentLink, folder: String, host: String, close: () -> Unit) {
+internal fun WebPreview(desk: AgentDesk, folder: String, host: String, close: () -> Unit) {
+    val link = desk.link
     var servers by remember { mutableStateOf<List<DevServer>?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var typed by remember { mutableStateOf("") }
@@ -79,7 +88,7 @@ internal fun WebPreview(link: AgentLink, folder: String, host: String, close: ()
         try { servers = parseServers(link.run(FindServers, 25).output, folder) } catch (failure: CancellationException) { throw failure }
         catch (_: Exception) { problem = "Couldn’t look for servers." }
     }
-    opening?.let { return PreviewPage(link, it, host) { opening = null } }
+    opening?.let { return PreviewPage(desk, it, host, close) { opening = null } }
     ShellySheet(close) {
         SheetHeader("Web preview", "Close", close)
         LazyColumn(Modifier.weight(1f, fill = false)) {
@@ -109,16 +118,32 @@ internal fun WebPreview(link: AgentLink, folder: String, host: String, close: ()
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun PreviewPage(link: AgentLink, port: Int, host: String, close: () -> Unit) {
+private fun PreviewPage(desk: AgentDesk, port: Int, host: String, added: () -> Unit, close: () -> Unit) {
+    val link = desk.link
     val state by link.state.collectAsState()
     var local by remember { mutableStateOf<Int?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var view by remember { mutableStateOf<WebView?>(null) }
-    var address by remember { mutableStateOf("") }
+    var path by remember { mutableStateOf("") }
     var canGoBack by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val banner = LocalBanner.current
+    val clipboard = LocalClipboardManager.current
+    // Where the agent finds the page: on its own machine, not through this phone's tunnel.
+    val address = "http://localhost:$port$path"
+    fun addToChat() {
+        val web = view ?: return
+        val picture = if (problem == null && web.width > 0 && web.height > 0) runCatching {
+            Bitmap.createBitmap(web.width, web.height, Bitmap.Config.ARGB_8888).also { web.draw(Canvas(it).apply { translate(-web.scrollX.toFloat(), -web.scrollY.toFloat()) }) }
+        }.getOrNull() else null
+        desk.insert("$address ")
+        if (picture != null) desk.attach("preview-$port.png") {
+            java.io.ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray().inputStream()
+        }
+        banner(if (desk.direct) "Typed into the terminal" else "Added to your message")
+        added()
+    }
     // The tunnel ends with the connection, so open another after reconnecting.
     LaunchedEffect(state == LinkState.Online) {
         if (state != LinkState.Online) { local = null; return@LaunchedEffect }
@@ -131,16 +156,8 @@ private fun PreviewPage(link: AgentLink, port: Int, host: String, close: () -> U
         DialogBars()
         BackHandler(canGoBack) { view?.goBack() }
         Surface(Modifier.fillMaxSize(), color = ShellColors.Ink) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    ShellyIconButton({ view?.goBack() }, enabled = canGoBack) { ShellIcon(ShellIcons.ArrowBack, "Back") }
-                    Text(inOrder(address.ifEmpty { "$host:$port" }), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-                    ShellyIconButton({ view?.reload() }, enabled = url != null) { ShellIcon(ShellIcons.Refresh, "Reload") }
-                    ShellyIconButton({ runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(view?.url ?: url))) }.onFailure { banner("No browser is available.") } }, enabled = url != null) {
-                        ShellIcon(ShellIcons.Compass, "Open in browser")
-                    }
-                    ShellyIconButton(close) { ShellIcon(ShellIcons.Close, "Close preview") }
-                }
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Column(Modifier.fillMaxSize()) {
                 if (state is LinkState.Offline) StatusBanner("Disconnected. The page comes back when the connection does.", true, Modifier.padding(PageGutter))
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                 AndroidView({ ctx ->
@@ -158,7 +175,7 @@ private fun PreviewPage(link: AgentLink, port: Int, host: String, close: () -> U
                             }
                             override fun doUpdateVisitedHistory(web: WebView, now: String?, reload: Boolean) {
                                 canGoBack = web.canGoBack()
-                                address = "$host:$port" + (now?.let { Uri.parse(it).encodedPath }.orEmpty().takeIf { it != "/" } ?: "")
+                                path = now?.let { Uri.parse(it).encodedPath }.orEmpty().takeIf { it != "/" }.orEmpty()
                             }
                             // An error page also starts and finishes, after the error.
                             private var failed = false
@@ -180,6 +197,40 @@ private fun PreviewPage(link: AgentLink, port: Int, host: String, close: () -> U
                     }
                 }
                 }
+            }
+            PreviewButtons(canGoBack, url != null, { view?.goBack() }, ::addToChat, { view?.reload() },
+                { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(view?.url ?: url))) }.onFailure { banner("No browser is available.") } },
+                { clipboard.setText(AnnotatedString(address)) }, close, Modifier.align(Alignment.BottomCenter))
+            }
+        }
+    }
+}
+
+/** Dark over every page, because the page's own colors are unknown. */
+private val PreviewFill = Color(0xF2131417)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun PreviewButtons(canGoBack: Boolean, ready: Boolean, back: () -> Unit, add: () -> Unit, reload: () -> Unit, browser: () -> Unit, copy: () -> Unit, close: () -> Unit, modifier: Modifier = Modifier) {
+    var menu by remember { mutableStateOf(false) }
+    Row(modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Surface(shape = CircleShape, color = PreviewFill, shadowElevation = 6.dp) {
+            ShellyIconButton(back, Modifier.size(52.dp), enabled = canGoBack) { ShellIcon(ShellIcons.ArrowBack, "Back", Modifier.size(22.dp), Color.White.copy(alpha = if (canGoBack) 1f else .4f)) }
+        }
+        Surface(shape = CircleShape, color = PreviewFill, shadowElevation = 6.dp) {
+            Row(Modifier.height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                val ink = Color.White.copy(alpha = if (ready) 1f else .4f)
+                ShellyIconButton(add, enabled = ready) { ShellIcon(ShellIcons.NewChat, "Add to chat", Modifier.size(22.dp), ink) }
+                ShellyIconButton(reload, enabled = ready) { ShellIcon(ShellIcons.Refresh, "Reload", Modifier.size(22.dp), ink) }
+                Box {
+                    Box(Modifier.size(48.dp).clip(CircleShape).combinedClickable(enabled = ready, role = Role.Button, onLongClickLabel = "More options", onLongClick = { menu = true }, onClick = browser)
+                        .semantics { customActions = listOf(CustomAccessibilityAction("Copy address") { copy(); true }) },
+                        contentAlignment = Alignment.Center) { ShellIcon(ShellIcons.Compass, "Open in browser", Modifier.size(22.dp), ink) }
+                    ShellyMenu(menu, { menu = false }) {
+                        ShellyMenuItem({ Text("Copy address") }, { menu = false; copy() }, leadingIcon = { ShellIcon(ShellIcons.ContentCopy, null) })
+                    }
+                }
+                ShellyIconButton(close) { ShellIcon(ShellIcons.Close, "Close preview", Modifier.size(22.dp), Color.White) }
             }
         }
     }

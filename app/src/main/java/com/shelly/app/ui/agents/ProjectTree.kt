@@ -195,7 +195,7 @@ internal fun ProjectTree(desk: AgentDesk, session: AgentSession, open: (String) 
                 }
             }
         }
-        item { Spacer(Modifier.height(24.dp)) }
+        item { Spacer(Modifier.height(FloatingTabsSpace)) }
     }
     naming?.let { task ->
         var name by remember(task) { mutableStateOf(task.from.orEmpty()) }

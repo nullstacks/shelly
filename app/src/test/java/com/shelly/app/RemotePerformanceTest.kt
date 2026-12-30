@@ -36,7 +36,7 @@ class RemotePerformanceTest {
         assertNull(cache.preview("a", "/example", file.copy(modifiedAt = 9)))
         cache.rememberText(generation, "a", "/example", file, FileSample(ByteArray(131073), false))
         assertNull(cache.preview("a", "/example", file))
-        val history = RemoteSnapshots.History(emptyList(), listOf("main"))
+        val history = RemoteSnapshots.History(emptyList(), listOf(com.shelly.app.data.agents.Branch("main", false)))
         cache.rememberHistory(generation, "a", "/", "main", history)
         assertNull(cache.history("a", "/", "dev"))
         cache.clear()

@@ -74,7 +74,7 @@ internal fun AboutScreen(check: suspend () -> String = ::checkRelease, back: () 
     }
     ConstrainedContent(Modifier.statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = PageGutter - 2.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WorkspaceBack(back)
                 Text("About", style = MaterialTheme.typography.titleLarge)
             }

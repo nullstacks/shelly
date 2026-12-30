@@ -120,6 +120,7 @@ internal object ShellIcons {
     val Power by lazy { vector("Power", "", "M12 2V11M6.5 5.5A9 9 0 1 0 17.5 5.5", "", false, false) }
     val PrivacyTip by lazy { vector("PrivacyTip", "M12 2Q16 5 21 5V11Q21 18 12 22Q3 18 3 11V5Q8 5 12 2Z", "M12 11V16", "M10.8 7a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0Z", false, false) }
     val Prompt by lazy { vector("Prompt", "", "M4 5L11 12 4 19M13 19H21", "", false, false) }
+    val PullRequest by lazy { vector("PullRequest", "M6 3A2.5 2.5 0 1 1 6 8A2.5 2.5 0 1 1 6 3ZM6 16A2.5 2.5 0 1 1 6 21A2.5 2.5 0 1 1 6 16ZM18 16A2.5 2.5 0 1 1 18 21A2.5 2.5 0 1 1 18 16Z", "M6 8V16M18 16V9.5Q18 5.5 14 5.5H12M14.5 2.5L11.5 5.5L14.5 8.5", "", false, false) }
     val PushPin by lazy { vector("PushPin", "M8 3H16L17 11 20 14V15H4V14L7 11Z", "M12 15V22M6 3H18", "", false, false) }
     val Ram by lazy { vector("Ram", "M2 6H22V16H2Z", "M5 16V19M10 16V19M15 16V19M20 16V19M7 10V12M12 10V12M17 10V12", "", false, false) }
     val Refresh by lazy { vector("Refresh", "", "M3 10Q4 4 11 4Q17 4 20 9M21 4V10H15M21 14Q20 20 13 20Q7 20 4 15M3 20V14H9", "", false, false) }

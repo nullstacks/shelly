@@ -74,14 +74,14 @@ internal fun ShellyTextButton(
 internal fun ShellySecondaryButton(
     onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     shape: Shape = CircleShape, contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-    border: BorderStroke? = null, content: @Composable RowScope.() -> Unit,
+    border: BorderStroke? = null, neutral: Boolean = false, content: @Composable RowScope.() -> Unit,
 ) {
     LocalAlertRole.current?.let { return AlertButton(it, onClick, enabled, modifier, content) }
     val source = remember { MutableInteractionSource() }
     FilledTonalButton(onClick, modifier.pressFeedback(source), enabled, shape = shape, border = border,
         colors = ButtonDefaults.filledTonalButtonColors(containerColor =
-            if (ShellColors.dim) ShellColors.AccentSurface else ShellColors.Accent.copy(.12f),
-            contentColor = ShellColors.Accent), interactionSource = source, contentPadding = contentPadding, content = content)
+            if (neutral) ShellColors.Raised else if (ShellColors.dim) ShellColors.AccentSurface else ShellColors.Accent.copy(.12f),
+            contentColor = if (neutral) ShellColors.TextHi else ShellColors.Accent), interactionSource = source, contentPadding = contentPadding, content = content)
 }
 
 @Composable
@@ -198,7 +198,6 @@ internal fun ShellySegments(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup().background(ShellColors.Raised, ControlShape).padding(3.dp)) {
         val width = maxWidth / labels.size
-        val x by animateDpAsState(width * index, ShellyMotion.selection, label = "Selection")
         // At the largest text sizes a word can be wider than its segment. Shrink it instead of breaking it.
         val measurer = androidx.compose.ui.text.rememberTextMeasurer()
         val base = MaterialTheme.typography.labelLarge
@@ -210,13 +209,10 @@ internal fun ShellySegments(
                 words.all { measurer.measure(it, base.copy(fontSize = base.fontSize * scale, fontWeight = FontWeight.SemiBold)).size.width <= room }
             } ?: .5f
         }
-        Box(Modifier.matchParentSize().offset(x = x)) {
-            Box(Modifier.width(width).fillMaxHeight().shadow(2.dp, RoundedCornerShape(10.dp))
-                .background(ShellColors.Surface, RoundedCornerShape(10.dp)))
-        }
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        val selection = rememberSelection(index)
+        Row(Modifier.fillMaxWidth().slidingSelection(selection, if (ShellColors.dark) ShellColors.selectionFill else ShellColors.Surface, RoundedCornerShape(10.dp)).height(IntrinsicSize.Min)) {
             labels.forEachIndexed { position, label ->
-                Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(ControlShape)
+                Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).selectionItem(selection, position).clip(ControlShape)
                     .selectable(index == position, enabled = enabled && position !in unavailable, role = role) { select(position) }.padding(5.dp),
                     contentAlignment = Alignment.Center) {
                     val off = position in unavailable

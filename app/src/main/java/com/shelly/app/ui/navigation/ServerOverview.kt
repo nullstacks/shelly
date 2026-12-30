@@ -143,10 +143,12 @@ internal fun HistoryCard(history: List<HealthSample>, interval: Int) {
     fun label(value: Float) = if (network) shortSize(value.toLong()) + "/s" else value.short() + "%"
     SurfaceCard {
         Column(Modifier.padding(start = CardInset, end = CardInset, top = 4.dp, bottom = CardInset)) {
-            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            val selection = rememberSelection(network)
+            Row(Modifier.selectableGroup().slidingSelection(selection), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for ((title, isNetwork) in listOf("Resources" to false, "Network" to true)) {
                     val active = network == isNetwork
-                    Box(Modifier.heightIn(min = 48.dp).selectable(active, role = Role.Tab) { network = isNetwork },
+                    Box(Modifier.heightIn(min = 48.dp).selectable(active, role = Role.Tab) { network = isNetwork }
+                        .padding(vertical = 6.dp).heightIn(min = 36.dp).selectionItem(selection, isNetwork).padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center) {
                         Text(title, style = MaterialTheme.typography.titleMedium,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
