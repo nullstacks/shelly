@@ -31,16 +31,6 @@ A native Android SSH client with a tabbed terminal, SFTP files, server monitorin
 
 </div>
 
-## New in 0.34.0
-
-Tap an agent’s name to see the shells and agents working on each project. Follow a merge in **History**, then open **Branches** to see which pull requests passed their checks. For setup and shortcuts, see the [agent guide](docs/GUIDE.md#coding-agents).
-
-<img src="docs/images/agent-sidebar.webp" width="30%" alt="Sessions grouped by project and branch">&nbsp;
-<img src="docs/images/agent-history.webp" width="30%" alt="Commit graph showing a merged branch and uncommitted changes">&nbsp;
-<img src="docs/images/agent-branches.webp" width="30%" alt="Local and remote branches with pull request checks">
-
-**Tailscale** · [Find your servers](docs/GUIDE.md#tailscale) under **Library → Hosts → Connect your tailnet**. Browser SSH consoles no longer appear in the list.
-
 ## Features
 
 | Feature | What you can do |
