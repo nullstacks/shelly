@@ -27,7 +27,7 @@ A native Android SSH client with a tabbed terminal, SFTP files, server monitorin
 <img src="docs/images/automation.webp" width="23%" alt="Automation with a command library and runbook">&nbsp;
 <img src="docs/images/tunnels.webp" width="23%" alt="SSH tunnels with a saved local tunnel">
 
-<sub>Screens use sample data. To get this look, choose the Sky accent and Dotted grid background in Settings.</sub>
+<sub>These screenshots use sample data, the Sky accent and the Dotted grid background. Choose Light or Dim in Settings to match the appearance.</sub>
 
 </div>
 
